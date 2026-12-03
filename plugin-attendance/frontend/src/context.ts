@@ -10,6 +10,11 @@ export interface LaunchContext {
   participantId: string | null;
 }
 
+export function withParticipant(context: LaunchContext, callId: string, participantId: string): LaunchContext {
+  if (!context.callId || context.callId !== callId || !participantId.trim()) return context;
+  return { ...context, participantId };
+}
+
 export function readContext(search: string = window.location.search): LaunchContext {
   const params = new URLSearchParams(search);
   const value = (name: string) => params.get(name)?.trim() || null;
