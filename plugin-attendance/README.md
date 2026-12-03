@@ -82,6 +82,8 @@ Healthcheck подтверждает работу приложения. Подп
 
 Для отдельного запуска Vite нужен установленный Node.js 24. В другом терминале из каталога `plugin-attendance`:
 
+Для установки frontend SDK задайте `GITHUB_TOKEN` с правом `read:packages`. Токен используется только при скачивании зависимостей из GitHub Packages
+
 ```bash
 cd frontend
 npm ci

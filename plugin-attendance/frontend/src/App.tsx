@@ -1,6 +1,7 @@
-import { type CSSProperties, useState } from 'react';
+import { init } from '@dwspurpleteam/plugin-frontend-sdk';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { ApiError } from './api';
-import { type LaunchContext, initialView, readContext } from './context';
+import { type LaunchContext, initialView, readContext, withParticipant } from './context';
 import { type ParticipantLabel, labelsFor } from './participants';
 import { formatDuration, formatGap, formatTime, plural } from './time';
 import type { CallSnapshot, CallStatus, Participant } from './types';
@@ -9,11 +10,22 @@ import { useSnapshot } from './useSnapshot';
 import { ReportDownload } from './ReportDownload';
 import { Archive } from './Archive';
 
-const context = readContext();
-
 export function App() {
+  const [context, setContext] = useState(readContext);
   const [view, setView] = useState(initialView);
-  const [participantId, setParticipantId] = useState(context.participantId);
+  const [participantId, setParticipantId] = useState(() => readContext().participantId);
+
+  useEffect(() => {
+    if (!context.callId || window.parent === window) return;
+    const sdk = init();
+    let active = true;
+    sdk.getLaunchParams().then((params) => {
+      if (!active || params.call.id !== context.callId) return;
+      setContext((current) => withParticipant(current, params.call.id, params.session.id));
+      setParticipantId((current) => current ?? params.session.id);
+    }).catch(() => {});
+    return () => { active = false; sdk.destroy(); };
+  }, [context.callId]);
   return (
     <div className="plugin-shell">
       <nav className="plugin-nav" aria-label="Посещаемость">

@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test test/*.test.mjs"
   },
   "dependencies": {
+    "@dwspurpleteam/plugin-frontend-sdk": "npm:@dwspurpleteam/plugin-frontend-sdk-fix-verify-host-message-source-0.1.0@0.1.0-build.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
