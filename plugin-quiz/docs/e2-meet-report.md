@@ -69,6 +69,7 @@ Consumer применяет только `version > lastApplied`. Пропуск
 | plugins `npm test` | 12 tests PASS; оба OpenAPI/schema examples проверены |
 | Full Ubuntu CI, commit d8eb0681 | PASS: frozen install, typings/backend build, types, lint, **66 suites / 586 unit tests**, 4 integration tests; [run](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/48671343229) |
 | Финальный CI на 22a0ad13 | **PASS**: frozen install, typings/backend build, types, lint, полный unit-набор и dedicated integration; [run](https://github.com/dwspurpleteam/openvidu-meet/actions/runs/48671859782) |
+| Plugins CI на 18ed677 (контракты и документация EXT-03) | **PASS**: clean build с обоими SDK/PostgreSQL, packaging/reproducible archive; [run](https://github.com/dwspurpleteam/plugins/actions/runs/48672309887) |
 | git diff --check | PASS |
 
 Dedicated integration использует настоящие MongoDB/Redis, JWT signature verification, production
