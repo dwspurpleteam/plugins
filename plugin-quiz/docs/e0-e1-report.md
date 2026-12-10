@@ -1,6 +1,6 @@
 # E0/E1 — фактический результат 11.12.2026
 
-**E0 выполнен. Все локальные проверки E1 пройдены; удалённый CI ожидается после push.
+**E0 и E1 выполнены; локальные проверки и clean GitHub Actions пройдены.
 E2 и последующие этапы не начинались.**
 
 Ветка `feature/42/plugin-quiz-backend`, исходный HEAD `c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20`.
@@ -76,6 +76,7 @@ Gradle commands выполнялись из `plugin-quiz/backend`. Для clean 
 | docker compose -p [temporary-project] -f dev/compose.yml up -d --wait | PostgreSQL17.7 healthy; quiz_app не superuser и без CREATE schema; временные контейнер/volume/network удалены |
 | npm audit |0 vulnerabilities, тестовый Ajv8.20.0 закреплён вместо уязвимого8.17.1 |
 | git diff --check; Compose config | Успех |
+| Clean GitHub Actions на Ubuntu/Temurin25 | **SUCCESS**: clean check bootJar, оба SDK, PostgreSQL, jar contents и повторный SHA256 |
 
 PostgreSQL test проверяет migrate+validate на чистой БД, повторный startup с той же БД, запрет
 DDL app role, health/no-store/correlation, запрет business/control/static/actuator env, отказ второго
@@ -101,7 +102,10 @@ frontend добавляется при bootJar, Java unit tests независи
 сохранён. Dev migrator — default superuser PostgreSQL image, что отдельно запрещено как production
 pattern; app role без DDL проверена. Production DB/backup/provisioning — EXT-05/E10.
 
-Удалённый clean GitHub Actions ожидается после push; до его завершения CI gate не считается успешным.
+Удалённый [clean GitHub Actions](https://github.com/dwspurpleteam/plugins/actions/runs/48665597286) для implementation commit
+`a3c0aae461e8fc55d018085543480621ebfabf23` завершился success: build/test, packaging,
+reproducible archive и test reports. CI gate E1 закрыт. Implementation commit и последующее
+обновление документации отправлены в feature/42/plugin-quiz-backend; рабочее дерево проверяется после push.
 Реальная интеграция Meet/Manager/StreamAPI, secure launch SDK, encryption/recovery lifecycle,
 нагрузка и private ingress tests — обязательные последующие этапы, не выполнены в E1.
-Следующий этап E2 требует отдельной задачи; в текущей работе он не начинается.
+Технический фундамент готов к E2. Начинать E2 можно только по отдельной задаче; в текущей работе он не начинается.

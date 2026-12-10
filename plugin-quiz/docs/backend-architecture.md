@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус: согласованные решения; интеграционная база перепроверена 11.12.2026. E0 выполнен, локальные проверки E1 пройдены; CI и ограничения в [e0-e1-report.md](e0-e1-report.md). Исходные требования полностью приведены в [requirements.md](requirements.md); UI и Figma: [frontend-analysis.md](frontend-analysis.md); порядок работ: [implementation-plan.md](implementation-plan.md); решения, требующие согласования: [open-questions.md](open-questions.md).
+Статус: согласованные решения; интеграционная база перепроверена 11.12.2026. E0 и E1 выполнены; clean CI и оставшиеся ограничения в [e0-e1-report.md](e0-e1-report.md). Исходные требования полностью приведены в [requirements.md](requirements.md); UI и Figma: [frontend-analysis.md](frontend-analysis.md); порядок работ: [implementation-plan.md](implementation-plan.md); решения, требующие согласования: [open-questions.md](open-questions.md).
 
 Уточнение заказчика: **backend обязательно использует `plugin-sdk-java`, frontend обязательно использует `frontend-sdk`**. Прежний вариант без Java SDK заменён. Область применения и обязательные доработки вне плагина приведены в §12 и разделе5 плана. Это ограничения TECH-01/TECH-02 задания, а не новые пункты исходного PDF.
 

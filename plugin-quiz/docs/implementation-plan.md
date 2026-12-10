@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус реализации 11.12.2026: **E0 выполнен; локальные проверки E1 пройдены, ожидается удалённый CI**. E2–E11 не начинались. Команды, результаты и ограничения: [e0-e1-report.md](e0-e1-report.md). Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
+Статус реализации 11.12.2026: **E0 и E1 выполнены, подтверждены локальные проверки и clean GitHub Actions**. E2–E11 не начинались. Команды, результаты и ограничения: [e0-e1-report.md](e0-e1-report.md). Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
 
 Новый backend предполагается в `plugin-quiz/backend`, Java package `ru.itmo.plugins.quiz`. Плагины — самостоятельные проекты, не встраивать код в Manager/attendance. Реализационный агент использует эти пять документов и актуальные исходники компонентов; первоисточник требований вне репозитория не нужен, все исходные формулировки сохранены в requirements.md. Изменения контрактов компонентов необходимо учитывать при реализации.
 
@@ -10,7 +10,7 @@
 
 ## 0. Начало работы в новой сессии
 
-Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. Заказчик разрешил E0–E1 отдельной задачей. Это пока каркас, не готовый Quiz backend; отметки ниже отражают фактические проверки. Локальный gate E1 пройден; удалённый CI проверяется после push. E2 требует отдельной задачи.
+Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. Заказчик разрешил E0–E1 отдельной задачей. Это пока каркас, не готовый Quiz backend; отметки ниже отражают фактические проверки. Gate E1 пройден локально и в clean GitHub Actions. E2 требует отдельной задачи.
 
 | Порядок чтения | Что получить для реализации |
 |---|---|
@@ -86,7 +86,7 @@ E1/E2 можно частично вести параллельно после �
 
 Изменения: новый backend module/build/resources; frontend SDK dependency/config; CI supply. REQ:020,024–027,034; TECH-01/02. Тесты: Java25 clean build, resolution реального Java SDK, packaging реального frontend SDK, config fail-fast, DB/migrations smoke, second instance fence. Gate: clean CI с обоими SDK, без production stubs. Результат: запускаемый каркас с необходимыми зависимостями.
 
-Фактически пройдены: clean registry resolution в пустом Gradle cache; npm ci/test/Vite build;8 Java +1 PostgreSQL test,12 frontend/contract tests и9 upstream SDK tests; app role без DDL; миграция/restart/readiness; второй context/fence loss; jar contents/native access; одинаковый SHA256 при повторной сборке. Удалённый CI ожидается после push и пока не считается успешным. Точные команды и evidence — [отчёт E0/E1](e0-e1-report.md).
+Фактически пройдены: clean registry resolution в пустом Gradle cache; npm ci/test/Vite build;8 Java +1 PostgreSQL test,12 frontend/contract tests и9 upstream SDK tests; app role без DDL; миграция/restart/readiness; второй context/fence loss; jar contents/native access; одинаковый SHA256 при повторной сборке. Удалённый [clean CI](https://github.com/dwspurpleteam/plugins/actions/runs/48665597286) завершился success, включая packaging/reproducibility; gate E1 закрыт. Точные команды и evidence — [отчёт E0/E1](e0-e1-report.md).
 
 ### E2. Реализовать доверенную активацию и host context
 

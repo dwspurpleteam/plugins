@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус: решения приняты; интеграционная база перепроверена 11.12.2026. E0 выполнен, локальные проверки E1 пройдены, ожидается удалённый CI; см. [отчёт](e0-e1-report.md). Связанные документы: [исходные требования](requirements.md), [аудит frontend/Figma](frontend-analysis.md), [архитектура](backend-architecture.md), [план](implementation-plan.md).
+Статус: решения приняты; интеграционная база перепроверена 11.12.2026. E0 и E1 выполнены, clean GitHub Actions успешен; см. [отчёт](e0-e1-report.md). Связанные документы: [исходные требования](requirements.md), [аудит frontend/Figma](frontend-analysis.md), [архитектура](backend-architecture.md), [план](implementation-plan.md).
 
 ## 1. Как читать решения
 
@@ -82,7 +82,7 @@
 
 Проверены:40 исходных REQ и40 связанных AC; обе роли и9 UC; состояния DRAFT/READY/RUNNING/COMPLETED/условный CANCELLED; три timer modes с auto-next; редактирование/дубликаты/граница дедлайна; safe projections и trusted membership; concurrent calls/reconnect/restart; frontend/Figma contracts; storage alternatives; single-instance restriction; тестирование, миграции, cleanup, deployment. Поэтапное покрытие приведено в traceability таблице implementation-plan. Рецензия уточнила feedbackHistory с текстами/вариантами для reconnect, partial authoring DTO, immutable control binding, late admission и монотонный roster. Дополнительно participant не получает global stateVersion/чужие answer hints: per-view version исключает косвенный подсчёт чужих отправок по версии.
 
-Блокеры выбора для начала реализации закрыты; E0 выполнен, E1 локально проверен, CI ожидается (e0-e1-report.md). Все Q-01–Q-16 имеют принятый вариант или определённую техническую формализацию. Gates плана проверяют их реализацию, повторное продуктовое согласование не требуется. Наличие документации не является разрешением начать реализацию в рамках этой задачи.
+Блокеры выбора для начала реализации закрыты; E0 и E1 выполнены, CI успешен (e0-e1-report.md). Все Q-01–Q-16 имеют принятый вариант или определённую техническую формализацию. Gates плана проверяют их реализацию, повторное продуктовое согласование не требуется. Наличие документации не является разрешением начать реализацию в рамках этой задачи.
 
 Дополнительно проверены TECH-01/TECH-02: обязательные SDK dependencies, планируемые production вызовы SDK, callbacks/recovery/credential lifecycle, frontend secure protocol и явный реестр EXT. Q-15/Q-16 реализуются и проверяются в E2/E9. Проверки в развёрнутой среде выполняются по согласованному тестовому сценарию; адреса звонков и credentials не включаются в документацию.
 
@@ -131,4 +131,4 @@
 
 Q/DEC не пересогласовывались. Q-03 реализуем только по подтверждённому observation/admission до close, без historical backfill; Q-05 recovery использует last-known persisted roster для пропущенных интервалов. Q-10 требует именно Manager-exclusive network identity/ACL, а не доверия всей внутренней сети. Q-11 уточнён independent lifecycle poll для STOPPED activations и end confirmation timestamp при отсутствии истории. Полные контракты/негативные сценарии — [host-integration.md](../contracts/v1/host-integration.md). Q-09/R-04 дополнены [load-test-plan.md](load-test-plan.md), без смены auth и cache.
 
-E1 environment blockers сняты: Docker/Node child processes доступны; SDK загружен из GitHub Packages в пустой Gradle cache с credentials из приватного user Gradle home. Clean check bootJar, PostgreSQL runtime/fence/readiness, app role, packaging и воспроизводимый SHA256 прошли. Production stubs и пропуск тестов не применялись. Удалённый CI ожидается после push; подробности в [отчёте](e0-e1-report.md). Secure SDK и интеграция платформы остаются E2; E2–E11 не начаты.
+E1 environment blockers сняты: Docker/Node child processes доступны; SDK загружен из GitHub Packages в пустой Gradle cache с credentials из приватного user Gradle home. Clean check bootJar, PostgreSQL runtime/fence/readiness, app role, packaging и воспроизводимый SHA256 прошли. Production stubs и пропуск тестов не применялись. Удалённый [clean CI](https://github.com/dwspurpleteam/plugins/actions/runs/48665597286) успешен; подробности в [отчёте](e0-e1-report.md). Secure SDK и интеграция платформы остаются E2; E2–E11 не начаты.
