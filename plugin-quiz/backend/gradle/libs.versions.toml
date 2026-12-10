@@ -1,0 +1,14 @@
+[versions]
+spring-boot = "4.1.1"
+dependency-management = "1.1.7"
+node-plugin = "7.1.0"
+nodejs = "24.22.1"
+plugin-sdk = "1.1.0"
+
+[libraries]
+plugin-sdk = { module = "pluginsdk:plugin-sdk", version.ref = "plugin-sdk" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+dependency-management = { id = "io.spring.dependency-management", version.ref = "dependency-management" }
+node = { id = "com.github.node-gradle.node", version.ref = "node-plugin" }

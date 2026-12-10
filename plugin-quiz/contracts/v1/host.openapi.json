@@ -1,0 +1,538 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Meet Quiz plugin integration (to implement in E2/EXT-03)",
+    "version": "1.0.0",
+    "description": "host-integration.md defines authority, delivery and retention semantics. Service endpoints do not require browser participation or ACTIVE activation."
+  },
+  "paths": {
+    "/internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/launch-context": {
+      "post": {
+        "operationId": "issueLaunchContext",
+        "security": [
+          {
+            "RoomMemberToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed current platform context; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/launch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid/expired credential; 403 ineligible/revoked; 404 foreign binding; 503 unavailable authority. Never convert infrastructure failure to ENDED."
+          }
+        }
+      }
+    },
+    "/internal-api/v1/plugins/quiz/context/verify": {
+      "post": {
+        "operationId": "verifyContext",
+        "security": [
+          {
+            "QuizServiceKey": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Confirmed current platform context; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/principal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid/expired credential; 403 ineligible/revoked; 404 foreign binding; 503 unavailable authority. Never convert infrastructure failure to ENDED."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "activationId",
+                  "accessToken"
+                ],
+                "properties": {
+                  "activationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "accessToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal-api/v1/plugins/quiz/rooms/{roomId}/calls/{callId}/roster": {
+      "get": {
+        "operationId": "getRoster",
+        "security": [
+          {
+            "QuizServiceKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed current platform context; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/roster"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid/expired credential; 403 ineligible/revoked; 404 foreign binding; 503 unavailable authority. Never convert infrastructure failure to ENDED."
+          }
+        }
+      }
+    },
+    "/internal-api/v1/plugins/quiz/calls/{callId}/lifecycle": {
+      "get": {
+        "operationId": "getCallLifecycle",
+        "security": [
+          {
+            "QuizServiceKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "callId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "roomId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Confirmed current platform context; no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/lifecycle"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid/expired credential; 403 ineligible/revoked; 404 foreign binding; 503 unavailable authority. Never convert infrastructure failure to ENDED."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "QuizServiceKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Quiz-Service-Key"
+      },
+      "RoomMemberToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-room-member-token"
+      }
+    },
+    "schemas": {
+      "principal": {
+        "type": "object",
+        "properties": {
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "roomId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "subjectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "pluginId": {
+            "const": "quiz"
+          },
+          "participantIdentity": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "speaker",
+              "moderator"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "quiz:read",
+                "quiz:answer",
+                "quiz:manage"
+              ]
+            },
+            "maxItems": 3,
+            "minItems": 0
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "identified": {
+            "const": true
+          }
+        },
+        "required": [
+          "activationId",
+          "callId",
+          "roomId",
+          "subjectId",
+          "pluginId",
+          "participantIdentity",
+          "role",
+          "permissions",
+          "expiresAt",
+          "identified"
+        ],
+        "additionalProperties": false
+      },
+      "launch": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "launchParams": {
+            "type": "object",
+            "properties": {
+              "call": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              "user": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "displayName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "isGuest": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "displayName",
+                  "isGuest"
+                ],
+                "additionalProperties": false
+              },
+              "session": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "call",
+              "user",
+              "session"
+            ],
+            "additionalProperties": false
+          },
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "runtimeCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "subjectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "quiz:read",
+                "quiz:answer",
+                "quiz:manage"
+              ]
+            },
+            "maxItems": 3,
+            "minItems": 0
+          },
+          "apiBaseUrl": {
+            "type": "string",
+            "pattern": "^/apps/plugin-quiz/api/v1/?$"
+          },
+          "accessToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "launchParams",
+          "activationId",
+          "roomId",
+          "runtimeCallId",
+          "subjectId",
+          "permissions",
+          "apiBaseUrl",
+          "accessToken",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "roster": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "subjectId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "participantIdentity": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "speaker",
+                    "moderator"
+                  ]
+                }
+              },
+              "required": [
+                "subjectId",
+                "participantIdentity",
+                "role"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 10000,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "roomId",
+          "callId",
+          "capturedAt",
+          "version",
+          "members"
+        ],
+        "additionalProperties": false
+      },
+      "lifecycle": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "ENDED"
+            ]
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "callId",
+          "state",
+          "observedAt",
+          "endedAt"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

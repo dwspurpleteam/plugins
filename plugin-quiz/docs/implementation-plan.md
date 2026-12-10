@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус: план будущей отдельной задачи с согласованными решениями; интеграционная база перепроверена 11.12.2026. **Ни один пункт реализации здесь не выполнен и не разрешён текущей задачей.** Текущий результат — только проектная документация. Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
+Статус реализации 11.12.2026: **E0 выполнен; локальные проверки E1 пройдены, ожидается удалённый CI**. E2–E11 не начинались. Команды, результаты и ограничения: [e0-e1-report.md](e0-e1-report.md). Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
 
 Новый backend предполагается в `plugin-quiz/backend`, Java package `ru.itmo.plugins.quiz`. Плагины — самостоятельные проекты, не встраивать код в Manager/attendance. Реализационный агент использует эти пять документов и актуальные исходники компонентов; первоисточник требований вне репозитория не нужен, все исходные формулировки сохранены в requirements.md. Изменения контрактов компонентов необходимо учитывать при реализации.
 
@@ -10,7 +10,7 @@
 
 ## 0. Начало работы в новой сессии
 
-Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. Это проект реализации, не готовый backend: все чекбоксы E0–E11 пока открыты. Запрет реализации относится к завершённому этапу проектирования; кодирование начинается только по отдельному заданию заказчика.
+Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. Заказчик разрешил E0–E1 отдельной задачей. Это пока каркас, не готовый Quiz backend; отметки ниже отражают фактические проверки. Локальный gate E1 пройден; удалённый CI проверяется после push. E2 требует отдельной задачи.
 
 | Порядок чтения | Что получить для реализации |
 |---|---|
@@ -46,7 +46,7 @@ flowchart LR
 
 E1/E2 можно частично вести параллельно после согласования протокола. E3 domain unit можно вести с test host adapter, но реальный запуск E7 запрещён с fake auth. Все последующие этапы опираются на migrations/receipt primitives E3.
 
-Поставка SDK без циклической зависимости: E1 может проверить legacy getLaunchParams на настоящем frontend-sdk из baseline §2.1 (metadata0.1.0); при поставке EXT-01 в E2 зависимость закрепляется на новом secure выпуске до использования getLaunchContext и до MVP. Такой промежуточный E1 build не является разрешением использовать legacy bridge для credential или production запуска. Базовые activation/credential migrations, необходимые E2, поставляются совместным срезом E1/E3 до integration E2; остальные domain migrations E3 завершаются затем.
+Поставка SDK без циклической зависимости: E1 может проверить legacy getLaunchParams на настоящем frontend-sdk из baseline §2.1 (metadata0.1.0); при поставке EXT-01 в E2 зависимость закрепляется на новом secure выпуске до использования getLaunchContext и до MVP. Такой промежуточный E1 build не является разрешением использовать legacy bridge для credential или production запуска. E1 поставляет V1__runtime.sql; activation/credential migrations поставляются срезом E2/E3 до integration E2; остальные domain migrations E3 завершаются затем.
 
 Продуктовые блокеры выбора закрыты; DEC-01–DEC-18 в open-questions §6 являются входными решениями E0, повторное согласование не требуется. Новый scope: общая room library, identified moderators тоже отвечают, opaque Meet grant и unchanged Manager.
 
@@ -58,31 +58,35 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: оформить уже принятые решения в точные machine-readable контракты перед зависимым production-кодом. Продуктовое согласование завершено; не запрашивать повторно подтверждённые DEC. Зависимости: подготовленная документация.
 
-- [ ] Отразить принятый opaque Meet grant/current verify/identified subject/unchanged Manager/private ingress в OpenAPI и host integration contracts; библиотека имеет room scope и доступна только в активном call.
-- [ ] Взять baseline из backend-architecture §2.1: повторно проверить remote heads/релиз SDK/deployer image pins; фиксировать точные refs/commit/artifacts в implementation PR. Использовать integrated dev Meet/Manager/Registry/frontend-sdk и main StreamAPI/Java SDK/deployer, а не более старую default branch. Сохранить Quiz UI из feat/quiz-frontend при объединении с актуальным plugins/main. Ни новая feature branch, ни дата commit сами по себе не означают включение в baseline.
-- [ ] Зафиксировать SDK contracts: Java SDK1.1.0 и обязательный frontend SDK с новым secure getLaunchContext; сохранить уже работающий getLaunchParams и parent-source check. В текущем контракте LaunchParams.call.id=Room.sid, session.id=participant.identity; новый context добавляет отдельные roomId/runtimeCallId. Использовать существующие Meet/Manager activate/deactivate, фактический deactivate payload без requestId. Соблюдать EXT-01–EXT-07 и DEC-17: небольшие plugin integration изменения backend Meet допустимы, OpenVidu/LiveKit core и Manager source не меняются.
-- [ ] Оформить принятые Q-03–Q-08/Q-13/Q-14: speakers+moderators, persisted room templates, независимый run, exact/partial grading, reveal, deadline catch-up, cancellation, PostgreSQL и совместимый JSON. Повторное продуктовое согласование не нужно.
-- [ ] Включить принятые limits1MiB/1000 вопросов/100 options/200-4000-1000 chars/1–86400s и gate10 calls×30 participants; run retention24h после call end, templates до удаления. Artifact/version/network/backup checks остаются инженерными задачами.
-- [ ] Распределить задачи endpoints Meet/frontend-sdk/deployer между implementation PR по EXT; scope внешних изменений уже согласован DEC-01/17. Ограничить backend Meet существующим контуром plugin routes/controllers/services и tests, без переписывания общей авторизации/медиа. Не объявлять quiz production-ready до проверки platform dependency.
-- [ ] Синхронно обновить ADR/Q и контрактные таблицы всех документов по принятым решениям. Сохранить исходные PDF формулировки и REQ IDs без переписывания под решения.
-- [ ] Создать при реализации versioned OpenAPI для browser API и JSON schemas для definition/events/host assertions; включить examples valid/invalid без секретов. Это проектные артефакты следующей задачи, не текущие исходники.
+- [x] Отразить принятый opaque Meet grant/current verify/identified subject/unchanged Manager/private ingress в OpenAPI и host integration contracts; библиотека имеет room scope и доступна только в активном call.
+- [x] Взять baseline из backend-architecture §2.1: повторно проверить remote heads/релиз SDK/deployer image pins; фиксировать точные refs/commit/artifacts в implementation PR. Использовать integrated dev Meet/Manager/Registry/frontend-sdk и main StreamAPI/Java SDK/deployer, а не более старую default branch. Сохранить Quiz UI из feat/quiz-frontend при объединении с актуальным plugins/main. Ни новая feature branch, ни дата commit сами по себе не означают включение в baseline.
+- [x] Зафиксировать SDK contracts: Java SDK1.1.0 и обязательный frontend SDK с новым secure getLaunchContext; сохранить уже работающий getLaunchParams и parent-source check. В текущем контракте LaunchParams.call.id=Room.sid, session.id=participant.identity; новый context добавляет отдельные roomId/runtimeCallId. Использовать существующие Meet/Manager activate/deactivate, фактический deactivate payload без requestId. Соблюдать EXT-01–EXT-07 и DEC-17: небольшие plugin integration изменения backend Meet допустимы, OpenVidu/LiveKit core и Manager source не меняются.
+- [x] Оформить принятые Q-03–Q-08/Q-13/Q-14: speakers+moderators, persisted room templates, независимый run, exact/partial grading, reveal, deadline catch-up, cancellation, PostgreSQL и совместимый JSON. Повторное продуктовое согласование не нужно.
+- [x] Включить принятые limits1MiB/1000 вопросов/100 options/200-4000-1000 chars/1–86400s и gate10 calls×30 participants; run retention24h после call end, templates до удаления. Artifact/version/network/backup checks остаются инженерными задачами.
+- [x] Распределить задачи endpoints Meet/frontend-sdk/deployer между implementation PR по EXT; scope внешних изменений уже согласован DEC-01/17. Ограничить backend Meet существующим контуром plugin routes/controllers/services и tests, без переписывания общей авторизации/медиа. Не объявлять quiz production-ready до проверки platform dependency.
+- [x] Синхронно обновить ADR/Q и контрактные таблицы всех документов по принятым решениям. Сохранить исходные PDF формулировки и REQ IDs без переписывания под решения.
+- [x] Создать при реализации versioned OpenAPI для browser API и JSON schemas для definition/events/host assertions; включить examples valid/invalid без секретов. Созданы contracts/v1 и contract tests; semantic guards, невыразимые JSON Schema, остаются в архитектуре и host-integration.md.
 
 Изменения: versioned contracts/resources и актуализация технических деталей по принятым DEC. REQ:001–040 и TECH/DEC. Проверка:9 UC, room library, moderator answer, identified reconnect. Gate: implementation contracts соответствуют уже принятой архитектуре; нет новых продуктовых блокеров.
+
+Фактические артефакты: [browser.openapi.json](../contracts/v1/browser.openapi.json), [host.openapi.json](../contracts/v1/host.openapi.json), schemas/examples/policies/pins и [host-integration.md](../contracts/v1/host-integration.md). Девять UC, библиотека, moderator answer и identified reconnect сверены. Уточнения cohort/retention/control/performance внесены без пересогласования DEC.
 
 ### E1. Создать воспроизводимую сборку и минимальный runtime
 
 Цель: Java25/Boot сервис с PostgreSQL и будущим frontend packaging. Зависимости:E0 (Q-08/Q-09/Q-12).
 
-- [ ] Создать `backend/settings.gradle.kts`, `build.gradle.kts`, wrapper9.8.1 и `gradle/libs.versions.toml` по форме attendance, без зависимости на attendance classes.
-- [ ] Настроить Java25/Boot4.1.1 baseline/Gradle9.8.1; JDBC/validation/security/Flyway/actuator/test по BOM, pluginsdk:plugin-sdk:1.1.0; проверить gRPC/protobuf compatibility и package access. Для opaque grant достаточно starter-security+MeetContextClient/filter, JWT/JWKS/JOSE stack не добавлять. Quiz не подключается к Redis Meet.
-- [ ] Создать `PluginQuizApplication`, typed configuration и fail-fast проверки; production не запускается без DB/host verify trust settings. Secret values не входят в config dump.
-- [ ] Настроить PostgreSQL17 test/dev database и Flyway, отдельную app role; не использовать таблицы Manager или Meet как собственные.
-- [ ] Закрепить обязательный frontend-sdk из baseline §2.1 и затем secure выпуска EXT-01: точные package name/build version/source commit или CI artifact из этого commit, без зависимости от расположения каталогов. Metadata0.1.0 не различает старые ветки и актуальный dev. Проверить текущий dev release/publish workflow; интегрировать npm ci/test/build, dist→static. Production mock/stub запрещён. Учесть gRPC native access на Java25 как attendance.
-- [ ] Добавить StreamAPI SDK target/TLS CA/metadata allowlist/connect timeout и credential encryption key/keyId в typed configuration; secrets/registry tokens не попадают в Git и логи.
-- [ ] Ввести health/readiness с DB/migrations и singleton advisory fence; lifecycle jobs/API не запускаются на втором процессе. Не держать fence connection в общем pool с возможностью возврата.
-- [ ] Настроить общие ProblemDetail/correlation ID, no-store, bounded executors/pool, graceful shutdown.
+- [x] Создать `backend/settings.gradle.kts`, `build.gradle.kts`, wrapper9.8.1 и `gradle/libs.versions.toml` по форме attendance, без зависимости на attendance classes.
+- [x] Настроить Java25/Boot4.1.1 baseline/Gradle9.8.1; JDBC/validation/security/Flyway/actuator/test по BOM, pluginsdk:plugin-sdk:1.1.0; проверить gRPC/protobuf compatibility и package access. Для opaque grant достаточно starter-security+MeetContextClient/filter, JWT/JWKS/JOSE stack не добавлять. Quiz не подключается к Redis Meet.
+- [x] Создать `PluginQuizApplication`, typed configuration и fail-fast проверки; production не запускается без DB/host verify trust settings. Secret values не входят в config dump.
+- [x] Настроить PostgreSQL17 test/dev database и Flyway, отдельную app role; не использовать таблицы Manager или Meet как собственные.
+- [x] Закрепить обязательный frontend-sdk из baseline §2.1 для E1 (secure выпуск EXT-01 — отдельная задача E2 по §1): точные package name/build version/source commit или CI artifact из этого commit, без зависимости от расположения каталогов. Metadata0.1.0 не различает старые ветки и актуальный dev. Проверить текущий dev release/publish workflow; интегрировать npm ci/test/build, dist→static. Production mock/stub запрещён. Учесть gRPC native access на Java25 как attendance.
+- [x] Добавить StreamAPI SDK target/TLS CA/metadata allowlist/connect timeout и credential encryption key/keyId в typed configuration; secrets/registry tokens не попадают в Git и логи.
+- [x] Ввести health/readiness с DB/migrations и singleton advisory fence; lifecycle jobs/API не запускаются на втором процессе. Не держать fence connection в общем pool с возможностью возврата.
+- [x] Настроить общие ProblemDetail/correlation ID, no-store, bounded executors/pool, graceful shutdown.
 
 Изменения: новый backend module/build/resources; frontend SDK dependency/config; CI supply. REQ:020,024–027,034; TECH-01/02. Тесты: Java25 clean build, resolution реального Java SDK, packaging реального frontend SDK, config fail-fast, DB/migrations smoke, second instance fence. Gate: clean CI с обоими SDK, без production stubs. Результат: запускаемый каркас с необходимыми зависимостями.
+
+Фактически пройдены: clean registry resolution в пустом Gradle cache; npm ci/test/Vite build;8 Java +1 PostgreSQL test,12 frontend/contract tests и9 upstream SDK tests; app role без DDL; миграция/restart/readiness; второй context/fence loss; jar contents/native access; одинаковый SHA256 при повторной сборке. Удалённый CI ожидается после push и пока не считается успешным. Точные команды и evidence — [отчёт E0/E1](e0-e1-report.md).
 
 ### E2. Реализовать доверенную активацию и host context
 
@@ -295,13 +299,13 @@ Figma дополнения, не приписываемые PDF: single/multiple
 - [ ] Новая инфраструктура не появляется без ADR с измеренной необходимостью.
 - [ ] Проведены подходящие изменению checks; успех build/unit не выдаётся за browser/recovery/security acceptance.
 
-После E11 план закрывается фактическими отметками. В текущей задаче чекбоксы остаются незаполненными: создан только проект.
+После E11 план закрывается фактическими отметками. Отмечены только проверенные задачи E0/E1; E2–E11 остаются открытыми.
 
 ## 5. Доработки вне плагина и зависимости поставки
 
 Проверенная интеграционная база всех компонентов и ссылки на точные commit — [backend-architecture.md](backend-architecture.md), §2.1 (11.12.2026). DEC-17 разрешает небольшие изменения backend Meet в уже изменявшемся контуре плагинов. OpenVidu/LiveKit core остаётся без изменений; Registry, StreamAPI, Java SDK и Manager source не требуют доработки. Готовые launch params и deactivate переиспользуются.
 
-Это задачи **следующей реализации**, сейчас указанные компоненты не изменены. «Обязательно» означает необходимость для выбранной согласуемой архитектуры, а не утверждение, что доработка уже есть. Отдельно различаются изменения исходников платформы и конфигурация/публикация. Имеющаяся инфраструктура не заменяется новым стеком.
+Это задачи **следующих этапов**; исходники внешних компонентов в E0–E1 не изменены. «Обязательно» означает необходимость для выбранной согласуемой архитектуры, а не утверждение, что доработка уже есть. Отдельно различаются изменения исходников платформы и конфигурация/публикация. Имеющаяся инфраструктура не заменяется новым стеком.
 
 | ID / компонент / необходимость | Где доработать | Конкретный результат и этап | Проверка завершения |
 |---|---|---|---|
@@ -328,6 +332,6 @@ Figma дополнения, не приписываемые PDF: single/multiple
 
 ## 6. Зафиксированный scope старта
 
-Блокеры продуктового/архитектурного выбора закрыты в DEC-01–DEC-18. Не возвращаться к вопросам PostgreSQL/реплик, прав moderators, identified reconnect, reveal/grading, deadline catch-up, room library и retention без нового изменения требований заказчиком. Задачи реализации не отмечены выполненными: реальные host/SDK изменения, сетевые настройки, migrations и checks ещё предстоят.
+Блокеры продуктового/архитектурного выбора закрыты в DEC-01–DEC-18. Не возвращаться к вопросам PostgreSQL/реплик, прав moderators, identified reconnect, reveal/grading, deadline catch-up, room library и retention без нового изменения требований заказчиком. Прогресс E0/E1 отражён выше; реальные host/secure SDK изменения, сеть и оставшиеся integration checks ещё предстоят.
 
 Дополнения заказчика покрываются так: общая room library —E3/E7/E9/E10; moderator answer —E5/E6/E7; identified cross-device subject —E2/E5/E7; opaque Meet auth без Manager diff —E2/EXT-01/02/03/05; шаблон до удаления и независимый run24h —E3/E9; нагрузка10×30 и limits —E1/E3/E11. В MVP библиотека и безопасная авторизация обязательны, timers/recovery завершаются E8/E9 до полной приёмки.

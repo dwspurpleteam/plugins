@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус: проектная документация, без реализации. Исходные требования проанализированы 10 декабря 2026 года; интеграционная база и согласованные ограничения актуализированы 11 декабря 2026 года.
+Статус: исходные требования сохранены без изменения; начаты разрешённые E0–E1, см. [отчёт](e0-e1-report.md). Исходные требования проанализированы 10 декабря 2026 года; интеграционная база и согласованные ограничения актуализированы 11 декабря 2026 года.
 
 ## 1. Источники и правила чтения
 
@@ -276,3 +276,7 @@ stateDiagram-v2
 | DEC-17/18 / TECH-03 | OpenVidu/LiveKit core не меняется; небольшие backend Meet изменения ограничены plugin integration с existing auth. Используется актуальная база компонентов из backend-architecture §2.1, готовые функции не реализуются повторно. | Meet diff ограничен EXT-03 и tests; source/image/package pins проверены E0/E1; actual activate/deactivate/getLaunchParams проверены E2/E10 без code diff Manager/Registry/StreamAPI/Java SDK. |
 
 Эти дополнения обязательны для реализации, включая библиотеку и отвечающего moderator; они не отложены в необязательные улучшения.
+
+## 15. Технические уточнения E0 (11.12.2026)
+
+Исходные REQ/AC и DEC не изменены. Точность cohort ограничена подтверждёнными admission до close; платформа не даёт historical roster. Retention после deactivate обеспечивается independent service lifecycle reconciliation, а не уже закрытой SDK subscription. Control требует Manager-exclusive сети/ACL. Формальные контракты, ограничения и сценарии проверок: [host-integration.md](../contracts/v1/host-integration.md); auth/performance проверки — [load-test-plan.md](load-test-plan.md). Это инженерная формализация DEC-04/10/12/14, не новые исходные требования.

@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.invalid/quiz/v1/events.schema.json",
+  "$defs": {
+    "participant": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "sync.required",
+            "state.changed",
+            "activation.ended",
+            "heartbeat",
+            "access.revoked"
+          ]
+        },
+        "activationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quizId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "serverTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "SYNC",
+            "CONTROL_CHANGED",
+            "ANSWER_ACCEPTED",
+            "CALL_ENDED",
+            "ACTIVATION_STOPPED",
+            "HEARTBEAT",
+            "ACCESS_REVOKED"
+          ]
+        },
+        "viewVersion": {
+          "type": "object",
+          "properties": {
+            "controlVersion": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "answerRevision": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "controlVersion",
+            "answerRevision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "type",
+        "activationId",
+        "quizId",
+        "serverTime",
+        "reason",
+        "viewVersion"
+      ],
+      "additionalProperties": false
+    },
+    "moderator": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "sync.required",
+            "state.changed",
+            "activation.ended",
+            "heartbeat",
+            "access.revoked"
+          ]
+        },
+        "activationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quizId": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "serverTime": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "SYNC",
+            "CONTROL_CHANGED",
+            "ANSWER_ACCEPTED",
+            "COHORT_CHANGED",
+            "CALL_ENDED",
+            "ACTIVATION_STOPPED",
+            "HEARTBEAT",
+            "ACCESS_REVOKED"
+          ]
+        },
+        "stateVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "controlVersion": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "eventId",
+        "type",
+        "activationId",
+        "quizId",
+        "serverTime",
+        "reason",
+        "stateVersion",
+        "controlVersion"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/participant"
+    },
+    {
+      "$ref": "#/$defs/moderator"
+    }
+  ]
+}

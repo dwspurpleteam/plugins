@@ -10,14 +10,17 @@
     "test": "node --experimental-strip-types --test test/*.test.mjs"
   },
   "dependencies": {
-    "@dwspurpleteam/plugin-frontend-sdk": "file:../../../frontend-sdk",
+    "@dwspurpleteam/plugin-frontend-sdk": "file:vendor/dwspurpleteam-plugin-frontend-sdk-0.1.0.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
+    "@apidevtools/swagger-parser": "12.1.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "typescript": "~5.9.3",
     "vite": "^7.0.0"
   }
 }

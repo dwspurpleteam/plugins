@@ -1,0 +1,33 @@
+# Проверка нагрузки и авторизации — E11 gate
+
+Профиль DEC-14: одна реплика, PostgreSQL17,10 звонков×30 identified participants,
+включая moderators. Реальные Meet verify/Redis grants, Java SDK и frontend SDK;
+без позитивного auth cache, fake principals или локального roster вместо разрешений.
+Сначала зафиксировать image/artifact pins, hardware, pool/thread limits, RTT и dataset.
+Стенд должен поддерживать измерение времени браузера и сервера; результаты теста —
+observations, не обещание ≤1s при сетевых сбоях. Этот документ — план, нагрузка ещё не запускалась.
+
+| Сценарий | Нагрузка и измерения |
+|---|---|
+| Базовая авторизация | Раздельно REST state, answers, commands и SSE connect/reauth. Timer `quiz.host.verify.duration`, counters `quiz.host.verify.requests`/failures по operation/outcome/status, active/pending/rejected concurrency. p50/p95/p99/max, timeout count, Meet incoming requests и latency. Subject/call/token не labels |
+| Одновременный submit | Барьер300 отправителей по10 calls, затем replacements/дубликаты с теми же requestIds; сравнить accepted+receipt+агрегаты. Измерять host calls на mutation, задержку verify отдельно от pool/activation lock/SQL/commit. Внешний HTTP не под DB lock. Результат rejected не увеличивает distribution |
+| SSE→snapshot amplification |300 streams, bursts30 answers/call; отдельно own-answer hints участников, moderator aggregate hints, coalescing≤100ms; count hints/GET state/Meet verify. Включить5s safety polling, visibility resume,15s reauth, reconnect sync и1s fallback polling. Разделить steady state и reconnect storm; посчитать host requests/sec и GET на один commit |
+| Полная выдача snapshot | Сравнить small definition и1000 questions/100 options, последняя история≤5 вопросов. Измерять bytes, JSON time, DB/verify/end-to-end latency; history pagination≤20, template list≤50. Не выдавать всё определение на каждое событие |
+| Meet outage/slow response | Timeout, connection refused,503, grant expiry/revoke, Redis unavailable. Запросы fail-closed503/401/403 по причине; нет optimistic success. Bounded timeout/connect budget, queues/concurrency без роста памяти/threads; retries/polling с backoff, без cache/fallback role |
+| Восстановление Meet | Одновременные refresh/reconnect/GET всех300 участников; backlog bounded, нет thundering herd бесконечных retry. Успешные ответы до outage и receipts остаются в PG; grant refresh через SDK |
+| Наблюдение roster | Delayed SDK join/leave, reordered snapshots, full roster unavailable. Контроль freshness/basis, no closed backfill, accepted cohort consistency; не путать stale cohort и отказ auth |
+
+E2 инструментирует MeetContextClient одним Micrometer timer/counter на **каждый реальный** verify
+с bounded tags `{operation,outcome}`; ни grant, ни UUID в метриках/логах. SSE reauth и independent
+lifecycle/roster requests считаются отдельно, чтобы не скрыть нагрузку snapshots. E7 добавляет
+hint→GET/commit→browser timestamps и coalescing counters. Existing HTTP server/Hikari metrics
+используются для CPU/DB pool/thread/latency; custom frameworks не нужны.
+
+Healthy gate: все accepted подтверждены в PG, изоляция/privacy не нарушены; target
+commit→moderator aggregate≤1s, публикуются p50/p95/p99/max и доля превышений вместе с профилем.
+Измеряется также пользовательская submit→ACK latency, включающая Meet. Не выдавать среднее
+за выполнение цели для всех запросов. При нарушении сначала локализовать host/DB/SSE/браузер;
+cache/смена модели auth требуют объективного измерения и отдельного решения, автоматически не вводятся.
+
+Результат включает исходные команды/скрипты, длительность/число циклов, error budget и данные
+по обоим концам Quiz→Meet; одно успешное HTTP smoke или unit test не закрывает этот gate.

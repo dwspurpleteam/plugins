@@ -1,0 +1,123 @@
+{
+  "valid": {
+    "definition": {
+      "title": "Example",
+      "questions": [
+        {
+          "text": "Choose",
+          "multiple": false,
+          "options": [
+            "A",
+            "B"
+          ],
+          "correct": [
+            0
+          ]
+        }
+      ],
+      "rules": {
+        "mode": "question",
+        "seconds": 60,
+        "allowChange": true,
+        "reveal": "final"
+      }
+    },
+    "deactivate": {
+      "schemaVersion": "1.0",
+      "operation": "deactivate",
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "callId": "RM_example",
+      "pluginId": "quiz",
+      "activationSecret": "EXAMPLE_ONLY_NOT_A_CREDENTIAL",
+      "requestedBy": "example"
+    },
+    "principal": {
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "callId": "RM_example",
+      "roomId": "room-example",
+      "subjectId": "call-scoped-example",
+      "pluginId": "quiz",
+      "participantIdentity": "example",
+      "role": "speaker",
+      "permissions": [
+        "quiz:read",
+        "quiz:answer"
+      ],
+      "expiresAt": "2026-12-11T00:00:00Z",
+      "identified": true
+    },
+    "event": {
+      "schemaVersion": 1,
+      "eventId": "connection:1",
+      "type": "sync.required",
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "quizId": null,
+      "serverTime": "2026-12-11T00:00:00Z",
+      "reason": "SYNC",
+      "viewVersion": {
+        "controlVersion": 0,
+        "answerRevision": 0
+      }
+    }
+  },
+  "invalid": {
+    "definition": {
+      "title": "Example",
+      "questions": [
+        {
+          "text": "Choose",
+          "multiple": false,
+          "options": [
+            "A",
+            "B"
+          ],
+          "correct": [
+            0
+          ]
+        }
+      ],
+      "rules": {
+        "mode": "question",
+        "seconds": 0
+      }
+    },
+    "principal": {
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "callId": "RM_example",
+      "roomId": "room-example",
+      "subjectId": "anonymous",
+      "pluginId": "quiz",
+      "participantIdentity": "anonymous",
+      "role": "speaker",
+      "permissions": [
+        "quiz:read"
+      ],
+      "expiresAt": "2026-12-11T00:00:00Z",
+      "identified": false
+    },
+    "deactivate": {
+      "schemaVersion": "1.0",
+      "operation": "deactivate",
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "callId": "RM_example",
+      "pluginId": "quiz",
+      "requestedBy": "example"
+    },
+    "event": {
+      "schemaVersion": 1,
+      "eventId": "connection:2",
+      "type": "state.changed",
+      "activationId": "11111111-1111-4111-8111-111111111111",
+      "quizId": null,
+      "serverTime": "2026-12-11T00:00:00Z",
+      "reason": "ANSWER_ACCEPTED",
+      "viewVersion": {
+        "controlVersion": 0,
+        "answerRevision": 1
+      },
+      "optionIds": [
+        "11111111-1111-4111-8111-111111111111"
+      ]
+    }
+  }
+}

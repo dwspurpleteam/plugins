@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-11",
+  "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
+  "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
+  "source": "GitHub connector remote commit refs and exact git objects; no running deployment verification",
+  "repositories": {
+    "openvidu-meet": {
+      "ref": "dev",
+      "commit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2"
+    },
+    "frontend-sdk": {
+      "ref": "dev",
+      "commit": "bc56d30759459cf86d1ba6854939bb951ad22c4c"
+    },
+    "plugin-manager-service": {
+      "ref": "dev",
+      "commit": "612e028c43dcb23dad85f1f470306d19565dd0b9"
+    },
+    "plugin-registry": {
+      "ref": "dev",
+      "commit": "e70178151379e010d970d21a882c207998bdad10"
+    },
+    "streamapi": {
+      "ref": "main",
+      "commit": "06fae98daa073fc72dc5202d8d37ba08036f7aaa"
+    },
+    "plugin-sdk-java": {
+      "ref": "main / v1.1.0",
+      "commit": "823626869f944bbc52072401452e7275ca13211e"
+    },
+    "plugins": {
+      "ref": "main",
+      "commit": "8c6a86c7decece64778d5187e125b12b69b4e1b8"
+    },
+    "deployer": {
+      "ref": "main",
+      "commit": "329eae0a284fe53e593b52590453495d023989c1"
+    }
+  },
+  "sdkArtifacts": {
+    "java": {
+      "coordinates": "pluginsdk:plugin-sdk:1.1.0",
+      "repository": "https://maven.pkg.github.com/dwspurpleteam/plugin-sdk-java",
+      "testedJarSha256": "86255e07c9c9676fb27558af2439f58c1c31d4d61d94cfe3420095644809d25a",
+      "localTestSupply": "Authenticated GitHub Packages download into an initially empty Gradle cache; packaged SDK SHA256 verified. Credentials supplied only through process environment from private user Gradle properties.",
+      "protoRevision": "975f319fdc8e4dc3e1c4d6ff40a4950449ef3c6d",
+      "resolvedGrpc": "1.83.1",
+      "resolvedProtobuf": "4.35.1",
+      "resolvedGuava": "33.7.2-jre"
+    },
+    "frontend": {
+      "name": "@dwspurpleteam/plugin-frontend-sdk",
+      "version": "0.1.0",
+      "sourceCommit": "bc56d30759459cf86d1ba6854939bb951ad22c4c",
+      "tarball": "frontend/vendor/dwspurpleteam-plugin-frontend-sdk-0.1.0.tgz",
+      "sha256": "891b460d0e6cabfc1adea7abfcaf6dc65e2067062b75ff27b2caf7cd276eeaed",
+      "secureContextAvailable": false
+    }
+  },
+  "deploymentImages": {
+    "meet": "ghcr.io/dwspurpleteam/meet:bd8ec280bca5ba5057fad1d8ec77a347a783e7f2",
+    "manager": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
+    "registry": "ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10",
+    "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
+    "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
+    "postgresql": "postgres:17.7-alpine"
+  }
+}

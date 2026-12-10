@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import SwaggerParser from '@apidevtools/swagger-parser';
+
+const read = name => JSON.parse(readFileSync(new URL(`../../contracts/v1/${name}`, import.meta.url), 'utf8'));
+const ajv = new Ajv2020({ allErrors: true, strict: false });
+addFormats(ajv);
+const samples = read('examples.json');
+for (const [name, file] of Object.entries({ definition: 'definition', principal: 'host', deactivate: 'control', event: 'events' })) {
+  test(`v1 ${name}: valid accepted, invalid rejected`, () => {
+    const validate = ajv.compile(read(`${file}.schema.json`));
+    assert.equal(validate(samples.valid[name]), true, JSON.stringify(validate.errors));
+    assert.equal(validate(samples.invalid[name]), false);
+  });
+}
+test('participant events cannot expose a global counter, another answer, or cohort changes', () => {
+  const validate = ajv.getSchema('https://contracts.invalid/quiz/v1/events.schema.json#/$defs/participant');
+  for (const extra of [{ stateVersion: 1 }, { optionIds: [] }, { subjectId: 'other' }, { reason: 'COHORT_CHANGED' }]) {
+    assert.equal(validate({ ...samples.valid.event, ...extra }), false);
+  }
+});
+test('existing Manager deactivate does not require requestId/version/registry, rejects activate fields', () => {
+  const validate = ajv.getSchema('https://contracts.invalid/quiz/v1/control.schema.json');
+  assert.equal(validate(samples.valid.deactivate), true);
+  assert.equal(validate({ ...samples.valid.deactivate, pluginVersion: '1.0.0' }), false);
+});
+test('browser OpenAPI validates and every operation has bearer security and a typed response', async () => {
+  const api = read('browser.openapi.json');
+  await SwaggerParser.validate(structuredClone(api));
+  await SwaggerParser.validate(read('host.openapi.json'));
+  assert.deepEqual(api.security, [{ MeetGrant: [] }]);
+  for (const path of Object.values(api.paths)) {
+    for (const operation of Object.values(path)) {
+      assert.ok(operation.responses.default.content['application/problem+json']);
+      assert.ok(['P', 'M'].includes(operation['x-permission']));
+    }
+  }
+});
+test('lifecycle confirmation permits an ended unknown-room tombstone but no missing call binding', () => {
+  const validate = ajv.getSchema('https://contracts.invalid/quiz/v1/host.schema.json#/$defs/lifecycle');
+  const ended = { roomId: null, callId: 'RM_stopped', state: 'ENDED', observedAt: '2026-12-11T00:00:00Z', endedAt: null };
+  assert.equal(validate(ended), true);
+  const { callId, ...withoutBinding } = ended;
+  assert.equal(validate(withoutBinding), false);
+});
+test('library access and participant snapshot remain separate from moderator projection', () => {
+  const api = read('browser.openapi.json');
+  for (const [path, methods] of Object.entries(api.paths)) {
+    if (path.includes('/library/')) for (const op of Object.values(methods)) assert.equal(op['x-permission'], 'M');
+  }
+  const participant = api.components.schemas.ParticipantSnapshot;
+  assert.equal(participant.additionalProperties, false);
+  for (const forbidden of ['stateVersion', 'moderatorStats', 'roster', 'platformStatus']) {
+    assert.equal(Object.hasOwn(participant.properties, forbidden), false);
+  }
+});

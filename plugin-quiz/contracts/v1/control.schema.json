@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.invalid/quiz/v1/control.schema.json",
+  "$defs": {
+    "activate": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "activationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "pluginId": {
+          "const": "quiz"
+        },
+        "activationSecret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "operation": {
+          "const": "activate"
+        },
+        "pluginVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "registryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "initialContext": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "activationId",
+        "callId",
+        "pluginId",
+        "activationSecret",
+        "pluginVersion",
+        "registryId",
+        "initialContext"
+      ],
+      "additionalProperties": false
+    },
+    "deactivate": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0"
+        },
+        "activationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "pluginId": {
+          "const": "quiz"
+        },
+        "activationSecret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "operation": {
+          "const": "deactivate"
+        },
+        "requestedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "activationId",
+        "callId",
+        "pluginId",
+        "activationSecret",
+        "operation",
+        "requestedBy"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/activate"
+    },
+    {
+      "$ref": "#/$defs/deactivate"
+    }
+  ]
+}

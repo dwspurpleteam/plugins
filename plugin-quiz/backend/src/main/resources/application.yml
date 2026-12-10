@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: plugin-quiz
+  datasource:
+    url: ${QUIZ_DB_URL}
+    username: ${QUIZ_DB_USER}
+    password: ${QUIZ_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 12
+      minimum-idle: 1
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 2
+        socketTimeout: 5
+  flyway:
+    user: ${QUIZ_MIGRATION_USER}
+    password: ${QUIZ_MIGRATION_PASSWORD}
+    clean-disabled: true
+    validate-on-migrate: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  task:
+    execution:
+      pool:
+        core-size: 2
+        max-size: 8
+        queue-capacity: 100
+      shutdown:
+        await-termination: true
+        await-termination-period: 10s
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+server:
+  port: 8081
+  shutdown: graceful
+  forward-headers-strategy: none
+  tomcat:
+    threads:
+      max: 64
+      min-spare: 4
+    max-connections: 256
+    accept-count: 64
+    connection-timeout: 5s
+  error:
+    include-message: never
+    include-stacktrace: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,migrations,singleton
+quiz:
+  host:
+    base-url: ${QUIZ_MEET_BASE_URL}
+    service-key-file: ${QUIZ_MEET_SERVICE_KEY_FILE}
+    connect-timeout: 1s
+    request-timeout: 2s
+  stream-api:
+    target: ${QUIZ_STREAM_API_TARGET}
+    connect-timeout: 4s
+    metadata: {}
+  encryption:
+    active-key-id: primary
+    key-files:
+      primary: ${QUIZ_ENCRYPTION_KEY_FILE}

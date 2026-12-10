@@ -1,10 +1,13 @@
 # Викторина для звонка
 
+Каркас backend E0–E1: [запуск и конфигурация](backend/README.md), [фактические проверки и незакрытые gates](docs/e0-e1-report.md).
+E0 завершён; clean сборка и проверки E1 локально пройдены, ожидается удалённый CI. Production API ещё закрыт.
+
 Демонстрационный интерфейс OpenVidu Meet на React, TypeScript и Vite. При открытии в браузере страница играет роль хоста. Внутри неё два компактных iframe получают контекст через настоящий `@dwspurpleteam/plugin-frontend-sdk`. Переключатель над окном позволяет показать действия модератора и одного участника в одном звонке.
 
 ## Запуск
 
-Нужны Node.js 22.18+ и соседний checkout `frontend-sdk` на одном уровне с репозиторием `plugins`. Vite и TypeScript используют исходники SDK из этого checkout.
+Сборка Gradle закрепляет Node.js24.22.1. Frontend SDK поставляется из точного upstream commit как локальный npm artifact; соседний checkout не требуется. Происхождение и воспроизведение — [vendor/README.md](frontend/vendor/README.md).
 
 Из каталога `plugins/plugin-quiz/frontend` выполните:
 

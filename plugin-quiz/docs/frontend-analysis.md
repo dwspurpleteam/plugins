@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус: проектирование; интеграционная база перепроверена 11.12.2026. Исходный код и зависимости не изменялись. Документ описывает файлы репозитория и поведение приложения, не предполагая конкретное окружение разработки.
+Статус: аудит ниже сохранён как исходная база; в E1 11.12.2026 исправлена поставка SDK, см. §14. Интеграционная база перепроверена. Документ описывает файлы репозитория и поведение приложения, не предполагая конкретное окружение разработки.
 
 Уточнение заказчика: frontend обязательно использует frontend-sdk (TECH-02), backend — plugin-sdk-java (TECH-01). Production интеграция требует расширения frontend SDK/host contract; обязательность SDK сохраняется.
 
@@ -351,3 +351,9 @@ SSE события `sync.required`, `state.changed`, `activation.ended`, `heartb
 7. **Limits/tests.** Принимаются portable JSON1MiB/1000 вопросов/100 options/title200/text4000/option1000/timer1–86400s и profile10 calls×30 participants/target≤1s при healthy dependencies. UI validation повторяет UX limits, backend остаётся authority. Новые browser tests: template reuse следующего call, isolation rooms, moderator answer/revision, identified cross-device reconnect, token refresh, retention boundary и absence of Manager code changes.
 
 Существующий frontend этих библиотечных/сетевых функций не реализует; они обязательны E3/E7/E10, а не оценка уже готового кода. Результаты CI/e2e будут доказательством реализации, согласованные правила — её входным контрактом.
+
+## 14. Фактические изменения E1
+
+Source aliases Vite/TypeScript и ссылка на sibling repository удалены. Реальный frontend-sdk dev@bc56d30759459cf86d1ba6854939bb951ad22c4c поставляется локальным npm tarball через public entry point, SHA/integrity в contracts/v1/integration-pins.json и lockfile. scripts/package-frontend-sdk.mjs воспроизводит artifact из exact git commit независимо от расположения repos (в sandbox исправляется только upstream Windows compiler launcher, runtime sources не меняются). Девять upstream SDK tests и12 Quiz/contract tests прошли, TypeScript noEmit прошёл. После снятия sandbox ограничений обычные npm ci/test/Vite build/bootJar прошли; повторный SHA256 jar совпал, SDK artifact также воспроизведён. Подробные команды в e0-e1-report.md.
+
+Демо UI и его файлы сохранены. E1 backend не открывает static/browser/control, production mocks не добавлялись; secure getLaunchContext и UI integration относятся к E2/E7. На legacy SDK нет credential fallback. Контракты cohort/retention/auth и будущие platform extensions находятся в contracts/v1/host-integration.md.

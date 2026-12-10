@@ -7,7 +7,6 @@
     "jsx": "react-jsx",
     "types": ["vite/client"],
     "strict": true,
-    "paths": { "@dwspurpleteam/plugin-frontend-sdk": ["../../../frontend-sdk/src/index.ts"] },
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
