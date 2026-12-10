@@ -33,14 +33,14 @@
 
 | ID | Источники и противоречие | Предложенная обработка / вопрос |
 |---|---|---|
-| CON-01 | PDF REQ-002 допускает отсутствие ключа без проверки; Figma30:1028 считает «нет правильного ответа» ошибкой; `quiz.ts` допускаетcorrect=[] | Validator принимает no-key; UI говорит «Без проверки». Исправить misleading Figma/error copy либо добавить явный режим auto-check. Q-14. |
-| CON-02 | PDF «после вопроса»; demo `participantView` раскрывает сразу после ответа при allowChange=false; Figma feedback расположен после submit | Раскрывать после общего закрытия; отдельное согласование immediate feedback. Q-06, FE-10. |
+| CON-01 | PDF REQ-002 допускает отсутствие ключа без проверки; Figma30:1028 считает «нет правильного ответа» ошибкой; `quiz.ts` допускаетcorrect=[] | Принято Q-14/DEC-15: validator принимает no-key; UI говорит «Без проверки». Исправить противоречащую этому error copy макета; обязательный ключ не вводить. |
+| CON-02 | PDF «после вопроса»; demo `participantView` раскрывает сразу после ответа при allowChange=false; Figma feedback расположен после submit | Принято Q-06/DEC-06: раскрывать только после общего закрытия; immediate feedback после личного submit не реализовывать. FE-10. |
 | CON-03 | Figma «Продолжить» участника выглядит как личный next, PDF/Moderator flow имеют общий текущий вопрос | Continue только локальный переход к ожиданию/закрытие feedback. Изменение на независимые вопросы потребует иной модели и пересмотра синхронизации. Q-06. |
 | CON-04 | Figma error `timerSeconds`, demo `rules.seconds` | Нормативный формат §6 архитектуры; legacy mapping только явно. Q-14. |
 | CON-05 | Figma «число вопросов не ограничено»; backend обязан защищать размер/ресурсы | Отсутствие малого UX потолка + документированные настраиваемые operational limits; границы приняты в Q-09/DEC-15. |
 | CON-06 | PDF перечисляет DRAFT, demo Session только READY/RUNNING/COMPLETED | В сервере DRAFT, отдельные safe DTO; wizard несохранённый state сам по себе не durable DRAFT. |
 | CON-07 | PDF UI «время истекло», demo показывает generic close; auto-next может скрыть закрытый вопрос | Persist closeReason; history feedback после авто-перехода, server countdown. Q-05. |
-| CON-08 | PDF задаёт политику видимости ключа, Figma/демо при NEVER скрывают и личные итоги | Принять скрытый итог как UX proposal либо разрешить score без keys после отдельного решения. Q-06. |
+| CON-08 | PDF задаёт политику видимости ключа, Figma/демо при NEVER скрывают и личные итоги | Принято Q-06/DEC-06: NEVER скрывает обычному участнику key/grade/личный score; привилегированный доступ модератора сохраняется. Повторное согласование не требуется. |
 | CON-09 | Figma4/5/80%, frontend выводит число без процента; PDF не задаёт denominator/partial score | Не выдавать проценты за установленную PDF формулу; Q-04. |
 | CON-10 | UI backend-contract предлагает durable restart; PDF допускает fail-stop | PG recovery — выбранная проектная политика, допустимая RAM альтернатива зафиксирована. Q-08. |
 | CON-11 | SDK README говорит об отсутствии activation auth, фактический PluginClient требует credentials | Использовать фактический SDK код; frontend auth и activation auth — разные контуры. |
@@ -122,3 +122,7 @@
 - E2/E9: принять уже существующий Manager deactivate payload без requestId; проверить stop-before-activate/startup/recovery, STOPPED tombstone и отсутствие возрождения activation. E11: доказать нагрузку10×30/target latency, concurrency/recovery/privacy/identified reconnect и отсутствие code diff Manager.
 
 Предложенные альтернативы в сравнительных разделах — обоснование выбора, а не вновь открытые вопросы. При изменении требований заказчиком обновляется соответствующий DEC и связанные документы. Настоящее согласование не запускает кодирование: реализация остаётся отдельной задачей.
+
+## 8. Передача реализации новой сессии
+
+Точка входа, порядок чтения, приоритет согласованных решений и правила фиксации прогресса — [implementation-plan.md](implementation-plan.md), §0. Проверка передачи подтвердила наличие всех принятых DEC-01–DEC-18, исходных40 REQ/AC, обязательных SDK, внешнего scope EXT-01–07 и технических gates. Дополнительно перенесены proto revision SDK и наблюдение о существующих proxy routes в backend-architecture §12.1/§10. Совместный E2E и нагрузка по-прежнему не выполнены; их нельзя считать результатом проектирования.
