@@ -39,6 +39,15 @@ Frontend E1 использует настоящий legacy SDK из pinned artif
 5. Повторный getLaunchContext обновляет grant; destroy закрывает ports/listeners/pending calls.
    Unsupported host — явная ошибка без legacy credential fallback.
 
+Уточнение wire types EXT-01: requestId и nonce — независимые random256-bit base64url43.
+Request содержит ровно type/schemaVersion/requestId/nonce/activationId; result —
+type/schemaVersion/requestId/nonce/data; error — type/schemaVersion/requestId/nonce/error,
+где error содержит только code из INVALID_REQUEST, LAUNCH_CONTEXT_NOT_READY,
+QUIZ_IDENTIFICATION_REQUIRED, ACCESS_DENIED, HOST_UNAVAILABLE, без свободного message.
+SDK parser проверяет shape и correlation с ожидаемым request, включая activationId в result.data;
+это не проверка доверия source/origin, подлинности grant, текущих прав или срока по часам.
+Эти транспортные и авторизационные проверки остаются обязательными следующими частями E2.
+
 ## Meet HTTP (реализовать E2)
 
 | Endpoint | Authentication и request | Response |

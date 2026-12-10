@@ -102,3 +102,34 @@ unit regressions. Real browser reconnect и secure SDK handshake требуют 
 Следующая отдельная задача: использовать implementation pin Meet, реализовать EXT-01, затем EXT-02,
 далее Quiz Java auth/control/subscriptions по E2. E2 gate пока открыт. В этой сессии после EXT-03
 работа останавливается; автоматического перехода к следующим частям нет.
+
+## EXT-01: типы и runtime-валидация
+
+Отдельным небольшим блоком реализованы только контракты frontend SDK. Ветка
+[`feature/42/secure-launch-contract`](https://github.com/dwspurpleteam/frontend-sdk/tree/feature/42/secure-launch-contract)
+от согласованного `dev@bc56d30759459cf86d1ba6854939bb951ad22c4c`; исходная копия была чистой.
+Implementation commit: [`b97420f`](https://github.com/dwspurpleteam/frontend-sdk/commit/b97420f86f58321d279ce5e16679846bd3bf86f6),
+итоговый pin с форматированием README: `162f3afa3683a2dedb9f49d244e92af08af1159a`. Оба отправлены.
+
+Добавлены SecureLaunchContext/QuizPermission, secure request/result/error types и три pure parsers
+через public entry point. Проверяются strict fields, версия, UUID, длины, permissions allowlist,
+opaque token/API path/date-time, call.id=runtimeCallId, correlation requestId/nonce/activation.
+call.name опционален по host schema; legacy LaunchParams остаётся прежним.
+Wire encoding/error allowlist уточнены в host-integration.md. Validation error имеет постоянное
+сообщение без исходных данных; error envelope не принимает произвольный host message.
+Legacy bridge/union/source check и getLaunchParams не менялись; secure replies им не принимаются.
+
+Проверки: npm ci (audit0), npm run check PASS; direct tsc compilation и полный Node test runner:
+**14 PASS, 0 skipped**, включая прежние9 и новые5. git diff --check PASS после исправления README.
+Обычный npm test на Windows остановился до тестов на существующем build.mjs spawn tsc ENOENT;
+build script не менялся, прямой запуск compiler/runner указан отдельно и не объявляется npm test.
+Ubuntu [CI на implementation commit](https://github.com/dwspurpleteam/frontend-sdk/actions/runs/48676771510)
+прошёл: обычная сборка и npm test успешны; существующий workflow также публикует branch package.
+
+Продолжение: реализовать secure transport в SDK — доверенный configured origin, crypto generation,
+MessageChannel/source/origin/binding checks, getLaunchContext/refresh, timeout/unsupported-host,
+destroy и disposal. Затем EXT-02 и Java adapters по отдельным задачам. В этом блоке transport,
+получение/обновление grant, Meet frontend и Java не реализованы. EXT-01/E2 не завершены.
+Production SDK dependency/artifact pins Quiz не обновлены; branch package существующего CI
+не является разрешением использовать частичный API как завершённую secure интеграцию.
+Временные worktrees/контейнеры не создавались. Созданные для проверок dist/node_modules удалены.
