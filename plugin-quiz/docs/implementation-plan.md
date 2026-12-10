@@ -2,7 +2,7 @@
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
-Статус реализации 11.12.2026: **E0 и E1 выполнены, подтверждены локальные проверки и clean GitHub Actions**. E2–E11 не начинались. Команды, результаты и ограничения: [e0-e1-report.md](e0-e1-report.md). Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
+Статус реализации 11.12.2026: **E0 и E1 выполнены; в E2 реализован серверный Meet EXT-03, весь E2 остаётся незавершённым**. E3–E11 не начинались. Проверки и точка продолжения: [e2-meet-report.md](e2-meet-report.md); принятый фундамент: [e0-e1-report.md](e0-e1-report.md). Базовые контракты: [backend-architecture.md](backend-architecture.md); требования/критерии: [requirements.md](requirements.md); frontend: [frontend-analysis.md](frontend-analysis.md); согласования: [open-questions.md](open-questions.md).
 
 Новый backend предполагается в `plugin-quiz/backend`, Java package `ru.itmo.plugins.quiz`. Плагины — самостоятельные проекты, не встраивать код в Manager/attendance. Реализационный агент использует эти пять документов и актуальные исходники компонентов; первоисточник требований вне репозитория не нужен, все исходные формулировки сохранены в requirements.md. Изменения контрактов компонентов необходимо учитывать при реализации.
 
@@ -10,7 +10,7 @@
 
 ## 0. Начало работы в новой сессии
 
-Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. Заказчик разрешил E0–E1 отдельной задачей. Это пока каркас, не готовый Quiz backend; отметки ниже отражают фактические проверки. Gate E1 пройден локально и в clean GitHub Actions. E2 требует отдельной задачи.
+Документация находится в репозитории `plugins`, ветка передачи задачи — `feature/42/plugin-quiz-backend`. E0–E1 приняты. Отдельной задачей реализован только серверный Meet EXT-03; результат и implementation pin — [e2-meet-report.md](e2-meet-report.md). Это ещё не готовый Quiz backend. Остальные части E2 требуют отдельной задачи.
 
 | Порядок чтения | Что получить для реализации |
 |---|---|
@@ -90,10 +90,14 @@ E1/E2 можно частично вести параллельно после �
 
 ### E2. Реализовать доверенную активацию и host context
 
+Статус 11.12.2026: реализован и проверен серверный срез Meet EXT-03; весь E2 остаётся открытым.
+Результат, implementation pin, проверки и оставшиеся gates: [e2-meet-report.md](e2-meet-report.md).
+
 Цель: связать текущего пользователя/call/activation с API. Зависимости:E0; интеграция с runtime E1 до завершения этапа.
 
-- [ ] В Meet backend добавить launch-context endpoint, переиспользуя roomMemberTokenValidator, requireRoomMember/current participant и проверку LiveKit Room.sid/ACTIVE activation; не принимать subject/role из body.
-- [ ] В Meet переиспользовать roomMemberTokenValidator/rolesUpdatedAt/revocation/current participant; выпускать256-bit opaque grant TTL5min scoped к identified subject/room/call/activation. Хранить hash+TTL в существующем Redis Meet; service verify проверяет grant/current state, roster отдаёт только eligible identified speakers+moderators. Отдельной JWT/JWKS инфраструктуры и выдачи основного room-member token плагину нет.
+- [x] Meet backend: launch-context endpoint; общий с roomMemberTokenValidator helper проверки доступа, existing TokenService/schema/current participant, LiveKit Room.sid/ACTIVE quiz activation. Subject/role не принимаются из body.
+- [x] Meet: общие с roomMemberTokenValidator проверки rolesUpdatedAt/revocation/current participant; 256-bit opaque grant TTL≤5min и TTL source session, scoped к identified subject/room/call/activation. Hash/context/TTL в existing Redis; verify каждый раз проверяет current state, roster содержит только eligible identified speakers+moderators. Нет отдельной JWT/JWKS инфраструктуры или передачи основного токена плагину.
+- [x] Meet: независимый service lifecycle с optional roomId и exact SID/full LiveKit lookup; outage503 не означает ENDED. Durable roster version в existing MongoDB переживает рестарт Meet и потерю/восстановление Redis. Private ingress/TLS acceptance остаются EXT-05/E10.
 - [ ] Выполнить EXT-01 в `frontend-sdk`: добавить versioned getLaunchContext/types/messages/validator, origin/nonce/MessageChannel, refresh, destroy/disposal, legacy compatibility tests. Существующий parent-source check сохранить; новое auth API пока отсутствует, номер metadata0.1.0 не означает его готовности.
 - [ ] Выполнить EXT-02: расширить существующий `PluginIframeWindowComponent.onMessage`, уже отвечающий на PluginGetLaunchParams и проверяющий конкретный iframe/current context. Добавить новый SDK protocol, origin/nonce/MessageChannel/activation binding, выдачу/refresh grant и disposal. Сохранить legacy call.id=Room.sid и не пересылать room-member token/activationSecret. Отдельный credential bridge внутри quiz вместо SDK запрещён.
 - [ ] В quiz добавить LaunchPrincipal, MeetContextClient, LaunchAuthenticationFilter/SecurityFilterChain: bearer opaque grant→service verify на каждый request; path binding, identified access, current role. Same account/personal link в новом сеансе восстанавливает subject; общий anonymous получает403 QUIZ_IDENTIFICATION_REQUIRED. Main Meet token/LiveKit API secret остаются в Meet.

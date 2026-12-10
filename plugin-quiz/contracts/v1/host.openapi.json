@@ -436,7 +436,9 @@
           },
           "version": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Durable per-call observation sequence reserved atomically before reading the snapshot. Gaps allowed; compare numerically, discard <= last applied. Never reset on Meet restart or Redis loss/restore."
           },
           "members": {
             "type": "array",

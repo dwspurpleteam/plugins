@@ -1,5 +1,8 @@
 # Архитектура бэкенда плагина викторин
 
+Обновление E2: серверный Meet EXT-03 реализован отдельно; весь E2 ещё не завершён.
+Implementation pin, проверки и оставшиеся gates — [e2-meet-report.md](e2-meet-report.md).
+
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
 Статус: согласованные решения; интеграционная база перепроверена 11.12.2026. E0 и E1 выполнены; clean CI и оставшиеся ограничения в [e0-e1-report.md](e0-e1-report.md). Исходные требования полностью приведены в [requirements.md](requirements.md); UI и Figma: [frontend-analysis.md](frontend-analysis.md); порядок работ: [implementation-plan.md](implementation-plan.md); решения, требующие согласования: [open-questions.md](open-questions.md).

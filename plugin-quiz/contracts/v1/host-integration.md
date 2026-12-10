@@ -1,6 +1,8 @@
 # Host integration v1 — E0, 11.12.2026
 
-Это нормативные контракты для E2/EXT-01–03 и E9, **не существующие endpoints платформы**.
+Это нормативные контракты для E2/EXT-01–03 и E9. Серверные Meet endpoints реализованы в ветке
+`feature/42/quiz-host-backend`; поставка на стенд и frontend/Quiz части E2 ещё не выполнены.
+См. [отчёт EXT-03](../../docs/e2-meet-report.md).
 Browser OpenAPI, JSON schemas, examples и `policies.json` версионируются вместе.
 `backend-architecture.md` §6 задаёт транзакционные и projection guards, которые JSON Schema
 не может выразить: корректность индексов, принадлежность UUID, reveal и текущее право.
@@ -51,6 +53,21 @@ scope только verify/roster/lifecycle; secret не возвращается
 Invalid/expired grant→401; unidentified/current membership lost→403; foreign binding→404;
 Meet/Redis unavailable→503, без положительного cache. TLS hostname/CA verification обязательна.
 Lifecycle — минимальное уточнение EXT-03 внутри plugin integration, без Manager/core changes.
+
+## Версия roster (уточнение EXT-03)
+
+`version` — целое 1…9007199254740991, атомарно резервируется **до** чтения roster в
+существующей MongoDB Meet (коллекция `QuizRosterVersion`, majority write concern, ключ SID).
+Это порядок попыток наблюдения, а не количество изменений участников. Пропуски допустимы.
+Consumer применяет snapshot только при `version > lastAppliedVersion` для того же callId;
+capturedAt — начало сборки (консервативная freshness), не ключ сортировки и не историческое время join.
+Параллельный медленный запрос сохраняет ранее выданную меньшую version. Snapshot —
+наблюдение LiveKit и актуальных прав за интервал запроса, не транзакционный census.
+Рестарт Meet, потеря/восстановление Redis не сбрасывают счётчик. Ошибка MongoDB →503.
+Записи счётчиков не имеют TTL: удалять/откатывать их при живых или сохраняемых consumers нельзя.
+Восстановление MongoDB из старой резервной копии требует остановки выдачи и восстановления
+high-water marks из consumers либо завершения соответствующих calls; автоматический reset запрещён.
+Новая инфраструктура и новая epoch в wire contract не нужны; JSON shape сохранён.
 
 ## Cohort: только наблюдаемое подтверждённое участие
 

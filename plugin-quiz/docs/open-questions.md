@@ -1,5 +1,12 @@
 # Решения по блокерам, технические проверки и риски
 
+Обновление E2 / EXT-03: Meet реализует grant/verify/roster/lifecycle, scoped service key и повторно
+использует существующие access checks; [результат и проверки](e2-meet-report.md). Версия roster —
+durable порядок попыток наблюдения с MongoDB reservation до чтения; JSON shape сохранён.
+EXT-01/02, Quiz Java adapters/control/subscriptions и private ingress acceptance остаются открытыми.
+DEC не менялись. Сеть и deployed TLS не считаются проверенными. Исторический отчёт E0/E1 ниже
+описывает состояние до начала EXT-03.
+
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
 
 Статус: решения приняты; интеграционная база перепроверена 11.12.2026. E0 и E1 выполнены, clean GitHub Actions успешен; см. [отчёт](e0-e1-report.md). Связанные документы: [исходные требования](requirements.md), [аудит frontend/Figma](frontend-analysis.md), [архитектура](backend-architecture.md), [план](implementation-plan.md).
