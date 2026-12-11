@@ -55,7 +55,11 @@ public final class QuizCommandService {
         });
     }
     private void open(UUID quiz, UUID question, java.sql.Timestamp now, UUID activation) {
-        jdbc.update("UPDATE question SET state='OPEN',opened_at=? WHERE id=? AND quiz_id=?", now, question, quiz);
+        jdbc.update("""
+            UPDATE question SET state='OPEN',opened_at=?,cohort_observed_at=a.roster_observed_at,
+                cohort_basis=CASE WHEN a.roster_observed_at > ?::timestamptz-interval '10 seconds' THEN 'OBSERVED' ELSE 'RECOVERY_LAST_KNOWN' END
+            FROM activation a WHERE question.id=? AND question.quiz_id=? AND a.id=?
+            """, now, now, question, quiz, activation);
         jdbc.update("UPDATE quiz SET current_question_id=? WHERE id=?", question, quiz);
         jdbc.update("""
             INSERT INTO question_participant(question_id,subject_id,admitted_at)

@@ -47,7 +47,7 @@ class AuthoringSecurityTest {
                     .andExpect(header().string("Access-Control-Allow-Origin", "null")).andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
             mvc.perform(get(path + "/quizzes/" + quiz + "/definition").header("Authorization", "Bearer " + "a".repeat(43)).header("role", "moderator"))
                     .andExpect(status().isForbidden()).andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("KEY_SENTINEL"))));
-            mvc.perform(get(path + "/state").header("Authorization", "Bearer " + "a".repeat(43)))
+            mvc.perform(get(path + "/undeclared").header("Authorization", "Bearer " + "a".repeat(43)))
                     .andExpect(status().isForbidden());
             mvc.perform(get(path + "/quizzes/" + quiz + "/definition").queryParam("accessToken", "a".repeat(43)))
                     .andExpect(status().isUnauthorized());

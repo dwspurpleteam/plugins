@@ -1,6 +1,6 @@
 # Implementation progress E2-E7
 
-Current work: E6 safe queries and projections. E2 integration gates remain open;
+Current work: E7 SSE and frontend integration; E6 query slice tested locally. E2 integration gates remain open;
 independent E3-E5 backend slices are implemented and locally tested, not a platform acceptance.
 
 - frontend-sdk `feature/42/secure-launch-contract`: runtime b03ba796dfff7c99868fb5fd351963de150e954a,
@@ -14,7 +14,7 @@ independent E3-E5 backend slices are implemented and locally tested, not a platf
   original Meet branch and user document changes untouched.
 - Plugins `feature/42/plugin-quiz-backend`: security 55d9d56, activation/AES-GCM 96411f7,
   real Java SDK/registry/roster/private control listener 65a6b5f, domain/parser/V3 68d80ed.
-  Next commit contains authoring/library, receipts, manual commands, answers and cancellation.
+  Authoring/library, receipts, manual commands, answers and cancellation: b76cf52.
   Authentication verifies Meet on every request; HTTPS CA/hostname validation, no positive cache.
   Public control remains denied; separate source-ACL private listener disabled by default.
   Real SDK gRPC fixture, TLS fixture, security unit tests and PostgreSQL migration/runtime tests PASS.
@@ -34,3 +34,5 @@ E6/E7 are not complete; frontend still needs production backend integration.
 
 Next step: implement repeatable-read role-specific state/results/history, privacy and grading tests;
 then after-commit SSE and existing UI integration. Continue through E7, no E8 work/deployment.
+
+E6 query slice: separate participant/moderator records, read-only REPEATABLE READ, safe current question/history pagination, exact/partial/ungraded grading, half-up percentages and compact moderator statistics. Full local test + postgresTest PASS, including role/reveal matrix and no cross-participant version leak. Further cancellation/history/race and real HTTP coverage remains to extend. Added grant expiry guard after acquiring activation lock.

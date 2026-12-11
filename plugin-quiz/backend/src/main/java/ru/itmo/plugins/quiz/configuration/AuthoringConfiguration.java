@@ -12,5 +12,6 @@ public class AuthoringConfiguration {
     @Bean QuizAuthoringService quizAuthoring(JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) { return new QuizAuthoringService(jdbc, transactions, receipts); }
     @Bean TemplateService templateService(JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) { return new TemplateService(jdbc, transactions, receipts); }
     @Bean QuizCommandService quizCommands(JdbcTemplate jdbc, CommandReceiptStore receipts, QuizAuthoringService quizzes) { return new QuizCommandService(jdbc, receipts, quizzes); }
+    @Bean QuizQueryService quizQueries(JdbcTemplate jdbc, TransactionTemplate transactions) { return new QuizQueryService(jdbc, transactions); }
     @Bean AnswerService answers(JdbcTemplate jdbc, CommandReceiptStore receipts, QuizAuthoringService quizzes) { return new AnswerService(jdbc, receipts, quizzes); }
 }

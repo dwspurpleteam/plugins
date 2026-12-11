@@ -30,7 +30,7 @@ public class SecurityConfiguration {
                 "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?") ? cors : null;
         http.cors(config -> config.configurationSource(source));
         return http
-                .csrf(csrf -> csrf.disable()) // No cookie/session authentication; all mutations are denied in E1.
+                .csrf(csrf -> csrf.disable()) // No cookie/session authentication; Bearer-only requests, never cookie/session credentials.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(authorize -> authorize
@@ -43,6 +43,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/library/templates/*").hasAuthority("quiz:manage")
                         .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/commands").hasAuthority("quiz:manage")
                         .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/answers").hasAuthority("quiz:answer")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/state", "/api/v1/activations/*/quizzes/*/feedback-history", "/api/v1/activations/*/quizzes/*/results").hasAuthority("quiz:read")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> Problems.write(response,

@@ -51,6 +51,7 @@ public final class RequestBoundaryFilter extends OncePerRequestFilter {
                                 int value = original.read(); if (value >= 0 && ++count > BODY_LIMIT) throw new BodyLimitExceeded(); return value;
                             }
                             @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+                                if (count > BODY_LIMIT) throw new BodyLimitExceeded();
                                 int size = original.read(bytes, offset, (int) Math.min(length, BODY_LIMIT - count + 1));
                                 if (size > 0 && (count += size) > BODY_LIMIT) throw new BodyLimitExceeded(); return size;
                             }
