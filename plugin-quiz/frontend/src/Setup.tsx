@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Actions, Panel, RulesForm } from './components';
 import { defaults, parseQuiz, type Question, type Quiz } from './quiz';
+
+import {validateEditor} from './authoring';
 
 const blank = (): Question => ({ text: '', multiple: false, options: ['', ''], correct: [] });
 export function Setup({ save, initial, saveDraft, validateImport, pending = false }: { save: (q: Quiz) => void | Promise<void>; initial?: Quiz; saveDraft?: (q: Quiz) => void | Promise<void>; validateImport?: (value:unknown) => Promise<Quiz>; pending?: boolean }) {
@@ -10,20 +12,26 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [file, setFile] = useState('');
+  const loads=useRef(0);
+  useEffect(()=>()=>{loads.current++;},[]);
   function go(s: typeof step) {
+    loads.current++;
     setError('');
     setStep(s);
   }
   async function load(read: () => Promise<string>, name: string) {
+    const sequence=++loads.current;
     try {
       const text = await read();
       if (new TextEncoder().encode(text).length > 1048576) throw Error('Размер файла превышает 1 МиБ.');
       const value:unknown = JSON.parse(text);
       const q = validateImport ? await validateImport(value) : parseQuiz(value);
+      if(sequence!==loads.current)return;
       setQuiz(q);
       setFile(name);
       go('rules');
     } catch (e) {
+      if(sequence!==loads.current)return;
       setError(
         e instanceof SyntaxError ? 'Файл содержит некорректный JSON.' : (e as Error).message,
       );
@@ -33,7 +41,7 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
     try {
       const questions = [...quiz.questions];
       if (editing === null) questions.push(question); else questions[editing] = question;
-      const q = parseQuiz({ ...quiz, questions });
+      const q = validateEditor({ ...quiz, questions });
       setQuiz(q);
       setEditing(null);
       edit(blank());
@@ -186,6 +194,7 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
                     edit({
                       ...question,
                       options: question.options.filter((_, n) => n !== i),
+                      authoringIds: question.authoringIds ? {...question.authoringIds, optionIds: question.authoringIds.optionIds.filter((_, n) => n !== i)} : undefined,
                       correct: question.correct
                         .filter((n) => n !== i)
                         .map((n) => (n > i ? n - 1 : n)),
@@ -220,7 +229,7 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
             <button disabled={pending}
               onClick={async () => {
                 try {
-                  await save(parseQuiz(quiz));
+                  await save(validateEditor(quiz));
                 } catch (e) {
                   setError((e as Error).message);
                 }

@@ -1,5 +1,6 @@
 export interface Question {
   text: string;
+  authoringIds?: {questionId?: string; optionIds: (string | undefined)[]};
   multiple: boolean;
   options: string[];
   correct: number[];

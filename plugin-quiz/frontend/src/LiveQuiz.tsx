@@ -1,27 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Actions, Panel } from './components';
 import { Setup } from './Setup';
-import { defaults, parseQuiz, type Quiz } from './quiz';
+import { parseQuiz, type Quiz } from './quiz';
 import { ApiFailure, countdownSeconds, type Snapshot, type SafeQuestion, type Stats, type HistoryItem } from './api';
 import { useQuizSession } from './useQuizSession';
 
-type Definition = {title?: string; questions: {id?: string; text?: string; choiceType?: string; options: {id?: string; text?: string; correct?: boolean}[]}[];
-  rules?: {timerMode?: string; seconds?: number | null; allowChange?: boolean; revealPolicy?: string}};
+import {authoring, portable, type Definition} from './authoring';
+
 type Template = {templateId: string; title: string; state: string; version: number};
 type Editor = {target: 'create' | 'run' | 'template' | 'new-template'; id?: string; version?: number; definition?: Definition};
 const labels: Record<string,string> = {CORRECT:'Правильно', PARTIAL:'Частично правильно', INCORRECT:'Неправильно', UNANSWERED:'Нет ответа', UNGRADED:'Без автоматической проверки'};
-function portable(definition: Definition): Quiz {
-  return {title:definition.title ?? '', questions:definition.questions.map(q => ({text:q.text ?? '', multiple:q.choiceType === 'MULTIPLE',
-    options:q.options.map(o => o.text ?? ''), correct:q.options.flatMap((o,i) => o.correct ? [i] : [])})),
-    rules:{mode:definition.rules?.timerMode === 'GLOBAL' ? 'total' : definition.rules?.timerMode === 'QUESTION' ? 'question' : 'manual', seconds:definition.rules?.seconds ?? 60,
-      allowChange:definition.rules?.allowChange ?? defaults.allowChange, reveal:definition.rules?.revealPolicy === 'NEVER' ? 'never' : definition.rules?.revealPolicy === 'AFTER_QUESTION' ? 'question' : 'final'}};
-}
-function authoring(quiz: Quiz, previous?: Definition): Definition {
-  return {title:quiz.title, questions:quiz.questions.map((q,i) => ({...(previous?.questions[i]?.id ? {id:previous.questions[i].id} : {}), text:q.text,
-    choiceType:q.multiple ? 'MULTIPLE' : 'SINGLE', options:q.options.map((text,n) => ({...(previous?.questions[i]?.options[n]?.id ? {id:previous.questions[i].options[n].id} : {}), text, correct:q.correct.includes(n)}))})),
-    rules:{timerMode:quiz.rules.mode === 'total' ? 'GLOBAL' : quiz.rules.mode === 'question' ? 'QUESTION' : 'MANUAL', seconds:quiz.rules.mode === 'manual' ? null : quiz.rules.seconds,
-      allowChange:quiz.rules.allowChange, revealPolicy:quiz.rules.reveal === 'never' ? 'NEVER' : quiz.rules.reveal === 'question' ? 'AFTER_QUESTION' : 'AFTER_QUIZ'}};
-}
 function download(value: unknown) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
   const link = document.createElement('a'); link.href = url; link.download = 'quiz.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url),1000);
@@ -63,6 +51,7 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
   const deadline=s.quizDeadline ?? s.currentQuestion?.deadline ?? null;
   useEffect(()=>{if(!deadline)return;const tick=setInterval(()=>redraw(n=>n+1),250);return()=>clearInterval(tick);},[deadline]);
   const requests=useRef({library:0,editor:0,history:false});
+  function chooseEditor(value:Editor|null){requests.current.editor++;setEditor(value);}
   function perform(work:()=>Promise<unknown>) { void work().catch(failure => {if(!(failure instanceof ApiFailure && failure.code==='STALE_RESPONSE'))setLocalError('Не удалось выполнить операцию. Обновите состояние и повторите.');}); }
   async function loadLibrary(more=false) {
     const sequence=++requests.current.library;
@@ -77,11 +66,11 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
   const moderator = s.role === 'moderator'; const blocked=session.pending || !!session.error; const terminal = s.quiz && ['COMPLETED','CANCELLED'].includes(s.quiz.state);
   const currentEditor = moderator ? editor ?? (!s.quiz || panel ? {target:'create'} as Editor : null) : null;
   async function save(quiz:Quiz, state:'DRAFT'|'READY') {
-    const target = currentEditor!; const definition = authoring(quiz,target.definition);
+    const target = currentEditor!; const definition = authoring(quiz);
     if (target.target === 'run') await session.mutate('/quizzes/'+target.id+'/definition',{expectedControlVersion:target.version,definition},'PUT');
     else if (target.target === 'template') await session.mutate('/library/templates/'+target.id,{expectedTemplateVersion:target.version,saveAs:state,definition},'PUT');
     else await session.mutate(target.target === 'new-template' ? '/library/templates' : '/quizzes',{format:'authoring-v1',saveAs:state,definition});
-    setEditor(null); setPanel(false); await loadLibrary();
+    chooseEditor(null); setPanel(false); await loadLibrary();
   }
   async function editRun() {
     const sequence=++requests.current.editor;
@@ -100,7 +89,7 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
   return <>
     {(session.error || localError) && <p role="alert">{session.error || localError}<button onClick={() => {setLocalError('');void session.refresh();}}>Обновить</button></p>}
     {moderator && (!s.quiz || panel || currentEditor || ['DRAFT','READY'].includes(s.quiz.state)) && <Panel title="Библиотека комнаты" badge="MODERATOR">
-      <Actions><button disabled={blocked} onClick={() => setEditor({target:'new-template'})}>Создать шаблон</button><button onClick={() => perform(() => loadLibrary())}>Обновить библиотеку</button></Actions>
+      <Actions><button disabled={blocked} onClick={() => chooseEditor({target:'new-template'})}>Создать шаблон</button><button onClick={() => perform(() => loadLibrary())}>Обновить библиотеку</button></Actions>
       {library.map(item => <section key={item.templateId}><h2>{item.title || 'Черновик'} · {item.state}</h2><Actions>
         <button disabled={blocked || item.state !== 'READY' || !!s.quiz && !terminal} onClick={() => perform(async () => {await session.mutate('/quizzes',{templateId:item.templateId,expectedTemplateVersion:item.version,saveAs:'READY'});setPanel(false);})}>Использовать</button>
         <button className="secondary" onClick={() => perform(async () => {const sequence=++requests.current.editor;const value=await session.get<{definition:Definition;version:number}>('/library/templates/'+item.templateId);if(sequence===requests.current.editor)setEditor({target:'template',id:item.templateId,version:value.version,definition:value.definition});})}>Редактировать</button>
@@ -111,7 +100,7 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
       pending={blocked} save={quiz => save(quiz,'READY')}
       saveDraft={currentEditor.target === 'run' && s.quiz?.state === 'READY' ? undefined : quiz => save(quiz,'DRAFT')}
       validateImport={async value => { const result = await session.validate(value); if (!result.valid) throw Error('Сервер отклонил определение викторины. Проверьте вопросы и варианты.');
-        if (result.warnings.length) setLocalError('Неизвестные поля файла пропущены при импорте.'); return parseQuiz(result.normalizedDefinition); }}/><button className="secondary" onClick={() => {setEditor(null);setPanel(false);}}>К викторине</button></>}
+        if (result.warnings.length) setLocalError('Неизвестные поля файла пропущены при импорте.'); return parseQuiz(result.normalizedDefinition); }}/><button className="secondary" onClick={() => {chooseEditor(null);setPanel(false);}}>К викторине</button></>}
     {!currentEditor && <Panel title={!s.quiz ? 'Ожидание викторины' : s.quiz.state === 'CANCELLED' ? 'Викторина отменена' : terminal ? 'Викторина завершена' : s.quiz.state === 'RUNNING' ? 'Викторина' : 'Подготовка викторины'}
       name={s.quiz?.title ?? 'Плагин викторины'} badge={moderator ? 'MODERATOR' : 'Участник'} timer={deadline ? Date.parse(deadline)-session.clockOffset : null}>
       {moderator && s.roster.stale && <p role="status">Состав участников уточняется. Счётчики основаны на ранее подтверждённых данных.</p>}

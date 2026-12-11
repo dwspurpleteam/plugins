@@ -55,3 +55,14 @@ expand browser coverage and run available E11 evidence/load. Preserve user atten
 Network smoke repeated with UID101, read-only filesystem, dropped capabilities and no-new-privileges: PASS.
 Restart8.765s, isolated restore9.766s; private control wrong-source403, public control401,
 normalized/case-variant public Meet service paths404. No host ports or secret log matches.
+
+E10 packaging savedaf0c50d27aa27740f5c0d3767b35799b10289dd0, CI48742295517 check+image PASS,
+GHCR image digestsha256:d850b9ff84ef0b55a4a4cc7c510bbd65e98edd602ba4d6d9725b7d60d2867763.
+Deployer disabled configuration saved1a86550e122913ef54b545f3a51efc131c15d6dd.
+E10 editor correction: IDs now follow surviving objects through deletion/reordering, imports discard IDs;
+late import/editor completions cannot reopen a cancelled operation.24 frontend tests/build PASS.
+Expanded actual browser/REST/PG test PASS: import, library create/edit, server ID retention after deletion,
+new run from template, countdown, automatic QUESTION finish, results and expiration history.
+Actual Manager612e028 image reaches private TLS ingress; found null initialContext seed incompatibility.
+Minimal Quiz receiver/schema fix and actual Manager smoke are in progress. Existing Deployer Manager
+73f132f has no deactivate API; Quiz deployment must pin agreed Manager612e028 without source changes.

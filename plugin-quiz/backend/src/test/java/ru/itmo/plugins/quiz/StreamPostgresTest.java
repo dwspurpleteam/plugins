@@ -106,7 +106,9 @@ class StreamPostgresTest {
                     var principal = new LaunchPrincipal(activation,"call","room",actor,"quiz","device-"+actor,actor,
                             "moderator".equals(actor) ? List.of("quiz:read","quiz:answer","quiz:manage") : List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(240),true);
                     doReturn(principal).when(meet).verify(("moderator".equals(actor) ? "a" : "b").repeat(43),activation);
+                    jdbc.update("INSERT INTO activation_member VALUES (?, ?, ?, ?, true, clock_timestamp())",activation,actor,"device-"+actor,actor);
                 }
+                jdbc.update("UPDATE activation SET roster_version=1,roster_observed_at=clock_timestamp() WHERE id=?",activation);
                 var process = new ProcessBuilder("node","../frontend/test/browser-integration.mjs",Integer.toString(port),activation.toString()).redirectErrorStream(true).start();
                 String output;
                 try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -116,7 +118,8 @@ class StreamPostgresTest {
                 } finally { process.destroyForcibly(); }
                 assertEquals(0,process.exitValue(),output); System.out.println(output);
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM answer",Integer.class));
-                assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM quiz",String.class));
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM quiz WHERE state='COMPLETED'",Integer.class));
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM quiz_template",Integer.class));
             }
         }
     }

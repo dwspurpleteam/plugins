@@ -86,7 +86,7 @@ try {
   await p.getByRole('button',{name:'Подтвердить',exact:true}).click();
   await p.getByText('✓ Ответ принят',{exact:true}).waitFor();
   const started=Date.now();
-  await m.getByText('1 / 1',{exact:true}).waitFor();
+  await m.getByText('1 / 2',{exact:true}).waitFor();
   console.log('participant commit -> moderator visible <= '+(Date.now()-started)+'ms after participant ACK observed');
   assert.equal(await p.getByText('Итоговая статистика').count(),0);
   await m.getByRole('radio',{name:'Correct answer',exact:true}).check();await m.getByRole('button',{name:'Подтвердить',exact:true}).click();
@@ -97,6 +97,41 @@ try {
   await m.getByRole('heading',{name:'Итоговая статистика · 100%',exact:true}).waitFor();
   await contexts[1].pages()[0].reload();
   await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
+  // Import into the shared library, edit an existing definition and retain IDs after deletion.
+  await m.getByRole('button',{name:'К панели',exact:true}).click();
+  await m.getByRole('button',{name:'Создать шаблон',exact:true}).click();
+  await m.getByRole('button',{name:'Импорт из JSON',exact:true}).click();
+  const imported={title:'Browser template',questions:[
+    {text:'Discard question',multiple:false,options:['Drop A','Drop B'],correct:[]},
+    {text:'Retained timed question',multiple:false,options:['Discard option','Retained correct','Retained other'],correct:[1]},
+  ],rules:{mode:'question',seconds:3,allowChange:true,reveal:'question'}};
+  await m.locator('input[type=file]').setInputFiles({name:'template.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+  await m.getByRole('button',{name:'Сохранить викторину',exact:true}).click();
+  await m.getByRole('button',{name:'К панели',exact:true}).click();
+  const template=m.locator('section').filter({has:m.getByRole('heading',{name:'Browser template · READY',exact:true})});
+  await template.getByRole('button',{name:'Редактировать',exact:true}).waitFor();
+  const page=contexts[0].pages()[0];
+  const documentResponse=page.waitForResponse(r=>r.request().method()==='GET' && /\/library\/templates\/[^/?]+$/.test(new URL(r.url()).pathname));
+  await template.getByRole('button',{name:'Редактировать',exact:true}).click();
+  const original=await (await documentResponse).json();
+  await m.locator('.row').filter({hasText:'Discard question'}).getByRole('button',{name:'Удалить',exact:true}).click();
+  await m.locator('.row').filter({hasText:'Retained timed question'}).getByRole('button',{name:'Редактировать',exact:true}).click();
+  await m.getByRole('button',{name:'Удалить вариант 1',exact:true}).click();
+  await m.getByRole('button',{name:'К правилам',exact:true}).click();
+  const updateRequest=page.waitForRequest(r=>r.method()==='PUT' && r.url().includes('/library/templates/'));
+  await m.getByRole('button',{name:'Сохранить викторину',exact:true}).click();
+  const update=(await updateRequest).postDataJSON().definition;
+  assert.equal(update.questions[0].id,original.definition.questions[1].id);
+  assert.deepEqual(update.questions[0].options.map(o=>o.id),original.definition.questions[1].options.slice(1).map(o=>o.id));
+  await m.getByRole('button',{name:'К панели',exact:true}).click();
+  await template.getByRole('button',{name:'Использовать',exact:true}).click();
+  await m.getByRole('button',{name:'Запустить викторину',exact:true}).click();
+  await p.getByRole('heading',{name:'Retained timed question',exact:true}).waitFor();
+  await p.locator('time').waitFor();
+  await p.getByText('Ваш результат: 0 / 1 · 0%',{exact:true}).waitFor();
+  await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
+  await p.getByText('1. Retained timed question',{exact:true}).click();
+  await p.getByText('Время ответа истекло.',{exact:true}).waitFor();
   assert.equal(contractError,null,contractError);
   console.log('PASS: independent opaque sandbox browsers + published SDK + real REST/SSE/PostgreSQL; Meet remains a test fixture');
 } catch(error) {
