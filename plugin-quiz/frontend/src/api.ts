@@ -79,16 +79,21 @@ export class QuizApi {
       if (this.closed) throw new ApiFailure(503, 'SESSION_CLOSED');
       const old = this.context;
       if (old && (old.activationId !== next.activationId || old.runtimeCallId !== next.runtimeCallId || old.roomId !== next.roomId || old.subjectId !== next.subjectId)) throw new ApiFailure(403, 'CONTEXT_CHANGED');
-      if (next.launchParams.call.id !== next.runtimeCallId || Date.parse(next.expiresAt) <= Date.now()) throw new ApiFailure(401, 'CONTEXT_EXPIRED');
+      if (next.pluginId !== 'quiz' || Date.parse(next.expiresAt) <= Date.now()) throw new ApiFailure(401, 'CONTEXT_EXPIRED');
       this.context = next;
-      if (old && [...old.permissions].sort().join() !== [...next.permissions].sort().join()) this.onContextChange();
+      if (old && JSON.stringify([old.platformRole,old.platformPermissions,old.identity]) !== JSON.stringify([next.platformRole,next.platformPermissions,next.identity])) this.onContextChange();
       return next;
     }).catch(error => { this.context = null; this.onContextChange(); throw error; }).finally(() => { this.refreshing = null; });
     return this.refreshing;
   }
   private url(context: SecureLaunchContext, path: string): string {
-    if (!/^\/apps\/plugin-quiz\/api\/v1\/?$/.test(context.apiBaseUrl) || !path.startsWith('/') || path.startsWith('//')) throw new ApiFailure(503, 'INVALID_API_BASE');
-    return new URL(context.apiBaseUrl.replace(/\/$/,'')+'/activations/'+encodeURIComponent(context.activationId)+path, this.origin).href;
+    const base=new URL(context.apiBaseUrl);
+    if (base.protocol!=='https:' || base.origin!==this.origin || base.username || base.password || base.search || base.hash ||
+        base.pathname!=='/apps/plugin-quiz/api/v1' || !path.startsWith('/') || path.startsWith('//') || /[\\%]/.test(path)) throw new ApiFailure(503,'INVALID_API_BASE');
+    const prefix=base.href+'/activations/'+encodeURIComponent(context.activationId);
+    const destination=new URL(prefix+path);
+    if(!destination.href.startsWith(prefix+'/'))throw new ApiFailure(503,'INVALID_API_BASE');
+    return destination.href;
   }
   async request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
     const serialized = body === undefined ? undefined : JSON.stringify(body);

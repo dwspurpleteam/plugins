@@ -1,3 +1,41 @@
+# Current v2 implementation checkpoint (2026-12-11)
+
+- SDK v2 implemented and published by existing pipeline: c05d5f44d7a03be8b3e7bfe707dcab94a580537e.
+  Push CI48840435618 and PR CI48840449608 SUCCESS. Published package build.27.1;
+  identical vendor bytes in Meet/Quiz, SHA256150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9.
+  21 local SDK tests + strict type check PASS; no Quiz dependencies in production SDK.
+- Meet4dbfc943d1d13fc3851f6d6fe3902ceedd8afa08 pushed to existing branch/PR21.
+  Generic facts, per-plugin config/credential/scopes, grant audience and activation ownership;
+  ACTIVE roster, own stopped lifecycle via unchanged Manager GET; current access checks retained.
+  Secure host fetches exact registered HTML with redirect:error and installs a document proof in sandboxed srcdoc.
+  Navigation to another document cannot refresh without that proof; no grant on failed fetch/CORS/redirect.
+  SDK v2 request has optional documentNonce for bootstrap; host requires installed proof before issuance.
+  Legacy attendance path stays unchanged. Registered HTML and its script dependencies are trusted code.
+- Meet local: targeted backend18 tests PASS; HTTP+actual Redis/Mongo5 integration tests PASS
+  (Manager/LiveKit are HTTP fixtures, NOT full platform acceptance). Backend prod/test types and lint PASS.
+  Shared frontend847 tests PASS before two additional navigation tests; targeted iframe12 including those tests PASS.
+  Frontend full lint PASS after fixing file padding. Full backend unit:581 PASS,6 fail in existing Windows
+  project-path/system-info tests (resolves C:/Users/package.json); Linux CI still to inspect, no unrelated rewrite.
+- Quiz local check+bootJar PASS:27 Java unit tests,12 PostgreSQL tests,27 frontend tests, actual Chrome
+  sandbox+REST/SSE/PG browser tests; concurrency/deadline/recovery/retention retained. Host verify in those
+  browser/load tests is a fixture. Load10x30/300 streams+300 answers/replays PASS, ACK p50=2275,p95=3312,
+  p99=3524,max=3728ms,1530 verifier calls. NOT commit-to-browser/full-chain acceptance.
+- Quiz adapters now map generic facts through local QuizAccessPolicy, require exact configured public audience,
+  use activationId-based roster/lifecycle, retain V1-V5/business API/domain/Java SDK/timers/SSE/recovery.
+- Deployer config/routes updated locally; app remains disabled. User attendance changes untouched.
+
+## Remaining concrete tasks
+
+1. Inspect Meet CI; save/push Quiz and deployer changes, inspect image publication and update exact image pins.
+2. Finish v2 network fixture/scripts and run actual unchanged Manager/private TLS/network/restart/restore smoke.
+3. Complete document-proof real navigation/reload/same-origin sibling browser evidence on actual host;
+   verify trust boundaries/CORS in real topology, not merely a mock grant exchange.
+4. Prepare full real Meet/Manager/Registry/Redis/Mongo/LiveKit/StreamAPI/Quiz/PG isolated chain using cached
+   images; finish real-host browser and sustained10x30 commit-to-aggregate<=1s gate. Still OPEN.
+5. Update existing PR descriptions/evidence. No merge or production deployment; protected upstream source unchanged.
+
+Earlier checkpoint below is historical (v1), not current completion evidence.
+
 # Implementation progress E2-E11
 
 Current stage: E11 available acceptance and isolated full-platform integration preparation.

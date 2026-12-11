@@ -9,7 +9,7 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
   const scope=useRef(new ResponseScope()); const latest=useRef<Snapshot|null>(null);
   const uncertain=useRef(new Map<string,string>());
   useEffect(() => {
-    const sdk = init({hostOrigin,activationId}); const api = new QuizApi(sdk,hostOrigin); client.current = api;
+    const sdk = init({hostOrigin,activationId,pluginId:'quiz'}); const api = new QuizApi(sdk,hostOrigin); client.current = api;
     const abort = new AbortController(); let active = true, live = false, generation = 0, sequence = 0, applied = 0, scheduled = false, inFlight:Promise<void> | null = null, again = false;
     function invalidate() { generation++; scope.current.invalidate(); latest.current=null; if(active)setSnapshot(null); }
     api.onContextChange = invalidate;
@@ -34,7 +34,7 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
           latest.current=state; setSnapshot(state); setClockOffset(offset); setError('');
         }
       } catch (failure) { if(active && failure instanceof ApiFailure && [401,403,404].includes(failure.status))invalidate();
-        if (active) setError((failure as {hostCode?: string}).hostCode === 'QUIZ_IDENTIFICATION_REQUIRED'
+        if (active) setError(((failure as {hostCode?: string}).hostCode === 'QUIZ_IDENTIFICATION_REQUIRED' || failure instanceof ApiFailure && failure.code==='QUIZ_IDENTIFICATION_REQUIRED')
         ? 'Для участия войдите в аккаунт или используйте персональную ссылку приглашения.'
         : 'Связь с сервером недоступна. Состояние будет проверено повторно.'); }
     }

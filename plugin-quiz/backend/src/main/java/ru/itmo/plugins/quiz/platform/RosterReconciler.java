@@ -24,7 +24,7 @@ public final class RosterReconciler {
         var before = rows.getFirst(); String call = (String) before.get("call_id"); String room = (String) before.get("room_id");
         long generation = ((Number) before.get("generation")).longValue();
         // All network I/O precedes the PostgreSQL transaction and lock.
-        var lifecycle = meet.lifecycle(call, room);
+        var lifecycle = meet.lifecycle(activationId, call, room);
         if (!fence.isRunning()) return;
         if ("ENDED".equals(lifecycle.state())) {
             transactions.executeWithoutResult(status -> {
@@ -40,7 +40,7 @@ public final class RosterReconciler {
             });
             return;
         }
-        var snapshot = meet.roster(lifecycle.roomId(), call);
+        var snapshot = meet.roster(activationId, lifecycle.roomId(), call);
         if (!fence.isRunning()) return;
         var members = new java.util.TreeMap<String, MeetContextClient.Member>();
         for (var member : snapshot.members()) {

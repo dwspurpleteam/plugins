@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Meet Quiz plugin integration (to implement in E2/EXT-03)",
-    "version": "1.0.0",
-    "description": "host-integration.md defines authority, delivery and retention semantics. Service endpoints do not require browser participation or ACTIVE activation."
+    "title": "Generic plugin platform integration",
+    "version": "2.0.0",
+    "description": "Opaque grants, per-plugin service identity and activation ownership. Lifecycle accepts own stopped activations; errors never imply ENDED."
   },
   "paths": {
     "/internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/launch-context": {
@@ -49,18 +49,47 @@
           "default": {
             "description": "401 invalid/expired credential; 403 ineligible/revoked; 404 foreign binding; 503 unavailable authority. Never convert infrastructure failure to ENDED."
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "schemaVersion": {
+                    "const": 2
+                  }
+                },
+                "required": [
+                  "schemaVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
         }
       }
     },
-    "/internal-api/v1/plugins/quiz/context/verify": {
+    "/internal-api/v1/plugin-services/activations/{activationId}/grants/verify": {
       "post": {
         "operationId": "verifyContext",
         "security": [
           {
-            "QuizServiceKey": []
+            "PluginServiceCredential": []
           }
         ],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Confirmed current platform context; no-store",
@@ -82,54 +111,38 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "activationId",
-                  "accessToken"
-                ],
                 "properties": {
-                  "activationId": {
-                    "type": "string",
-                    "format": "uuid"
-                  },
                   "accessToken": {
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{43}$"
                   }
-                }
+                },
+                "required": [
+                  "accessToken"
+                ],
+                "additionalProperties": false
               }
             }
           }
         }
       }
     },
-    "/internal-api/v1/plugins/quiz/rooms/{roomId}/calls/{callId}/roster": {
+    "/internal-api/v1/plugin-services/activations/{activationId}/roster": {
       "get": {
         "operationId": "getRoster",
         "security": [
           {
-            "QuizServiceKey": []
+            "PluginServiceCredential": []
           }
         ],
         "parameters": [
           {
-            "name": "roomId",
+            "name": "activationId",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          },
-          {
-            "name": "callId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
+              "format": "uuid"
             }
           }
         ],
@@ -150,33 +163,22 @@
         }
       }
     },
-    "/internal-api/v1/plugins/quiz/calls/{callId}/lifecycle": {
+    "/internal-api/v1/plugin-services/activations/{activationId}/lifecycle": {
       "get": {
         "operationId": "getCallLifecycle",
         "security": [
           {
-            "QuizServiceKey": []
+            "PluginServiceCredential": []
           }
         ],
         "parameters": [
           {
-            "name": "callId",
+            "name": "activationId",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          },
-          {
-            "name": "roomId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
+              "format": "uuid"
             }
           }
         ],
@@ -200,163 +202,28 @@
   },
   "components": {
     "securitySchemes": {
-      "QuizServiceKey": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "X-Quiz-Service-Key"
-      },
       "RoomMemberToken": {
         "type": "apiKey",
         "in": "header",
         "name": "x-room-member-token"
+      },
+      "PluginServiceCredential": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Per-plugin random service secret; required operation scope and Manager ownership"
       }
     },
     "schemas": {
       "principal": {
         "type": "object",
         "properties": {
-          "activationId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "callId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "roomId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "subjectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
+          "schemaVersion": {
+            "const": 2
           },
           "pluginId": {
-            "const": "quiz"
-          },
-          "participantIdentity": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
-          },
-          "role": {
-            "type": "string",
-            "enum": [
-              "speaker",
-              "moderator"
-            ]
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "quiz:read",
-                "quiz:answer",
-                "quiz:manage"
-              ]
-            },
-            "maxItems": 3,
-            "minItems": 0
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "identified": {
-            "const": true
-          }
-        },
-        "required": [
-          "activationId",
-          "callId",
-          "roomId",
-          "subjectId",
-          "pluginId",
-          "participantIdentity",
-          "role",
-          "permissions",
-          "expiresAt",
-          "identified"
-        ],
-        "additionalProperties": false
-      },
-      "launch": {
-        "type": "object",
-        "properties": {
-          "schemaVersion": {
-            "const": 1
-          },
-          "launchParams": {
-            "type": "object",
-            "properties": {
-              "call": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              },
-              "user": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "displayName": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  },
-                  "isGuest": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "id",
-                  "displayName",
-                  "isGuest"
-                ],
-                "additionalProperties": false
-              },
-              "session": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 256
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "call",
-              "user",
-              "session"
-            ],
-            "additionalProperties": false
           },
           "activationId": {
             "type": "string",
@@ -377,22 +244,227 @@
             "minLength": 1,
             "maxLength": 256
           },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "quiz:read",
-                "quiz:answer",
-                "quiz:manage"
-              ]
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
             },
-            "maxItems": 3,
-            "minItems": 0
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "identity": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "account",
+                  "personal-member",
+                  "session"
+                ]
+              },
+              "identified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "identified"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "session"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "identified": {
+                      "const": false
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "identified": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "platformRole": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "platformPermissions": {
+            "type": "object",
+            "maxProperties": 64,
+            "propertyNames": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "audience": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://[^?#@%\\\\\\s]+[^/]$"
+          },
+          "scopes": {
+            "const": [
+              "plugin.api"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "pluginId",
+          "activationId",
+          "roomId",
+          "runtimeCallId",
+          "subjectId",
+          "session",
+          "identity",
+          "platformRole",
+          "platformPermissions",
+          "audience",
+          "scopes",
+          "expiresAt",
+          "checkedAt"
+        ],
+        "additionalProperties": false
+      },
+      "launch": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 2
+          },
+          "pluginId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "runtimeCallId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "subjectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "session": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          },
+          "identity": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "account",
+                  "personal-member",
+                  "session"
+                ]
+              },
+              "identified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "identified"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "session"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "identified": {
+                      "const": false
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "identified": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "platformRole": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "platformPermissions": {
+            "type": "object",
+            "maxProperties": 64,
+            "propertyNames": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
           },
           "apiBaseUrl": {
             "type": "string",
-            "pattern": "^/apps/plugin-quiz/api/v1/?$"
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://[^?#@%\\\\\\s]+[^/]$"
           },
           "accessToken": {
             "type": "string",
@@ -405,12 +477,15 @@
         },
         "required": [
           "schemaVersion",
-          "launchParams",
+          "pluginId",
           "activationId",
           "roomId",
           "runtimeCallId",
           "subjectId",
-          "permissions",
+          "session",
+          "identity",
+          "platformRole",
+          "platformPermissions",
           "apiBaseUrl",
           "accessToken",
           "expiresAt"
@@ -420,12 +495,24 @@
       "roster": {
         "type": "object",
         "properties": {
+          "schemaVersion": {
+            "const": 2
+          },
+          "pluginId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "roomId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
           },
-          "callId": {
+          "runtimeCallId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
@@ -434,14 +521,18 @@
             "type": "string",
             "format": "date-time"
           },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "version": {
             "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Durable per-call observation sequence reserved atomically before reading the snapshot. Gaps allowed; compare numerically, discard <= last applied. Never reset on Meet restart or Redis loss/restore."
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "members": {
             "type": "array",
+            "maxItems": 10000,
             "items": {
               "type": "object",
               "properties": {
@@ -450,34 +541,100 @@
                   "minLength": 1,
                   "maxLength": 256
                 },
-                "participantIdentity": {
+                "session": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                },
+                "identity": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "account",
+                        "personal-member",
+                        "session"
+                      ]
+                    },
+                    "identified": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "identified"
+                  ],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "kind": {
+                            "const": "session"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "identified": {
+                            "const": false
+                          }
+                        }
+                      },
+                      "else": {
+                        "properties": {
+                          "identified": {
+                            "const": true
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "platformRole": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256
                 },
-                "role": {
-                  "type": "string",
-                  "enum": [
-                    "speaker",
-                    "moderator"
-                  ]
+                "platformPermissions": {
+                  "type": "object",
+                  "maxProperties": 64,
+                  "propertyNames": {
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9]{0,63}$"
+                  },
+                  "additionalProperties": {
+                    "type": "boolean"
+                  }
                 }
               },
               "required": [
                 "subjectId",
-                "participantIdentity",
-                "role"
+                "session",
+                "identity",
+                "platformRole",
+                "platformPermissions"
               ],
               "additionalProperties": false
-            },
-            "maxItems": 10000,
-            "minItems": 0
+            }
           }
         },
         "required": [
+          "schemaVersion",
+          "pluginId",
+          "activationId",
           "roomId",
-          "callId",
+          "runtimeCallId",
           "capturedAt",
+          "observedAt",
           "version",
           "members"
         ],
@@ -486,25 +643,31 @@
       "lifecycle": {
         "type": "object",
         "properties": {
-          "roomId": {
-            "oneOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "schemaVersion": {
+            "const": 2
           },
-          "callId": {
+          "pluginId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          },
+          "runtimeCallId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 256
           },
           "state": {
-            "type": "string",
             "enum": [
               "ACTIVE",
               "ENDED"
@@ -515,20 +678,19 @@
             "format": "date-time"
           },
           "endedAt": {
-            "oneOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [
+          "schemaVersion",
+          "pluginId",
+          "activationId",
           "roomId",
-          "callId",
+          "runtimeCallId",
           "state",
           "observedAt",
           "endedAt"

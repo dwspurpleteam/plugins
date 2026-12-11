@@ -54,15 +54,15 @@ try {
     }
     if(url.pathname === '/host') {
       const actor = url.searchParams.get('actor') === 'moderator' ? 'moderator' : 'speaker';
-      const context = {schemaVersion:1,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
-        permissions:actor==='moderator'?['quiz:read','quiz:answer','quiz:manage']:['quiz:read','quiz:answer'],apiBaseUrl:'/apps/plugin-quiz/api/v1',
+      const context = {schemaVersion:2,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
+        pluginId:'quiz',identity:{kind:'account',identified:true},platformRole:actor==='moderator'?'moderator':'speaker',platformPermissions:{meetingJoin:true},apiBaseUrl:origin+'/apps/plugin-quiz/api/v1',
         accessToken:(actor==='moderator'?'a':'b').repeat(43),expiresAt:new Date(Date.now()+180000).toISOString(),
-        launchParams:{call:{id:'call',name:'Test call'},user:{id:actor,displayName:actor,isGuest:false},session:{id:'device-'+actor}}};
+        session:{id:'device-'+actor}};
       res.setHeader('content-type','text/html');res.end(`<iframe title="quiz" sandbox="allow-scripts allow-downloads" src="/apps/plugin-quiz/?activationId=${activationId}"></iframe><script>
         const frame=document.querySelector('iframe');const context=${JSON.stringify(context)};
         addEventListener('message',e=>{if(e.source!==frame.contentWindow||e.origin!=='null')return;
-          if(e.data?.type==='PluginGetLaunchParams')e.source.postMessage({type:'PluginGetLaunchParamsResult',requestId:e.data.requestId,data:context.launchParams},'*');
-          if(e.data?.type==='PluginGetLaunchContext'&&e.data.activationId===context.activationId&&e.ports.length===1){const p=e.ports[0];p.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:1,requestId:e.data.requestId,nonce:e.data.nonce,data:context});p.close();}
+          if(e.data?.type==='PluginGetLaunchParams')e.source.postMessage({type:'PluginGetLaunchParamsResult',requestId:e.data.requestId,data:{call:{id:'call',name:'Test call'},user:{id:actor,displayName:actor,isGuest:false},session:context.session}},'*');
+          if(e.data?.type==='PluginGetLaunchContext'&&e.data.activationId===context.activationId&&e.ports.length===1){const p=e.ports[0];p.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:2,requestId:e.data.requestId,nonce:e.data.nonce,data:context});p.close();}
         });</script>`);return;
     }
     const name = url.pathname === '/apps/plugin-quiz/' ? 'index.html' : url.pathname.replace('/apps/plugin-quiz/','');

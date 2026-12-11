@@ -44,14 +44,14 @@ class MeetTlsIntegrationTest {
         UUID id = UUID.randomUUID(); Files.writeString(serviceKey, "k".repeat(43));
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var validRequest = new java.util.concurrent.atomic.AtomicBoolean(true);
-        server.createContext("/internal-api/v1/plugins/quiz/context/verify", exchange -> {
+        server.createContext("/internal-api/v1/plugin-services/activations/" + id + "/grants/verify", exchange -> {
             calls.incrementAndGet();
             String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             validRequest.compareAndSet(true, "POST".equals(exchange.getRequestMethod())
-                    && "k".repeat(43).equals(exchange.getRequestHeaders().getFirst("X-Quiz-Service-Key"))
-                    && body.contains("a".repeat(43)) && body.contains(id.toString()));
-            byte[] response = JsonMapper.builder().build().writeValueAsBytes(new LaunchPrincipal(id, "call", "room", "subject",
-                    "quiz", "participant", "speaker", List.of("quiz:read"), Instant.now().plusSeconds(120), true));
+                    && ("Bearer " + "k".repeat(43)).equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    && body.contains("a".repeat(43)) && !body.contains("activationId"));
+            byte[] response = JsonMapper.builder().build().writeValueAsBytes(platform(new LaunchPrincipal(id, "call", "room", "subject",
+                    "quiz", "participant", "speaker", List.of("quiz:read"), Instant.now().plusSeconds(120), true)));
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, response.length);
             try (var output = exchange.getResponseBody()) { output.write(response); }
@@ -59,7 +59,7 @@ class MeetTlsIntegrationTest {
         server.start();
         try {
             int port = server.getAddress().getPort();
-            var host = new QuizProperties.Host(URI.create("https://localhost:" + port), serviceKey, Duration.ofSeconds(2), Duration.ofSeconds(4));
+            var host = new QuizProperties.Host(URI.create("https://localhost:" + port), serviceKey, Duration.ofSeconds(2), Duration.ofSeconds(4), URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1"));
             var registry = new SimpleMeterRegistry();
             try (var untrusted = new MeetContextClient(host, registry)) {
                 assertEquals(503, assertThrows(MeetContextClient.VerificationFailure.class,
@@ -70,12 +70,16 @@ class MeetTlsIntegrationTest {
                 assertEquals(id, trusted.verify("a".repeat(43), id).activationId());
                 trusted.verify("a".repeat(43), id);
             }
-            var wrongHost = new QuizProperties.Host(URI.create("https://127.0.0.1:" + port), serviceKey, Duration.ofSeconds(2), Duration.ofSeconds(4));
+            var wrongHost = new QuizProperties.Host(URI.create("https://127.0.0.1:" + port), serviceKey, Duration.ofSeconds(2), Duration.ofSeconds(4), URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1"));
             try (var http = HttpClient.newBuilder().sslContext(clientTls).build(); var client = new MeetContextClient(wrongHost, registry, http)) {
                 assertEquals(503, assertThrows(MeetContextClient.VerificationFailure.class,
                         () -> client.verify("a".repeat(43), id)).status());
             }
             assertEquals(2, calls.get()); assertTrue(validRequest.get());
         } finally { server.stop(0); }
+    }
+    private static MeetContextClient.PlatformPrincipal platform(LaunchPrincipal p) {
+        return new MeetContextClient.PlatformPrincipal(2,p.pluginId(),p.activationId(),p.roomId(),p.callId(),new MeetContextClient.Session(p.participantIdentity()),p.subjectId(),
+                new MeetContextClient.Identity("account",true),p.role(),java.util.Map.of("meetingJoin",true),"https://calls.vareonix.cc/apps/plugin-quiz/api/v1",List.of("plugin.api"),p.expiresAt(),Instant.now());
     }
 }

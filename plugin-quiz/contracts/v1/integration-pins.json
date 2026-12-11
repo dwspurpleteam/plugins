@@ -51,10 +51,10 @@
     },
     "frontend": {
       "name": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
-      "version": "0.1.0-build.22.1",
-      "sourceCommit": "b03ba796dfff7c99868fb5fd351963de150e954a",
-      "tarball": "frontend/vendor/secure-launch-sdk-0.1.0-build.22.1.tgz",
-      "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
+      "version": "0.1.0-build.27.1",
+      "sourceCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
+      "tarball": "frontend/vendor/secure-launch-sdk-0.1.0-build.27.1.tgz",
+      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
       "secureContextAvailable": true
     }
   },
@@ -77,18 +77,18 @@
     },
     "meetSecureHost": {
       "ref": "feature/42/quiz-host-backend",
-      "commit": "476db0dace4abdfcedb3b2022636f3d952caa0c4",
-      "runtimeCommit": "bebec0ec61b67f2ad2e42a1701d9ca1675eb2747",
+      "commit": "4dbfc943d1d13fc3851f6d6fe3902ceedd8afa08",
+      "runtimeCommit": "4dbfc943d1d13fc3851f6d6fe3902ceedd8afa08",
       "deployed": false,
       "sourceAclRequired": true
     },
     "secureFrontendSdk": {
       "ref": "feature/42/secure-launch-contract",
-      "runtimeCommit": "b03ba796dfff7c99868fb5fd351963de150e954a",
-      "commit": "27791d009be70cc4d328ad8048d4ef203439316f",
+      "runtimeCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
+      "commit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
       "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
-      "version": "0.1.0-build.22.1",
-      "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
+      "version": "0.1.0-build.27.1",
+      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
       "consumer": "Meet and Quiz frontend vendor tarballs; same published branch artifact"
     },
     "deployerQuiz": {

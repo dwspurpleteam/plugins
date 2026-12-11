@@ -45,7 +45,7 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
                 case 401 -> "INVALID_GRANT"; case 403 -> "ACCESS_DENIED";
                 case 404 -> "BINDING_NOT_FOUND"; default -> "HOST_UNAVAILABLE";
             };
-            Problems.write(response, failure.status(), code, requestId); return;
+            Problems.write(response, failure.status(), failure.code()==null ? code : failure.code(), requestId); return;
         } catch (IllegalArgumentException failure) {
             Problems.write(response, 401, "INVALID_GRANT", requestId); return;
         } catch (ActivationService.Conflict failure) {

@@ -48,9 +48,9 @@ test('browser OpenAPI validates and every operation has bearer security and a ty
 });
 test('lifecycle confirmation permits an ended unknown-room tombstone but no missing call binding', () => {
   const validate = ajv.getSchema('https://contracts.invalid/quiz/v1/host.schema.json#/$defs/lifecycle');
-  const ended = { roomId: null, callId: 'RM_stopped', state: 'ENDED', observedAt: '2026-12-11T00:00:00Z', endedAt: null };
+  const ended = { schemaVersion:2,pluginId:'quiz',activationId:'00000000-0000-4000-8000-000000000001',roomId: null, runtimeCallId: 'RM_stopped', state: 'ENDED', observedAt: '2026-12-11T00:00:00Z', endedAt: null };
   assert.equal(validate(ended), true);
-  const { callId, ...withoutBinding } = ended;
+  const { runtimeCallId, ...withoutBinding } = ended;
   assert.equal(validate(withoutBinding), false);
 });
 test('library access and participant snapshot remain separate from moderator projection', () => {
@@ -71,7 +71,7 @@ test('Quiz manifest1.1 uses exact SDK versions events and a dedicated HTTPS cont
   registry.addFormat('public-https-uri',{validate:value=>{try{const url=new URL(value);return url.protocol==='https:' && url.hostname.endsWith('.vareonix.cc') && !url.username && !url.password && !url.hash;}catch{return false;}}});
   const manifest=JSON.parse(readFileSync(new URL('../../manifests/plugin-quiz-0.1.0-manifest-1.1.json',import.meta.url),'utf8'));
   const validate=registry.compile(schema);assert.equal(validate(manifest),true,JSON.stringify(validate.errors));
-  assert.equal(manifest['plugin-id'],'quiz');assert.equal(manifest.frontend['sdk-version'],'0.1.0-build.22.1');assert.equal(manifest.backend['sdk-version'],'1.1.0');
+  assert.equal(manifest['plugin-id'],'quiz');assert.equal(manifest.frontend['sdk-version'],'0.1.0-build.27.1');assert.equal(manifest.backend['sdk-version'],'1.1.0');
   assert.equal(new URL(manifest.backend['control-url']).hostname,'quiz-control.vareonix.cc');assert.equal(new URL(manifest.backend['control-url']).pathname,'/control');
   assert.deepEqual(manifest.backend.media,{input:[],output:[]});assert.equal(Object.hasOwn(manifest.backend,'actions'),false);
   assert.deepEqual(manifest.backend.events['available-event-types'],['participant.joined','participant.left','participant.connection_aborted','participant.reconnecting','participant.reconnected','participant.kicked','call.ended']);

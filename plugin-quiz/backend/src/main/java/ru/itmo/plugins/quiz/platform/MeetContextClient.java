@@ -45,11 +45,11 @@ public final class MeetContextClient implements AutoCloseable {
         String outcome = "unavailable";
         try {
             String base = host.baseUrl().toString().replaceAll("/+$", "");
-            var request = HttpRequest.newBuilder(java.net.URI.create(base + "/internal-api/v1/plugins/quiz/context/verify"))
+            var request = HttpRequest.newBuilder(java.net.URI.create(base + "/internal-api/v1/plugin-services/activations/" + activationId + "/grants/verify"))
                     .timeout(host.requestTimeout()).header("Content-Type", "application/json")
-                    .header("Accept", "application/json").header("X-Quiz-Service-Key", serviceKey)
+                    .header("Accept", "application/json").header("Authorization", "Bearer " + serviceKey)
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
-                            Map.of("accessToken", accessToken, "activationId", activationId.toString())))).build();
+                            Map.of("accessToken", accessToken)))).build();
             var response = http.send(request, info -> HttpResponse.BodySubscribers.limiting(
                     HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8), 65536));
             if (response.statusCode() != 200) {
@@ -58,7 +58,11 @@ public final class MeetContextClient implements AutoCloseable {
                 throw new VerificationFailure(status);
             }
             if (response.body().length() > 65536) throw new VerificationFailure(503);
-            var principal = json.readValue(response.body(), LaunchPrincipal.class);
+            var facts = json.readValue(response.body(), PlatformPrincipal.class);
+            if (facts.schemaVersion()!=2 || !"quiz".equals(facts.pluginId()) || !java.util.List.of("plugin.api").equals(facts.scopes())
+                    || !host.apiBaseUrl().toString().equals(facts.audience()) || !activationId.equals(facts.activationId())
+                    || facts.checkedAt()==null || facts.session()==null) throw new VerificationFailure(401);
+            var principal = QuizAccessPolicy.principal(facts);
             if (!activationId.equals(principal.activationId()) || !principal.expiresAt().isAfter(Instant.now())) {
                 outcome = "denied"; throw new VerificationFailure(401);
             }
@@ -97,22 +101,37 @@ public final class MeetContextClient implements AutoCloseable {
                     || ("ACTIVE".equals(state) && (roomId == null || endedAt != null))) throw new IllegalArgumentException();
         }
     }
-    public Roster roster(String roomId, String callId) {
-        Roster roster = read("/rooms/" + path(roomId) + "/calls/" + path(callId) + "/roster", Roster.class, "roster");
-        if (!roomId.equals(roster.roomId()) || !callId.equals(roster.callId())) throw new VerificationFailure(503);
-        return roster;
+    public record Session(String id) { }
+    public record Identity(String kind, boolean identified) { }
+    public record PlatformPrincipal(int schemaVersion, String pluginId, UUID activationId, String roomId, String runtimeCallId,
+            Session session, String subjectId, Identity identity, String platformRole, Map<String,Boolean> platformPermissions,
+            String audience, java.util.List<String> scopes, Instant expiresAt, Instant checkedAt) { }
+    public record PlatformMember(String subjectId, Session session, Identity identity, String platformRole, Map<String,Boolean> platformPermissions) { }
+    public record PlatformRoster(int schemaVersion, String pluginId, UUID activationId, String roomId, String runtimeCallId,
+            Instant capturedAt, Instant observedAt, long version, java.util.List<PlatformMember> members) { }
+    public record PlatformLifecycle(int schemaVersion, String pluginId, UUID activationId, String roomId, String runtimeCallId,
+            String state, Instant observedAt, Instant endedAt) { }
+    public Roster roster(UUID activationId, String roomId, String callId) {
+        var snapshot = read("/activations/" + activationId + "/roster", PlatformRoster.class, "roster");
+        if (snapshot.schemaVersion()!=2 || !"quiz".equals(snapshot.pluginId()) || !activationId.equals(snapshot.activationId())
+                || !roomId.equals(snapshot.roomId()) || !callId.equals(snapshot.runtimeCallId()) || snapshot.members()==null
+                || snapshot.members().size()>10000) throw new VerificationFailure(503);
+        var members=snapshot.members().stream().filter(member->QuizAccessPolicy.eligible(member.identity(),member.platformRole(),member.platformPermissions()))
+                .map(member->new Member(member.subjectId(),member.session().id(),member.platformRole())).toList();
+        return new Roster(roomId,callId,snapshot.capturedAt(),snapshot.version(),members);
     }
-    public Lifecycle lifecycle(String callId, String roomId) {
-        Lifecycle state = read("/calls/" + path(callId) + "/lifecycle" + (roomId == null ? "" : "?roomId=" + path(roomId)), Lifecycle.class, "lifecycle");
-        if (!callId.equals(state.callId()) || (roomId != null && !roomId.equals(state.roomId()))) throw new VerificationFailure(503);
-        return state;
+    public Lifecycle lifecycle(UUID activationId, String callId, String roomId) {
+        var state=read("/activations/" + activationId + "/lifecycle", PlatformLifecycle.class, "lifecycle");
+        if (state.schemaVersion()!=2 || !"quiz".equals(state.pluginId()) || !activationId.equals(state.activationId())
+                || !callId.equals(state.runtimeCallId()) || (roomId!=null && state.roomId()!=null && !roomId.equals(state.roomId()))) throw new VerificationFailure(503);
+        return new Lifecycle(state.roomId(),callId,state.state(),state.observedAt(),state.endedAt());
     }
     private <T> T read(String path, Class<T> type, String operation) {
         var sample = Timer.start(metrics); String outcome = "unavailable";
         try {
             var request = HttpRequest.newBuilder(java.net.URI.create(host.baseUrl().toString().replaceAll("/+$", "")
-                    + "/internal-api/v1/plugins/quiz" + path)).timeout(host.requestTimeout())
-                    .header("Accept", "application/json").header("X-Quiz-Service-Key", serviceKey).GET().build();
+                    + "/internal-api/v1/plugin-services" + path)).timeout(host.requestTimeout())
+                    .header("Accept", "application/json").header("Authorization", "Bearer " + serviceKey).GET().build();
             var response = http.send(request, info -> HttpResponse.BodySubscribers.limiting(
                     HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8), 4 * 1024 * 1024));
             if (response.statusCode() != 200) throw new VerificationFailure(503);
@@ -131,7 +150,10 @@ public final class MeetContextClient implements AutoCloseable {
 
     public static final class VerificationFailure extends RuntimeException {
         private final int status;
-        public VerificationFailure(int status) { super("Meet verification rejected or unavailable"); this.status = status; }
+        private final String code;
+        public VerificationFailure(int status) { this(status,null); }
+        public VerificationFailure(int status,String code) { super("Meet verification rejected or unavailable"); this.status = status; this.code=code; }
+        public String code() { return code; }
         public int status() { return status; }
     }
 }

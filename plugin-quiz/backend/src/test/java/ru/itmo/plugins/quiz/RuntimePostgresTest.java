@@ -43,7 +43,7 @@ class RuntimePostgresTest {
                     "--server.port=0", "--spring.datasource.url=" + postgres.getJdbcUrl(),
                     "--spring.datasource.username=quiz_app", "--spring.datasource.password=test-only-password",
                     "--spring.flyway.user=" + postgres.getUsername(), "--spring.flyway.password=" + postgres.getPassword(),
-                    "--quiz.host.base-url=https://meet.invalid", "--quiz.host.service-key-file=" + serviceKey,
+                    "--quiz.host.api-base-url=https://calls.vareonix.cc/apps/plugin-quiz/api/v1", "--quiz.host.base-url=https://meet.invalid", "--quiz.host.service-key-file=" + serviceKey,
                     "--quiz.stream-api.target=stream.invalid:443", "--quiz.encryption.key-files.primary=" + key
             };
             try (var context = SpringApplication.run(PluginQuizApplication.class, args)) {

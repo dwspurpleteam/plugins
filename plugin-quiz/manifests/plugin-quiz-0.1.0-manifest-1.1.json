@@ -6,7 +6,7 @@
   "description": "Server-authoritative call quizzes",
   "frontend": {
     "url-web": "https://calls.vareonix.cc/apps/plugin-quiz/",
-    "sdk-version": "0.1.0-build.22.1"
+    "sdk-version": "0.1.0-build.27.1"
   },
   "backend": {
     "health-url": "https://calls.vareonix.cc/apps/plugin-quiz/actuator/health",

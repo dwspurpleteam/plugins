@@ -52,8 +52,8 @@ class TimersPostgresTest {
                 var rejoined=new LaunchPrincipal(activation,"call","room","subject","quiz","new-device","moderator",principal.permissions(),principal.expiresAt(),true);
                 assertEquals(1,answers.answer(rejoined,accepted).get("answerRevision"));assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM answer",Integer.class));
                 clock.set(start.plusSeconds(35));var meet=mock(MeetContextClient.class);var fence=mock(SingletonFence.class);when(fence.isRunning()).thenReturn(true);
-                when(meet.lifecycle("call","room")).thenReturn(new MeetContextClient.Lifecycle("room","call","ACTIVE",clock.get(),null));
-                when(meet.roster("room","call")).thenReturn(new MeetContextClient.Roster("room","call",clock.get(),11,List.of(new MeetContextClient.Member("subject","new-device","moderator"),new MeetContextClient.Member("new-join","guest-device","speaker"))));
+                when(meet.lifecycle(principal.activationId(),"call","room")).thenReturn(new MeetContextClient.Lifecycle("room","call","ACTIVE",clock.get(),null));
+                when(meet.roster(principal.activationId(),"room","call")).thenReturn(new MeetContextClient.Roster("room","call",clock.get(),11,List.of(new MeetContextClient.Member("subject","new-device","moderator"),new MeetContextClient.Member("new-join","guest-device","speaker"))));
                 new RosterReconciler(meet,jdbc,tx,fence,timers).reconcile(activation);
                 assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM quiz WHERE id=?",String.class,quiz));
                 assertEquals(start.plusSeconds(30),jdbc.queryForObject("SELECT completed_at FROM quiz WHERE id=?",java.sql.Timestamp.class,quiz).toInstant());

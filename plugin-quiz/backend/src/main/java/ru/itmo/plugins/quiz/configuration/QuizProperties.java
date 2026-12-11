@@ -15,11 +15,13 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
         }
     }
 
-    public record Host(URI baseUrl, Path serviceKeyFile, Duration connectTimeout, Duration requestTimeout) {
+    public record Host(URI baseUrl, Path serviceKeyFile, Duration connectTimeout, Duration requestTimeout, URI apiBaseUrl) {
         public Host {
             if (baseUrl == null || !"https".equals(baseUrl.getScheme()) || baseUrl.getHost() == null
                     || baseUrl.getUserInfo() != null || baseUrl.getQuery() != null || baseUrl.getFragment() != null
-                    || serviceKeyFile == null) {
+                    || serviceKeyFile == null || apiBaseUrl == null || !"https".equals(apiBaseUrl.getScheme())
+                    || apiBaseUrl.getHost() == null || apiBaseUrl.getUserInfo() != null || apiBaseUrl.getQuery() != null || apiBaseUrl.getFragment() != null
+                    || !apiBaseUrl.normalize().equals(apiBaseUrl) || apiBaseUrl.toString().endsWith("/")) {
                 throw new IllegalArgumentException("Meet requires an HTTPS base URL and service key file");
             }
             checkTimeout(connectTimeout);

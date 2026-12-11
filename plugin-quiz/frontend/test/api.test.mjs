@@ -23,7 +23,7 @@ test('role quiz and session invalidation rejects previously authorized delayed d
  assert.deepEqual(await scope.run(async()=>({fresh:true})),{fresh:true});
 });
 
-const launch = token => ({schemaVersion:1,activationId:'799f032c-0260-4b80-b9ad-7b05ab39a2cb',roomId:'room',runtimeCallId:'call',subjectId:'own',permissions:['quiz:read'],apiBaseUrl:'/apps/plugin-quiz/api/v1',accessToken:token.repeat(43),expiresAt:new Date(Date.now()+120000).toISOString(),launchParams:{call:{id:'call'},user:{id:'own',displayName:'A',isGuest:false},session:{id:'device'}}});
+const launch = token => ({schemaVersion:2,activationId:'799f032c-0260-4b80-b9ad-7b05ab39a2cb',roomId:'room',runtimeCallId:'call',subjectId:'own',apiBaseUrl:'https://meet.example/apps/plugin-quiz/api/v1',accessToken:token.repeat(43),expiresAt:new Date(Date.now()+120000).toISOString(),pluginId:'quiz', session:{id:'device'}, identity:{kind:'account',identified:true}, platformRole:'moderator', platformPermissions:{meetingJoin:true}});
 const sdk = values => ({getLaunchContext:async()=>values.length>1 ? values.shift() : values[0],getLaunchParams:async()=>({}),destroy(){this.destroyed=true;}});
 test('incremental SSE parses CRLF split at every boundary and multiline data without leaking buffers',()=>{
  const text=': comment\r\nevent: state.changed\r\ndata: {"schemaVersion":1,\r\ndata: "type":"state.changed"}\r\n\r\n';

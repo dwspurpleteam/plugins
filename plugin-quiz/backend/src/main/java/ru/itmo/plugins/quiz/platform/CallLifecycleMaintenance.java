@@ -32,7 +32,7 @@ public final class CallLifecycleMaintenance {
         var before=jdbc.queryForList("SELECT call_id,room_id FROM activation WHERE id=? AND call_end_confirmed_at IS NULL",activation);
         if(before.isEmpty())return;String call=(String)before.getFirst().get("call_id"),room=(String)before.getFirst().get("room_id");
         MeetContextClient.Lifecycle observation;
-        try {observation=meet.lifecycle(call,room);} // Never invoke Meet while holding a SQL lock/transaction.
+        try {observation=meet.lifecycle(activation,call,room);} // Never invoke Meet while holding a SQL lock/transaction.
         catch(RuntimeException unavailable) {
             transactions.executeWithoutResult(status->{
                 var rows=jdbc.queryForList("SELECT id FROM activation WHERE id=? FOR UPDATE",activation);
@@ -44,7 +44,7 @@ public final class CallLifecycleMaintenance {
         transactions.executeWithoutResult(status->{
             var rows=jdbc.queryForList("SELECT * FROM activation WHERE id=? FOR UPDATE",activation);
             if(!fence.isRunning() || rows.isEmpty())return;var row=rows.getFirst();
-            if(row.get("call_end_confirmed_at")!=null || !call.equals(row.get("call_id")) || (row.get("room_id")!=null && !Objects.equals(row.get("room_id"),observation.roomId())))return;
+            if(row.get("call_end_confirmed_at")!=null || !call.equals(row.get("call_id")) || (row.get("room_id")!=null && observation.roomId()!=null && !Objects.equals(row.get("room_id"),observation.roomId())))return;
             var confirmed=time.now();
             if("ENDED".equals(observation.state())) {
                 ActivationService.cancelQuizzes(jdbc,activation,"CALL_ENDED");

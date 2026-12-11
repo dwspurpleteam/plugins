@@ -78,23 +78,23 @@ class ActivationPostgresTest {
                 var fence = org.mockito.Mockito.mock(ru.itmo.plugins.quiz.runtime.SingletonFence.class);
                 org.mockito.Mockito.when(fence.isRunning()).thenReturn(true);
                 var captured = java.time.Instant.now();
-                org.mockito.Mockito.when(meet.lifecycle("call", null)).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
-                org.mockito.Mockito.when(meet.lifecycle("call", "room")).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
-                org.mockito.Mockito.when(meet.roster("room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 10,
+                org.mockito.Mockito.when(meet.lifecycle(rosterId,"call", null)).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
+                org.mockito.Mockito.when(meet.lifecycle(rosterId,"call", "room")).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
+                org.mockito.Mockito.when(meet.roster(rosterId,"room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 10,
                         List.of(new MeetContextClient.Member("subject", "b", "moderator"), new MeetContextClient.Member("subject", "a", "speaker"))));
                 var reconcile = new RosterReconciler(meet, jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), fence, new ru.itmo.plugins.quiz.application.QuizTimers(jdbc,new TransactionTemplate(new DataSourceTransactionManager(data)),ru.itmo.plugins.quiz.application.QuizTime.postgres(jdbc),ignored->{},()->true));
                 reconcile.reconcile(rosterId);
                 assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM activation_member WHERE activation_id=?", Integer.class, rosterId));
                 assertEquals("a", jdbc.queryForObject("SELECT participant_identity FROM activation_member WHERE activation_id=?", String.class, rosterId));
                 assertEquals("speaker", jdbc.queryForObject("SELECT member_role FROM activation_member WHERE activation_id=?", String.class, rosterId));
-                org.mockito.Mockito.when(meet.roster("room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 9, List.of()));
+                org.mockito.Mockito.when(meet.roster(rosterId,"room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 9, List.of()));
                 reconcile.reconcile(rosterId);
                 assertEquals(10L, jdbc.queryForObject("SELECT roster_version FROM activation WHERE id=?", Long.class, rosterId));
                 assertEquals(true, jdbc.queryForObject("SELECT present FROM activation_member WHERE activation_id=?", Boolean.class, rosterId));
-                org.mockito.Mockito.when(meet.lifecycle("call", "room")).thenThrow(new MeetContextClient.VerificationFailure(503));
+                org.mockito.Mockito.when(meet.lifecycle(rosterId,"call", "room")).thenThrow(new MeetContextClient.VerificationFailure(503));
                 assertThrows(MeetContextClient.VerificationFailure.class, () -> reconcile.reconcile(rosterId));
                 assertEquals("STARTING", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, rosterId));
-                org.mockito.Mockito.doReturn(new MeetContextClient.Lifecycle("room", "call", "ENDED", captured, null)).when(meet).lifecycle("call", "room");
+                org.mockito.Mockito.doReturn(new MeetContextClient.Lifecycle("room", "call", "ENDED", captured, null)).when(meet).lifecycle(rosterId,"call", "room");
                 reconcile.reconcile(rosterId);
                 assertEquals("STOPPED", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, rosterId));
 

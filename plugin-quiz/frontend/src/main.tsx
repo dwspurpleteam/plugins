@@ -142,13 +142,13 @@ function Embedded() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  new URLSearchParams(location.search).has('demo') && window.parent === window ? <BrowserDemo />
-    : new URLSearchParams(location.search).has('demo-frame') && window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
+  new URL(document.baseURI).searchParams.has('demo') && window.parent === window ? <BrowserDemo />
+    : new URL(document.baseURI).searchParams.has('demo-frame') && window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
     : <Production />,
 );
 
 function Production() {
-  const activationId = new URLSearchParams(location.search).get('activationId');
+  const activationId = new URL(document.baseURI).searchParams.get('activationId');
   // Default deployment serves this module through the trusted Meet reverse proxy.
   // A separate frontend origin must pin its Meet parent at build time.
   const hostOrigin = import.meta.env.VITE_QUIZ_HOST_ORIGIN ?? new URL(import.meta.url).origin;

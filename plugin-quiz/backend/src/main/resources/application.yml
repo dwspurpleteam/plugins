@@ -61,6 +61,7 @@ management:
 quiz:
   host:
     base-url: ${QUIZ_MEET_BASE_URL}
+    api-base-url: ${QUIZ_PUBLIC_API_BASE_URL}
     service-key-file: ${QUIZ_MEET_SERVICE_KEY_FILE}
     connect-timeout: 1s
     request-timeout: 2s

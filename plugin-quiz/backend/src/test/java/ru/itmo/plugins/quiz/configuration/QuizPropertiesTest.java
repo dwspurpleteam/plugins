@@ -29,9 +29,9 @@ class QuizPropertiesTest {
 
     @Test void invalidHostAndMetadataCannotWeakenTrust() {
         assertThatThrownBy(() -> new QuizProperties.Host(URI.create("http://meet.invalid"), temp,
-                Duration.ofSeconds(1), Duration.ofSeconds(2))).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofSeconds(1), Duration.ofSeconds(2), URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new QuizProperties.Host(URI.create("https://user:password@meet.invalid"), temp,
-                Duration.ofSeconds(1), Duration.ofSeconds(2))).isInstanceOf(IllegalArgumentException.class);
+                Duration.ofSeconds(1), Duration.ofSeconds(2), URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1"))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new QuizProperties.StreamApi("stream:443", null,
                 Map.of("authorization", "override"), Duration.ofSeconds(4))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new QuizProperties.StreamApi("stream:65536", null,
@@ -63,7 +63,7 @@ class QuizPropertiesTest {
 
     private QuizProperties properties(Path service, Path key) {
         return new QuizProperties(new QuizProperties.Host(URI.create("https://meet.invalid"), service,
-                Duration.ofSeconds(1), Duration.ofSeconds(2)),
+                Duration.ofSeconds(1), Duration.ofSeconds(2), URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1")),
                 new QuizProperties.StreamApi("stream.invalid:443", null, Map.of(), Duration.ofSeconds(4)),
                 new QuizProperties.Encryption("primary", Map.of("primary", key)));
     }
