@@ -122,32 +122,32 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: сохранять валидные DRAFT/READY из UI и import. Зависимости:E1, утверждённые authoring rules E0; API security E2 к завершению.
 
-- [ ] Создать domain Quiz/Question/Rules/AnswerPolicy/GradingPolicy и enum states, не Spring entities с сериализацией ключа напрямую.
-- [ ] V1/V2/V3: activation/credential/member, quiz_template(room_id,state,definition_json JSONB,version), quiz(snapshot/source_template_id nullable/source version), questions/options/cohort/answers/selections/receipts. Template не FK к activation и не каскадирует с run cleanup; run copy неизменна при edit/delete template.
-- [ ] Ввести `CommandReceipt` primitives: request hash canonicalization, unique scope, stored outcome; activation→quiz lock order; TransactionTemplate/DomainResult для commit-before-HTTP-error.
-- [ ] Реализовать отдельно partial DRAFT validation и strict READY validation, `AuthoringDefinitionInput` с опциональными полями/IDs и `ImportDefinitionInput` с индексами; format явно различает их. Некорректная структура/лимиты не допустимы даже в DRAFT; обязательные поля можно заполнить позже. SQL nullability согласовать с DRAFT, full guards выполняются при READY.
-- [ ] Реализовать validate/import mapping legacy indexes→server IDs, mode/reveal mapping, schemaVersion/defaults/warnings. Пустой correct допустим без автопроверки; file size/строки/nesting ограничены.
-- [ ] Создать POST A/quizzes, GET/PUT Q/definition, POST Q/ready, POST A/quiz/validate, GET Q/export. Ready direct import сохраняется атомарно; validation error не оставляет READY.
-- [ ] Зафиксировать READY edit policy, optimistic controlVersion, immutable after START. Export не меняет READY/stateVersion и не содержит ответов/credentials.
+- [x] Создать domain Quiz/Question/Rules/AnswerPolicy/GradingPolicy и enum states, не Spring entities с сериализацией ключа напрямую.
+- [x] V1/V2/V3: activation/credential/member, quiz_template(room_id,state,definition_json JSONB,version), quiz(snapshot/source_template_id nullable/source version), questions/options/cohort/answers/selections/receipts. Template не FK к activation и не каскадирует с run cleanup; run copy неизменна при edit/delete template.
+- [x] Ввести `CommandReceipt` primitives: request hash canonicalization, unique scope, stored outcome; activation→quiz lock order; TransactionTemplate/DomainResult для commit-before-HTTP-error.
+- [x] Реализовать отдельно partial DRAFT validation и strict READY validation, `AuthoringDefinitionInput` с опциональными полями/IDs и `ImportDefinitionInput` с индексами; format явно различает их. Некорректная структура/лимиты не допустимы даже в DRAFT; обязательные поля можно заполнить позже. SQL nullability согласовать с DRAFT, full guards выполняются при READY.
+- [x] Реализовать validate/import mapping legacy indexes→server IDs, mode/reveal mapping, schemaVersion/defaults/warnings. Пустой correct допустим без автопроверки; file size/строки/nesting ограничены.
+- [x] Создать POST A/quizzes, GET/PUT Q/definition, POST Q/ready, POST A/quiz/validate, GET Q/export. Ready direct import сохраняется атомарно; validation error не оставляет READY.
+- [x] Зафиксировать READY edit policy, optimistic controlVersion, immutable after START. Export не меняет READY/stateVersion и не содержит ответов/credentials.
 
 Компоненты: `domain/`, `application/QuizService`, JDBC repositories, authoring DTO/controllers, resources/db/migration. REQ:001,002,005,007,014,017–019,029,034,037; Figma manual/import/export. Тесты: валидный/ошибочный JSON по всем полям, no-key, single/multiple, mapping/roundtrip export, DRAFT→READY, concurrent create/edit, foreign IDs, constraints/migrations с PostgreSQL17. Gate: сохранение/повтор create/reload/export устойчивы; invalid import не создаёт запускаемую Quiz. Результат: подготовленная викторина без runtime answers.
 
 Дополнительный обязательный срез E3 — библиотека комнаты (DEC-11/13):
 
-- [ ] TemplateService/TemplateRepository и L=A/library/templates: list/get/create/update/delete/export с current moderator/identified active call ACL и roomId из проверенного контекста. Межкомнатный доступ запрещён, личной библиотеки/вне-call страницы нет.
-- [ ] DRAFT/READY template, authoring shape JSONB, version/expectedTemplateVersion и requestId receipts. Список cursor/limit≤50, определение/ключ только M. Шаблоны живут до явного удаления, не очищаются по24h run retention.
-- [ ] POST A/quizzes допускает ровно один источник definition либо templateId+expectedTemplateVersion. READY template той же room копируется атомарно в независимый run с новыми question/option UUID; edit/delete template не меняет READY/RUNNING/COMPLETED run.
-- [ ] Тесты: общий template в следующем call той же room, foreign room403/404, participant запрет ключа, два moderators редактируют одну version, delete при запущенном run, idempotent retry, no template cascade при cleanup activation. Gate E3 включает библиотеку, это не future enhancement.
+- [x] TemplateService/TemplateRepository и L=A/library/templates: list/get/create/update/delete/export с current moderator/identified active call ACL и roomId из проверенного контекста. Межкомнатный доступ запрещён, личной библиотеки/вне-call страницы нет.
+- [x] DRAFT/READY template, authoring shape JSONB, version/expectedTemplateVersion и requestId receipts. Список cursor/limit≤50, определение/ключ только M. Шаблоны живут до явного удаления, не очищаются по24h run retention.
+- [x] POST A/quizzes допускает ровно один источник definition либо templateId+expectedTemplateVersion. READY template той же room копируется атомарно в независимый run с новыми question/option UUID; edit/delete template не меняет READY/RUNNING/COMPLETED run.
+- [x] Тесты: общий template в следующем call той же room, foreign room403/404, participant запрет ключа, два moderators редактируют одну version, delete при запущенном run, idempotent retry, no template cascade при cleanup activation. Gate E3 включает библиотеку, это не future enhancement.
 
 ### E4. Ручной жизненный цикл и версии
 
 Цель: один общий ход вопросов с проверенными moderator commands. Зависимости:E2/E3.
 
-- [ ] Реализовать `START`, `CLOSE_QUESTION`, `NEXT_QUESTION`, `FINISH` в QuizService с expectedControlVersion/questionId.
-- [ ] START атомарно открывает первый вопрос, снимает edit permission; NEXT возможен после CLOSED, после последнего завершает Quiz; FINISH закрывает OPEN и завершает в любой момент RUNNING.
-- [ ] Разделить controlVersion/stateVersion, safe error outcome и receipt повторов; чужие question/options не допускаются.
-- [ ] Сохранить openedAt/closedAt/closeReason/endReason; NOT_OPENED при раннем finish не считаются отвеченными/закрытыми вопросами.
-- [ ] Повторный запуск: новый quizId после терминального, «К панели» не очищает чужой завершённый экран и не перезапускает старую Quiz.
+- [x] Реализовать `START`, `CLOSE_QUESTION`, `NEXT_QUESTION`, `FINISH` в QuizService с expectedControlVersion/questionId.
+- [x] START атомарно открывает первый вопрос, снимает edit permission; NEXT возможен после CLOSED, после последнего завершает Quiz; FINISH закрывает OPEN и завершает в любой момент RUNNING.
+- [x] Разделить controlVersion/stateVersion, safe error outcome и receipt повторов; чужие question/options не допускаются.
+- [x] Сохранить openedAt/closedAt/closeReason/endReason; NOT_OPENED при раннем finish не считаются отвеченными/закрытыми вопросами.
+- [x] Повторный запуск: новый quizId после терминального, «К панели» не очищает чужой завершённый экран и не перезапускает старую Quiz.
 
 Компоненты: lifecycle policies, command DTO/controller, repositories. REQ:006,010,015,017,022,029,031,032,037. Тесты: полная таблица переходов, два moderator commands с одной version, retry same/different body, START twice, finish против next, новый Quiz после completed. Gate: в БД максимум1 OPEN, запрещённые переходы дают определённый409 и актуальную безопасную версию. Результат: MANUAL runtime без сети realtime.
 
@@ -155,11 +155,11 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: корректно учитывать последний принятый ответ каждого участника. Зависимости:E4 и стабильный subject/host verify E2.
 
-- [ ] Создать `AnswerService`/AnswerController; subject только из principal, IDs проверяются в activation/quiz/question scope.
-- [ ] В короткой транзакции lock activation→quiz→question/answer; receipt check раньше state guard, decisionTime после lock, expectedAnswerRevision.
-- [ ] Реализовать first submit/replace allowChange, запрет no-change, множество optionIds, nonempty/single guard; запись answer+selections+receipt+versions атомарна.
-- [ ] Cohort включает identified speakers и moderators; late join admission до insert Answer под lock, leave не уменьшает численность. Тот же проверенный аккаунт/персональная ссылка на другом устройстве восстанавливает subject/answer. Moderator проходит те же answerRevision/allowChange guards, сохраняя права key/stats.
-- [ ] Определить hash mismatch409, duplicate ACK после close/finish, bounded retries только для технических ошибок и того же requestId; никакого ACK до commit.
+- [x] Создать `AnswerService`/AnswerController; subject только из principal, IDs проверяются в activation/quiz/question scope.
+- [x] В короткой транзакции lock activation→quiz→question/answer; receipt check раньше state guard, decisionTime после lock, expectedAnswerRevision.
+- [x] Реализовать first submit/replace allowChange, запрет no-change, множество optionIds, nonempty/single guard; запись answer+selections+receipt+versions атомарна.
+- [x] Cohort включает identified speakers и moderators; late join admission до insert Answer под lock, leave не уменьшает численность. Тот же проверенный аккаунт/персональная ссылка на другом устройстве восстанавливает subject/answer. Moderator проходит те же answerRevision/allowChange guards, сохраняя права key/stats.
+- [x] Определить hash mismatch409, duplicate ACK после close/finish, bounded retries только для технических ошибок и того же requestId; никакого ACK до commit.
 - [ ] Для state rejection после deadline catch-up вернуть DomainResult, не откатывая автоматический переход; интеграция timer в E8.
 
 Компоненты: answer/cohort repositories, policies, receipt service, DTO. REQ:004,005,011,012,016,021,023,028,031–033,036,038. Тесты: simultaneous N users, two tabs same revision, duplicate after lost ACK, replaced selections remove old votes, wrong option's question, answer vs close/finish, lock timeout/retry. Gate: one accepted row per subject/question, counts не растут от дубликатов, невалидные/отклонённые ответы не меняют распределение. Результат: надёжный ответ с реальными identity.
@@ -168,12 +168,12 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: дать frontend достаточные данные без раскрытия скрытого. Зависимости:E5.
 
-- [ ] Реализовать `QuizQueryService` и GET A/state, Q/results, read-only REPEATABLE READ для согласованной версии/агрегатов.
-- [ ] Выделить Participant/Moderator DTO; не отдавать domain entities/полное QuizDefinition участнику. DRAFT/READY безопасны; future questions/keys исключены. M получает global stateVersion, P — viewVersion(controlVersion,own current answerRevision), без roster counts/freshness; проверить, что по версиям нельзя считать чужие ответы.
-- [ ] Implement expected/answered/pending и optionCounts; correct/partial/ungraded stats по утверждённым формулам, only accepted answers. No-key даёт null correctness.
-- [ ] Implement ownAnswer/revision, allowedActions, closeReason, serverTime/deadlines, feedbackHistory последних5 закрытых вопросов с historyPage и GET Q/feedback-history cursor/limit≤20 для более ранних страниц для AFTER_QUESTION при auto-next/reconnect, включая text/choiceType/options для понимания старых IDs без локального кэша; own answers без чужих данных.
-- [ ] Принятые reveal policies: AFTER_QUESTION только после общего close (даже allowChange=false), AFTER_QUIZ только COMPLETED, NEVER скрывает обычному участнику key/grade/score. Moderator сохраняет привилегированный доступ и own answer; CANCELLED не раскрывает новые ключи.
-- [ ] Итоги per-question и общие counters, NOT_OPENED/UNANSWERED отдельно; personal grade/percentage по согласованному Q-04/Q-06; moderator получает keys только в своей проекции.
+- [x] Реализовать `QuizQueryService` и GET A/state, Q/results, read-only REPEATABLE READ для согласованной версии/агрегатов.
+- [x] Выделить Participant/Moderator DTO; не отдавать domain entities/полное QuizDefinition участнику. DRAFT/READY безопасны; future questions/keys исключены. M получает global stateVersion, P — viewVersion(controlVersion,own current answerRevision), без roster counts/freshness; проверить, что по версиям нельзя считать чужие ответы.
+- [x] Implement expected/answered/pending и optionCounts; correct/partial/ungraded stats по утверждённым формулам, only accepted answers. No-key даёт null correctness.
+- [x] Implement ownAnswer/revision, allowedActions, closeReason, serverTime/deadlines, feedbackHistory последних5 закрытых вопросов с historyPage и GET Q/feedback-history cursor/limit≤20 для более ранних страниц для AFTER_QUESTION при auto-next/reconnect, включая text/choiceType/options для понимания старых IDs без локального кэша; own answers без чужих данных.
+- [x] Принятые reveal policies: AFTER_QUESTION только после общего close (даже allowChange=false), AFTER_QUIZ только COMPLETED, NEVER скрывает обычному участнику key/grade/score. Moderator сохраняет привилегированный доступ и own answer; CANCELLED не раскрывает новые ключи.
+- [x] Итоги per-question и общие counters, NOT_OPENED/UNANSWERED отдельно; personal grade/percentage по согласованному Q-04/Q-06; moderator получает keys только в своей проекции.
 
 Компоненты: query repository/SQL, projection builders/DTO, results controllers. REQ:003,011–017,020,022,026,030,035,038–040. Тесты: raw HTTP payload assertions по каждому role/reveal/state, repeatable-read race, multiple counts>answered, no-key, partial/skip/early finish, late join cohort и history after missed hints. Gate: все поля текущего UI имеют договорённый DTO, correct не присутствует в запрещённом payload; реальные агрегаты воспроизводимы по БД. Результат: REST vertical slice с приватными итогами.
 
@@ -348,3 +348,5 @@ Figma дополнения, не приписываемые PDF: single/multiple
 ### Autonomous implementation checkpoint
 
 See `implementation-progress.md` for current cross-repository pins and evidence. Java security, activation persistence, actual SDK subscriptions/roster and private control listener are implemented. The listener remains disabled until private ingress is provisioned. E3-E5 backend slices (authoring/library/manual commands/answers) pass local unit and actual PostgreSQL tests, including concurrency. E2 platform/network acceptance and remote Java CI remain pending; E6/E7 are in progress. Original stage acceptance checkboxes remain open until their complete criteria are verified.
+
+Backend implementation checkmarks E3-E6 describe the implemented, locally tested slices. Stage acceptance remains subject to the original test matrices and open platform E2 gates; no E7 MVP/platform acceptance is asserted.

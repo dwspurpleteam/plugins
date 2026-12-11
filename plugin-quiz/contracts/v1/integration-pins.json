@@ -50,12 +50,12 @@
       "resolvedGuava": "33.7.2-jre"
     },
     "frontend": {
-      "name": "@dwspurpleteam/plugin-frontend-sdk",
-      "version": "0.1.0",
-      "sourceCommit": "bc56d30759459cf86d1ba6854939bb951ad22c4c",
-      "tarball": "frontend/vendor/dwspurpleteam-plugin-frontend-sdk-0.1.0.tgz",
-      "sha256": "891b460d0e6cabfc1adea7abfcaf6dc65e2067062b75ff27b2caf7cd276eeaed",
-      "secureContextAvailable": false
+      "name": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
+      "version": "0.1.0-build.22.1",
+      "sourceCommit": "b03ba796dfff7c99868fb5fd351963de150e954a",
+      "tarball": "frontend/vendor/secure-launch-sdk-0.1.0-build.22.1.tgz",
+      "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
+      "secureContextAvailable": true
     }
   },
   "deploymentImages": {
@@ -76,7 +76,7 @@
     },
     "meetSecureHost": {
       "ref": "feature/42/quiz-host-backend",
-      "commit": "a9704ce1b5d0458220cb66f82755331a5257ff22",
+      "commit": "29a29866",
       "runtimeCommit": "bebec0ec61b67f2ad2e42a1701d9ca1675eb2747",
       "deployed": false
     },
@@ -87,7 +87,7 @@
       "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
       "version": "0.1.0-build.22.1",
       "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
-      "consumer": "Meet frontend vendor tarball; Quiz frontend not migrated yet"
+      "consumer": "Meet and Quiz frontend vendor tarballs; same published branch artifact"
     }
   }
 }

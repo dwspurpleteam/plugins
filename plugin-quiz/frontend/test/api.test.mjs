@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {QuizApi,SseParser,newerSnapshot} from '../src/api.ts';
+
+const launch = token => ({schemaVersion:1,activationId:'799f032c-0260-4b80-b9ad-7b05ab39a2cb',roomId:'room',runtimeCallId:'call',subjectId:'own',permissions:['quiz:read'],apiBaseUrl:'/apps/plugin-quiz/api/v1',accessToken:token.repeat(43),expiresAt:new Date(Date.now()+120000).toISOString(),launchParams:{call:{id:'call'},user:{id:'own',displayName:'A',isGuest:false},session:{id:'device'}}});
+const sdk = values => ({getLaunchContext:async()=>values.length>1 ? values.shift() : values[0],getLaunchParams:async()=>({}),destroy(){this.destroyed=true;}});
+test('incremental SSE parses CRLF split at every boundary and multiline data without leaking buffers',()=>{
+ const text=': comment\r\nevent: state.changed\r\ndata: {"schemaVersion":1,\r\ndata: "type":"state.changed"}\r\n\r\n';
+ for(let split=0;split<=text.length;split++){const parser=new SseParser();const frames=[...parser.feed(text.slice(0,split)),...parser.feed(text.slice(split))];assert.equal(frames.length,1);assert.equal(JSON.parse(frames[0]).type,'state.changed');}
+ assert.throws(()=>new SseParser().feed('x'.repeat(65537)),/STREAM_FRAME_LIMIT/);
+});
+test('version ordering uses own revision for speakers and global version only for moderators',()=>{
+ const p={quizId:'q',role:'speaker',viewVersion:{controlVersion:3,answerRevision:2}};
+ assert.equal(newerSnapshot(p,{...p,viewVersion:{controlVersion:3,answerRevision:1}}),false);
+ assert.equal(newerSnapshot(p,{...p,viewVersion:{controlVersion:4,answerRevision:0}}),true);
+ assert.equal(newerSnapshot(p,{...p,quizId:'new'}),true);
+ assert.equal(newerSnapshot({quizId:'q',role:'moderator',stateVersion:9},{quizId:'q',role:'moderator',stateVersion:8}),false);
+});
+test('401 refresh uses SDK and preserves exact command requestId, no cookies URL grant or redirect',async()=>{
+ const original=globalThis.fetch; const calls=[]; const bridge=sdk([launch('a'),launch('b')]); const api=new QuizApi(bridge,'https://meet.example');
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return calls.length===1 ? new Response('{}',{status:401}) : Response.json({ok:true});};
+ try { const body={requestId:'same',optionIds:['x']}; assert.deepEqual(await api.request('/answers','POST',body),{ok:true});
+ assert.equal(calls.length,2); assert.equal(calls[0].options.body,calls[1].options.body);
+ for(const c of calls){assert.equal(c.options.credentials,'omit');assert.equal(c.options.cache,'no-store');assert.equal(c.options.redirect,'error');assert.equal(c.url.includes('a'.repeat(43)),false);assert.equal(c.url.includes('b'.repeat(43)),false);}
+ assert.equal(calls[1].options.headers.Authorization,'Bearer '+'b'.repeat(43));
+ } finally {api.destroy();globalThis.fetch=original;} assert.equal(bridge.destroyed,true);
+});
+test('technical retry reuses serialized mutation while unsafe API bases never receive credentials',async()=>{
+ const original=globalThis.fetch; const calls=[]; const api=new QuizApi(sdk([launch('a')]),'https://meet.example');
+ globalThis.fetch=async(url,options)=>{calls.push(options.body);return calls.length===1 ? Response.json({code:'DEPENDENCY_UNAVAILABLE'},{status:503}) : Response.json({ok:true});};
+ try {await api.request('/commands','POST',{requestId:'stable'});assert.equal(calls[0],calls[1]);
+ const bad=new QuizApi(sdk([{...launch('a'),apiBaseUrl:'https://evil.example'}]),'https://meet.example');
+ await assert.rejects(bad.request('/state'),/INVALID_API_BASE/);assert.equal(calls.length,2);bad.destroy();
+ } finally {api.destroy();globalThis.fetch=original;}
+});
+test('destroy aborts pending requests and prevents late grant completion from reopening a session',async()=>{
+ const original=globalThis.fetch; const bridge=sdk([launch('a')]); const api=new QuizApi(bridge,'https://meet.example'); let started;
+ const ready=new Promise(resolve=>started=resolve);
+ globalThis.fetch=async(url,options)=>new Promise((resolve,reject)=>{started();options.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});});
+ try {const pending=api.request('/state');await ready;api.destroy();await assert.rejects(pending,/aborted/);await assert.rejects(api.launch(),/SESSION_CLOSED/);}finally{globalThis.fetch=original;}
+ let deliver; const slow={...bridge,getLaunchContext:()=>new Promise(resolve=>deliver=resolve)};const late=new QuizApi(slow,'https://meet.example');const pending=late.launch();late.destroy();deliver(launch('a'));await assert.rejects(pending,/SESSION_CLOSED/);
+});
+test('stream obtains fresh grant, validates activation and cleans up its reader on abort',async()=>{
+ const original=globalThis.fetch; const bridge=sdk([launch('a')]); const api=new QuizApi(bridge,'https://meet.example'); let cancel=false,optionsSeen;
+ const source=new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify({schemaVersion:1,activationId:launch('a').activationId,type:'sync.required'})+'\n\n'));controller.close();},cancel(){cancel=true;}});
+ globalThis.fetch=async(url,options)=>{optionsSeen=options;return new Response(source,{headers:{'Content-Type':'text/event-stream'}});};
+ let hints=0,connected=[];try{await api.stream(new AbortController().signal,()=>hints++,v=>connected.push(v));assert.equal(hints,2);assert.deepEqual(connected,[true,false]);assert.equal(optionsSeen.signal.aborted,true);assert.equal(optionsSeen.credentials,'omit');assert.equal(source.locked,false);}finally{api.destroy();globalThis.fetch=original;}
+});

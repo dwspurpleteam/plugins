@@ -3,10 +3,11 @@ import { Actions, Panel, RulesForm } from './components';
 import { defaults, parseQuiz, type Question, type Quiz } from './quiz';
 
 const blank = (): Question => ({ text: '', multiple: false, options: ['', ''], correct: [] });
-export function Setup({ save }: { save: (q: Quiz) => void }) {
-  const [step, setStep] = useState<'home' | 'import' | 'basics' | 'questions' | 'rules'>('home');
-  const [quiz, setQuiz] = useState<Quiz>({ title: '', questions: [], rules: defaults });
+export function Setup({ save, initial, saveDraft, validateImport, pending = false }: { save: (q: Quiz) => void | Promise<void>; initial?: Quiz; saveDraft?: (q: Quiz) => void | Promise<void>; validateImport?: (value:unknown) => Promise<Quiz>; pending?: boolean }) {
+  const [step, setStep] = useState<'home' | 'import' | 'basics' | 'questions' | 'rules'>(initial ? 'basics' : 'home');
+  const [quiz, setQuiz] = useState<Quiz>(initial ?? { title: '', questions: [], rules: defaults });
   const [question, edit] = useState(blank);
+  const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [file, setFile] = useState('');
   function go(s: typeof step) {
@@ -15,7 +16,10 @@ export function Setup({ save }: { save: (q: Quiz) => void }) {
   }
   async function load(read: () => Promise<string>, name: string) {
     try {
-      const q = parseQuiz(JSON.parse(await read()));
+      const text = await read();
+      if (new TextEncoder().encode(text).length > 1048576) throw Error('Размер файла превышает 1 МиБ.');
+      const value:unknown = JSON.parse(text);
+      const q = validateImport ? await validateImport(value) : parseQuiz(value);
       setQuiz(q);
       setFile(name);
       go('rules');
@@ -27,8 +31,11 @@ export function Setup({ save }: { save: (q: Quiz) => void }) {
   }
   function add(more: boolean) {
     try {
-      const q = parseQuiz({ ...quiz, questions: [...quiz.questions, question] });
+      const questions = [...quiz.questions];
+      if (editing === null) questions.push(question); else questions[editing] = question;
+      const q = parseQuiz({ ...quiz, questions });
       setQuiz(q);
+      setEditing(null);
       edit(blank());
       go(more ? 'questions' : 'rules');
     } catch (e) {
@@ -105,13 +112,19 @@ export function Setup({ save }: { save: (q: Quiz) => void }) {
               onChange={(e) => setQuiz({ ...quiz, title: e.target.value })}
             />
           </label>
+          {quiz.questions.map((q, index) => <div className="row" key={index}>
+            <span>{index + 1}. {q.text}</span>
+            <button className="secondary" onClick={() => { edit(q); setEditing(index); go('questions'); }}>Редактировать</button>
+            <button className="secondary" onClick={() => setQuiz({...quiz, questions: quiz.questions.filter((_, n) => n !== index)})}>Удалить</button>
+          </div>)}
           <Actions>
             <button className="secondary" onClick={() => go('home')}>
               Назад
             </button>
             <button disabled={!quiz.title.trim()} onClick={() => go('questions')}>
-              Далее
+              Добавить вопрос
             </button>
+            {quiz.questions.length > 0 && <button onClick={() => go('rules')}>К правилам</button>}
           </Actions>
         </>
       )}
@@ -204,10 +217,10 @@ export function Setup({ save }: { save: (q: Quiz) => void }) {
           <p>Вопросов: {quiz.questions.length}</p>
           <RulesForm rules={quiz.rules} change={(rules) => setQuiz({ ...quiz, rules })} />
           <Actions>
-            <button
-              onClick={() => {
+            <button disabled={pending}
+              onClick={async () => {
                 try {
-                  save(parseQuiz(quiz));
+                  await save(parseQuiz(quiz));
                 } catch (e) {
                   setError((e as Error).message);
                 }
@@ -215,9 +228,17 @@ export function Setup({ save }: { save: (q: Quiz) => void }) {
             >
               Сохранить викторину
             </button>
+            <button className="secondary" onClick={() => go('basics')}>Редактировать вопросы</button>
           </Actions>
         </>
       )}
+      {saveDraft && <button className="secondary" disabled={pending} onClick={async () => {
+        try {
+          const questions = [...quiz.questions];
+          if (step === 'questions') { if (editing === null) questions.push(question); else questions[editing] = question; }
+          await saveDraft({...quiz,questions});
+        } catch { setError('Черновик не сохранён. Повторите после восстановления связи.'); }
+      }}>Сохранить черновик</button>}
       {error && <p role="alert">{error}</p>}
     </Panel>
   );
