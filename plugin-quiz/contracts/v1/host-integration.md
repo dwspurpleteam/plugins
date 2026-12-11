@@ -171,3 +171,8 @@ E9 retention worker; EXT-05 сетевой/secrets provisioning и E10 реал�
 Manager/Registry/StreamAPI/Java SDK/core source не изменяются.
 
 E10 ingress prerequisite: Meet MEET_QUIZ_SERVICE_ALLOWED_SOURCES must contain exact literal TCP peer IPs of the dedicated service TLS proxy. Source checks use socket.remoteAddress and never forwarded headers. A service key without a source allowlist fails closed. Public room-member launch is unaffected. Public proxy deny rules and network isolation/TLS still require deployment verification; the application ACL alone is not network-isolation evidence.
+
+Manager activation compatibility: `initialContext` is an optional seed and may be absent or null
+(existing Manager default); both normalize to an empty seed. It is never browser authority.
+Private topology exercised with actual Manager612e028 application activate/deactivate, Quiz and
+validated TLS; Registry/Meet/StreamAPI peers in that exercise are fixtures, not full platform acceptance.

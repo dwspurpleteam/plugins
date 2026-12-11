@@ -31,6 +31,15 @@ public final class NetworkFixtureMain {
                     }
                 })).build().start();
         var http=HttpServer.create(new java.net.InetSocketAddress(6080),16);
+        // Registry HTTP fixture; Manager itself is an unmodified published application image.
+        http.createContext("/v1/plugins",exchange->{
+            byte[] response;int status=200;
+            String path=exchange.getRequestURI().getPath();
+            if(path.equals("/v1/plugins/quiz/versions/0.1.0/manifest"))response=Files.readAllBytes(context.getParent().resolve("manifest.json"));
+            else if(path.equals("/v1/plugins/quiz/versions"))response=json.writeValueAsBytes(Map.of("items",List.of(Map.of("version","0.1.0")),"page",1,"limit",20,"totalItems",1,"totalPages",1));
+            else {status=404;response="{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);}
+            exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(status,response.length);exchange.getResponseBody().write(response);exchange.close();
+        });
         http.createContext("/meet/internal-api/v1/plugins/quiz/",exchange->{
             int status=503;Object body=Map.of("code","FIXTURE_UNAVAILABLE");
             try {

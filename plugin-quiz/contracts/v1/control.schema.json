@@ -39,7 +39,10 @@
           "maxLength": 256
         },
         "initialContext": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "properties": {},
           "required": [],
           "additionalProperties": true
@@ -52,8 +55,7 @@
         "pluginId",
         "activationSecret",
         "pluginVersion",
-        "registryId",
-        "initialContext"
+        "registryId"
       ],
       "additionalProperties": false
     },

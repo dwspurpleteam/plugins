@@ -66,3 +66,11 @@ new run from template, countdown, automatic QUESTION finish, results and expirat
 Actual Manager612e028 image reaches private TLS ingress; found null initialContext seed incompatibility.
 Minimal Quiz receiver/schema fix and actual Manager smoke are in progress. Existing Deployer Manager
 73f132f has no deactivate API; Quiz deployment must pin agreed Manager612e028 without source changes.
+
+Actual Manager application gate (isolated topology) PASS after null/absent initialContext compatibility fix:
+image612e028c43dcb23dad85f1f470306d19565dd0b9 resolves Registry fixture manifest, activates
+Quiz over CA/hostname-validated private HTTPS, and deactivates after restore. Wrong-source403/public401.
+Real Java SDK over TLS, SIGKILL restart9.094s and backup restore12.563s, answer and receipt retained.
+Meet/Registry/StreamAPI peers are fixtures, so full platform gate remains open.25 frontend tests PASS;
+ControlSecurityTest PASS. Published Quizaf0c50d image verified by pull; newer fix image awaits CI.
+Next:300-stream/10x30 real HTTP+PG fixture capacity regression, full checks, requirement evidence matrix.

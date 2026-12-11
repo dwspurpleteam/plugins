@@ -27,6 +27,13 @@ test('existing Manager deactivate does not require requestId/version/registry, r
   assert.equal(validate(samples.valid.deactivate), true);
   assert.equal(validate({ ...samples.valid.deactivate, pluginVersion: '1.0.0' }), false);
 });
+
+test('existing Manager activate allows absent or null initialContext seed',()=>{
+  const validate=ajv.getSchema('https://contracts.invalid/quiz/v1/control.schema.json');
+  const activate={schemaVersion:'1.0',activationId:'00000000-0000-4000-8000-000000000001',callId:'RM_test',pluginId:'quiz',activationSecret:'test-only',pluginVersion:'0.1.0',registryId:'local'};
+  for(const seed of [{},{initialContext:null},{initialContext:{}}])assert.equal(validate({...activate,...seed}),true,JSON.stringify(validate.errors));
+  assert.equal(validate({...activate,initialContext:[]}),false);
+});
 test('browser OpenAPI validates and every operation has bearer security and a typed response', async () => {
   const api = read('browser.openapi.json');
   await SwaggerParser.validate(structuredClone(api));

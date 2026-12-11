@@ -1,12 +1,12 @@
 """Isolated Docker network/TLS/packaged-JVM recovery exercise. Meet/StreamAPI peers are fixtures.
 Does not claim full Meet/LiveKit/Manager application acceptance. No production ports are published.
 """
-import argparse, base64, datetime, json, os, pathlib, re, secrets, shutil, subprocess, tempfile, textwrap, time, uuid
+import argparse, base64, datetime, hashlib, hmac, json, os, pathlib, re, secrets, shutil, subprocess, tempfile, textwrap, time, uuid
 
-parser=argparse.ArgumentParser();parser.add_argument('--deployer',required=True,type=pathlib.Path);parser.add_argument('--image',default='quiz-local-check:c7ddb93');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--deployer',required=True,type=pathlib.Path);parser.add_argument('--image',default='quiz-local-check:c7ddb93');parser.add_argument('--manager-app',action='store_true');args=parser.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];deployer=args.deployer.resolve();prefix='quiz-net-'+uuid.uuid4().hex[:8]
 owned=[];networks=[];stage='initialization';sensitive=[]
-manager='ghcr.io/dwspurpleteam/pluginmanager:73f132fbd28a0cef8cd7660501c0582490e9a7fb'
+manager='ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9'
 jre='eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a'
 
 def run(*command,input=None,env=None,check=True):
@@ -57,7 +57,10 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         (seed/'admin-password').write_text(admin);(appsecrets/'meet-service-key').write_text(service);(appsecrets/'encryption-primary').write_text(base64.b64encode(secrets.token_bytes(32)).decode());(appsecrets/'spring.datasource.password').write_text(password);(appsecrets/'spring.flyway.password').write_text(migration)
         docker('run','--rm','--entrypoint','keytool','-v',str(scratch)+':/work',jre,'-importcert','-noprompt','-alias','fixture','-file','/work/ca.crt','-keystore','/work/secrets/truststore.p12','-storetype','PKCS12','-storepass','changeit')
         activation=str(uuid.uuid4());principal={'activationId':activation,'callId':'RM_network','roomId':'room','subjectId':'account:network','pluginId':'quiz','participantIdentity':'device-network','role':'moderator','permissions':['quiz:read','quiz:answer','quiz:manage'],'expiresAt':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(minutes=5)).isoformat(),'identified':True}
-        (seed/'context.json').write_text(json.dumps({'serviceKey':service,'activationSecret':activationSecret,'activationId':activation,'principals':{grant:principal}}))
+        def save_context():
+            (seed/'context.json').write_text(json.dumps({'serviceKey':service,'activationSecret':activationSecret,'activationId':activation,'principals':{grant:principal}}))
+        save_context()
+        shutil.copyfile(root/'manifests/plugin-quiz-0.1.0-manifest-1.1.json',seed/'manifest.json')
         shared=prefix+'-shared';control=prefix+'-control';host=prefix+'-host'
         for name,subnet in [(shared,None),(control,'172.30.42.0/29'),(host,'172.30.43.0/29')]:
             docker('network','create',*(['--internal','--subnet',subnet] if subnet else []),name);networks.append(name)
@@ -72,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         provisioning=(deployer/'apps/calls/quiz/provisioning/create-database.sql').read_text()
         docker('exec','-i','--env','PGPASSWORD','--env','QUIZ_APP_DB_PASSWORD','--env','QUIZ_MIGRATION_DB_PASSWORD',pg,'psql','-U','postgres','-v','ON_ERROR_STOP=1',env=adminenv,input=provisioning)
         stage='start real TLS Java SDK and HTTPS Meet test peers'
-        peer=create(prefix+'-peer','--network',shared,'--network-alias','quiz-streamapi.vareonix.cc','-v',str(seed)+':/seed:ro','-v',str(fixture)+':/fixture.jar:ro','--entrypoint','java',jre,'-jar','/fixture.jar','/seed/server.crt','/seed/server.key','/seed/context.json')
+        peer=create(prefix+'-peer','--network',shared,'--network-alias','quiz-streamapi.vareonix.cc','--network-alias','quiz-peers','-v',str(seed)+':/seed:ro','-v',str(fixture)+':/fixture.jar:ro','--entrypoint','java',jre,'-jar','/fixture.jar','/seed/server.crt','/seed/server.key','/seed/context.json')
         docker('network','connect','--ip','172.30.43.4',host,peer);docker('start',peer)
         controlcfg=scratch/'control.conf';controlcfg.write_text((deployer/'apps/calls/quiz/configs/control-tls.conf.tmpl').read_text())
         hostcfg=scratch/'host.conf';hostcfg.write_text((deployer/'apps/calls/quiz/configs/meet-service-tls.conf.tmpl').read_text())
@@ -113,7 +116,26 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         curl('https://calls.vareonix.cc/apps/plugin-quiz/control',command,expected=401)
         for path in ['/meet/internal-api/v1/plugins/quiz/context/verify','/meet/INTERNAL-API/v1/plugins/QUIZ/calls/x/lifecycle','/meet//internal-api/v1/plugins/quiz/context/verify']:
             curl('https://calls.vareonix.cc'+path,expected=404)
-        curl('https://quiz-control.vareonix.cc/control',command,private=True,ip='172.30.42.2',expected=200)
+        if args.manager_app:
+            stage='actual Manager application registry resolution and private TLS activation'
+            sql('CREATE DATABASE plugin_manager')
+            redis=create(prefix+'-redis','--network',shared,'--network-alias','quiz-redis','redis:7.4-alpine');docker('start',redis)
+            managerKey=secrets.token_urlsafe(32);sensitive.append(managerKey)
+            managerenv=scratch/'manager.env';managerenv.write_text('\n'.join([
+                'DB_HOST=postgres','DB_NAME=plugin_manager','DB_USERNAME=postgres','DB_PASSWORD='+admin,'DB_MIGRATION_USERNAME=postgres','DB_MIGRATION_PASSWORD='+admin,
+                'REDIS_URL=redis://quiz-redis:6379','QUARKUS_REDIS_HOSTS=redis://quiz-redis:6379','PLUGIN_MANAGER_ACTIVATION_SECRET_KEY='+managerKey,
+                'PLUGIN_MANAGER_REGISTRIES_LOCAL_URL=http://quiz-peers:6080','PLUGIN_MANAGER_WORKER_POLL_INTERVAL=PT5S',
+                'JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'])+'\n')
+            managerApp=create(prefix+'-manager','--network',shared,'--network-alias','pluginmanager','--env-file',str(managerenv),'-v',str(appsecrets)+':/run/secrets:ro',manager)
+            docker('network','connect','--ip','172.30.42.2',control,managerApp);docker('start',managerApp)
+            wait_for(lambda:curl('http://pluginmanager:8080/q/openapi')[0]==200,timeout=60)
+            _,registered=curl('http://pluginmanager:8080/v1/activations',{'callId':'RM_network','pluginId':'quiz','pluginVersion':'0.1.0','pluginRegistryId':'local','requestedBy':'network-test','idempotencyKey':str(uuid.uuid4())},expected=202)
+            activation=registered['activationId'];principal['activationId']=activation
+            activationSecret=base64.urlsafe_b64encode(hmac.new(managerKey.encode(),(activation+'\0RM_network').encode(),hashlib.sha256).digest()).decode().rstrip('=');sensitive.append(activationSecret);save_context()
+            base='https://calls.vareonix.cc/apps/plugin-quiz/api/v1/activations/'+activation
+            wait_for(lambda:curl('http://pluginmanager:8080/v1/activations/'+activation)[1].get('state')=='ACTIVE',timeout=60)
+        else:
+            curl('https://quiz-control.vareonix.cc/control',command,private=True,ip='172.30.42.2',expected=200)
         stage='exercise actual packaged REST and committed answer'
         _,created=curl(base+'/quizzes',{'requestId':str(uuid.uuid4()),'format':'import-v1','saveAs':'READY','definition':{'title':'Network recovery','questions':[{'text':'Q','multiple':False,'options':['A','B'],'correct':[0]}]}},bearer=True,expected=201)
         quiz=created['quizId'];curl(base+'/commands',{'requestId':str(uuid.uuid4()),'quizId':quiz,'type':'START','expectedControlVersion':0},bearer=True,expected=200)
@@ -132,14 +154,19 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         _,restored=curl(base+'/state',bearer=True,expected=200);assert restored['ownAnswer']['revision']==1;_,replay=curl(base+'/answers',answer,bearer=True,expected=200);assert replay==ack
         assert sql('SELECT count(*) FROM answer','plugin_quiz_restore')=='1';assert sql("SELECT status FROM activation WHERE id='"+activation+"'",'plugin_quiz_restore')=='ACTIVE'
         restore_seconds=round(time.monotonic()-began,3)
+        if args.manager_app:
+            stage='actual Manager deactivation over private TLS after restore'
+            curl('http://pluginmanager:8080/v1/activations/'+activation+'/deactivate',{'requestedBy':'network-test'},expected=202)
+            wait_for(lambda:curl('http://pluginmanager:8080/v1/activations/'+activation)[1].get('state')=='STOPPED',timeout=60)
+            assert sql("SELECT status FROM activation WHERE id='"+activation+"'",'plugin_quiz_restore')=='STOPPED'
         for name in owned:
             logs=docker('logs',name,check=False);assert all(value not in logs.stdout+logs.stderr for value in sensitive),'Secret in container logs'
-        report={'result':'PASS','restartSeconds':restart_seconds,'restoreSeconds':restore_seconds,'sdk':'real1.1.0 over validated TLS','manager':'image curl client; Manager application gate still pending','authorization':'HTTPS Meet fixture; full platform chain not tested'}
+        report={'result':'PASS','restartSeconds':restart_seconds,'restoreSeconds':restore_seconds,'sdk':'real1.1.0 over validated TLS','manager':'actual612e028 activate/deactivate over private TLS' if args.manager_app else 'image curl client; Manager application gate still pending','authorization':'HTTPS Meet fixture; full platform chain not tested'}
         print(json.dumps(report))
     except Exception:
         print('FAILED stage: '+stage)
         for name in owned:
-            if name.endswith(('-quiz','-peer','-control-tls','-host-tls','-public')):
+            if name.endswith(('-quiz','-peer','-control-tls','-host-tls','-public','-manager')):
                 logs=docker('logs','--tail','18',name,check=False);print(name+': '+redact(logs.stdout+logs.stderr))
         raise
     finally:

@@ -18,8 +18,8 @@ public final class ControlController {
         if (!"1.0".equals(input.get("schemaVersion")) || !"quiz".equals(input.get("pluginId"))) throw new ActivationService.Conflict("INVALID_CONTROL");
         boolean stop = "deactivate".equals(input.get("operation"));
         Set<String> required = stop ? Set.of("schemaVersion", "operation", "activationId", "callId", "pluginId", "requestedBy", "activationSecret") :
-                Set.of("schemaVersion", "activationId", "callId", "pluginId", "activationSecret", "pluginVersion", "registryId", "initialContext");
-        var allowed = new java.util.HashSet<>(required); if (!stop) allowed.add("operation");
+                Set.of("schemaVersion", "activationId", "callId", "pluginId", "activationSecret", "pluginVersion", "registryId");
+        var allowed = new java.util.HashSet<>(required); if (!stop) { allowed.add("operation"); allowed.add("initialContext"); }
         if (!input.keySet().containsAll(required) || !allowed.containsAll(input.keySet()) ||
                 (!stop && input.containsKey("operation") && !"activate".equals(input.get("operation")))) throw new ActivationService.Conflict("INVALID_CONTROL");
         UUID id;
@@ -33,8 +33,10 @@ public final class ControlController {
             var state = activations.stop(id, call, secret); subscriptions.closeEntry(id);
             return new Reply(id, call, state.status());
         }
-        if (!(input.get("initialContext") instanceof Map<?, ?>)) throw new ActivationService.Conflict("INVALID_CONTROL");
-        @SuppressWarnings("unchecked") var initial = (Map<String, Object>) input.get("initialContext");
+        // Existing Manager defaults this optional seed to null. It never supplies browser authority.
+        var context = input.get("initialContext");
+        if (context != null && !(context instanceof Map<?, ?>)) throw new ActivationService.Conflict("INVALID_CONTROL");
+        @SuppressWarnings("unchecked") Map<String, Object> initial = context == null ? Map.of() : (Map<String, Object>) context;
         var state = activations.prepare(id, call, string(input, "pluginVersion", 256), string(input, "registryId", 256), secret, initial);
         try { subscriptions.ensureStarted(state).get(4, TimeUnit.SECONDS); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new IllegalStateException("SDK startup unavailable"); }

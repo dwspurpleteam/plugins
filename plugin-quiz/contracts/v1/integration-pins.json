@@ -64,7 +64,8 @@
     "registry": "ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10",
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
-    "postgresql": "postgres:17.7-alpine"
+    "postgresql": "postgres:17.7-alpine",
+    "quiz": "ghcr.io/dwspurpleteam/quiz:af0c50d27aa27740f5c0d3767b35799b10289dd0"
   },
   "implementations": {
     "meetQuizHost": {
@@ -89,6 +90,11 @@
       "version": "0.1.0-build.22.1",
       "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
       "consumer": "Meet and Quiz frontend vendor tarballs; same published branch artifact"
+    },
+    "deployerQuiz": {
+      "ref": "feature/42/quiz-deployment",
+      "commit": "1a86550e122913ef54b545f3a51efc131c15d6dd",
+      "enabled": false
     }
   },
   "registryManifestSchema": {
@@ -97,5 +103,7 @@
     "sha256": "6b53c6205c3f21880a68f5cae894c018a366d1be2e3abd42c9d879f47f637a6f"
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
-  "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:73f132fbd28a0cef8cd7660501c0582490e9a7fb"
+  "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
+  "quizImageDigest": "sha256:d850b9ff84ef0b55a4a4cc7c510bbd65e98edd602ba4d6d9725b7d60d2867763",
+  "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655"
 }

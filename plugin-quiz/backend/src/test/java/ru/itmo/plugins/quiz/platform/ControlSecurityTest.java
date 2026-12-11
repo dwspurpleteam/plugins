@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,13 @@ class ControlSecurityTest {
         when(service.prepare(eq(id), eq("call"), eq("1"), eq("local"), eq("secret"), anyMap())).thenReturn(state);
         when(registry.ensureStarted(state)).thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("secret must not propagate")));
         assertEquals("SDK startup unavailable", assertThrows(IllegalStateException.class, () -> controller.handle(start)).getMessage());
+        var optional = new java.util.HashMap<>(start); optional.remove("initialContext");
+        assertEquals("SDK startup unavailable", assertThrows(IllegalStateException.class, () -> controller.handle(optional)).getMessage());
+        optional.put("initialContext",null);
+        assertEquals("SDK startup unavailable", assertThrows(IllegalStateException.class, () -> controller.handle(optional)).getMessage());
+        verify(service,times(3)).prepare(id,"call","1","local","secret",Map.of());
+        optional.put("initialContext",List.of());
+        assertThrows(ActivationService.Conflict.class,()->controller.handle(optional));
         var stop = Map.<String, Object>of("schemaVersion", "1.0", "operation", "deactivate", "activationId", id.toString(),
                 "callId", "call", "pluginId", "quiz", "requestedBy", "moderator", "activationSecret", "secret");
         when(service.stop(id, "call", "secret")).thenReturn(new ActivationService.State(id, "call", "STOPPED", 2));
