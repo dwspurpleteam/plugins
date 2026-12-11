@@ -1,6 +1,6 @@
 # Универсальная интеграция плагинов: предлагаемая архитектура
 
-Статус: **DRAFT для независимого согласования, 11.12.2026**. Контракты ниже предлагаются к реализации после ревью. Действующие `contracts/v1/`, DEC и production API этим документом не изменяются. Основания и ограничения исследования — [ревью](platform-integration-review.md); этапы — [план](platform-integration-refactoring-plan.md).
+Статус: **архитектура в целом согласована; scope упрощён по уточнению заказчика**. Потребителей secure v1 нет, разрешена очистка старых данных интеграции. Конфигурация и SDK options ниже точечно упрощены; модель авторизации сохраняется. Действующие `contracts/v1/`, DEC и production API этим документом не изменяются, реализация не начата. Основания исследования — [ревью](platform-integration-review.md); актуальный scope — [план](platform-integration-refactoring-plan.md).
 
 ## 1. Выбор варианта
 
@@ -19,13 +19,13 @@
 |---|---|
 | Meet backend | Проверенная identity и её вид, membership/revocation/current role/выбранные платформенные permissions; связь room ↔ текущий SID; secure delegation; минимальный roster/lifecycle adapter к существующим источникам; проверка Manager ownership/state. Не принимает решения Quiz eligibility/manage/cohort |
 | Meet frontend | Конкретное зарегистрированное iframe, актуальная activation/call/session, sandbox/source/origin checks, одноразовый MessagePort; получение grant основным room-member client. Не конструирует principal и не выбирает API из iframe request |
-| Frontend SDK | Versioned transport, runtime validation, correlation, expected bindings и destination allowlist, refresh через повторный вызов, cleanup. Не проверяет бизнес-права и не содержит HTTP клиента конкретного продукта |
+| Frontend SDK | Transport, runtime validation, correlation, expected bindings и форма HTTPS destination от проверенного host, refresh через повторный вызов, cleanup. Не проверяет бизнес-права и не содержит HTTP клиента конкретного продукта |
 | Manager | Единственная authority plugin activation state/selection/call binding; существующие retries/control/secret/route/manifest capabilities. Не получает пользовательскую IAM-модель |
 | Registry | Существующий manifest/version/schema и административная регистрация. Browser API destination не выводится из control URL и не добавляется в schema без необходимости |
 | StreamAPI | Существующие scoped backend events/actions/media, Manager checks по activation secret. События — сигнал reconciliation, не current authorization |
 | Java SDK | Существующий transport к StreamAPI, activation credential, callbacks/subscribe/close. Не становится identity/HTTP SDK |
 | Quiz | Policy `QuizAccessPolicy`, quiz:* authorities, identified-only admission, cohort/dedup/grades/reveal; бизнес API, PG state, receipts, timers/SSE/recovery/retention. Платформенные DTO преобразуются на границе `platform/` |
-| Deployer | Доверенный каталог target/scopes/services, отдельные secrets и ACL, TLS/CA, private Manager control и service routes, public API routing, immutable artifact pins. Ни credentials, ни их hashes не хранятся в Git |
+| Deployer | Минимальная конфигурация API base/service credential/scopes на pluginId, существующие secrets/ACL/TLS/routes/pins, без каталога версий/manifests. Ни credentials, ни их hashes не хранятся в Git |
 
 Почему roster/lifecycle adapter остаётся в Meet: current membership и identity доступны здесь, обычные meeting APIs уже существуют, но не допускают безопасной backend делегации. StreamAPI не предоставляет roster snapshot или post-stop query. Для lifecycle используется существующий LiveKitService без изменения core; Manager задаёт **объект доступа**, LiveKit — состояние звонка. Это узкий adapter двух существующих authority, а не новая система calls в Meet.
 
@@ -57,34 +57,25 @@ flowchart LR
   "plugins": [{
     "pluginId": "quiz",
     "launchEnabled": true,
-    "exposedPlatformPermissions": ["meetingJoin"],
-    "targets": [{
-      "registryId": "platform-registry",
-      "pluginVersion": "0.1.0",
-      "frontendUrl": "https://calls.example.test/apps/plugin-quiz/",
-      "apiBaseUrl": "https://calls.example.test/apps/plugin-quiz/api/v1"
-    }],
-    "services": [{
-      "credentialId": "quiz-backend-2026-12",
-      "secretFile": "/run/secrets/plugin-quiz-service",
-      "allowedSources": ["172.30.43.2"],
-      "scopes": ["grant.verify", "call.roster.read", "call.lifecycle.read"]
-    }]
+    "apiBaseUrl": "https://calls.example.test/apps/plugin-quiz/api/v1",
+    "serviceKeyFile": "/run/secrets/plugin-quiz-service",
+    "allowedSources": ["172.30.43.2"],
+    "scopes": ["grant.verify", "call.roster.read", "call.lifecycle.read"]
   }]
 }
 ```
 
-`quiz` в данных deployer допустим. Ни конфигурация, ни provider не содержат role→quiz:* mappings. `exposedPlatformPermissions` — подмножество существующих canonical Meet keys; незнакомые keys ошибка конфигурации, не автоматически выданные права. У synthetic плагина может быть только `grant.verify` и собственный target. Для legacy attendance запись вообще не обязательна.
+`quiz` в данных deployer допустим. Конфигурация не содержит role→quiz:* mappings. На pluginId одна запись/один ключ; стартовая валидация использует существующий zod. Возвращаются canonical boolean Meet permissions из проверенных metadata; каталог настраиваемых permission projections не нужен (это не персональные данные/credentials). У тестового клиента может быть только `grant.verify` и свой base. Для legacy attendance запись не обязательна. Hot reload и несколько одновременных ключей отложены.
 
-Target выбирается по **фактически выбранным** Manager registryId/pluginId/pluginVersion, не по запрошенной browser версии или `latest`. Его frontendUrl должен совпасть с frontend URL доверенной registration/Manager configuration, с исключением только host-added query hints `callId`/`activationId`. Проверяется исходный manifest URL, а не URL с удалением произвольных query. Если trusted конфигурация этой версии отсутствует/противоречива, выдача grant запрещена. Backend control/health URL не используется как browser API.
+Manager/Registry остаются единственным источником selection и frontend URL: `PluginActivationService.prepare/activate/status` уже получает и проверяет их. Выбранные pluginId/version/registryId сверяются с registration/grant, без второго каталога в integration config. API base берётся из одной операторской записи pluginId; его origin должен совпасть с origin зарегистрированного frontend URL. Версии одного плагина используют один base. Нет записи/невалидный URL — отказ. Backend control/health URL не используется как browser API. Несколько versioned targets и cross-origin API отложены: Quiz они не нужны.
 
-`apiBaseUrl` — canonical абсолютный HTTPS URL, без userinfo/query/fragment, dot segments и неоднозначных encoded separators; без trailing slash. Точный origin **и path prefix** одобрены оператором. Этот же base включается в audience grant и проверяется SDK по точному списку public конфигурации плагина. API paths добавляются локальным business client, только внутри prefix. Запрещены redirects с Authorization, `//host`, traversal и произвольная подмена base из query/postMessage/body. CORS не заменяет эти проверки.
+`apiBaseUrl` — canonical абсолютный HTTPS URL, без userinfo/query/fragment, dot segments и неоднозначных encoded separators; без trailing slash. Точный origin **и path prefix** одобрены оператором и проверяются Meet; base включается в audience grant. SDK принимает destination только по защищённому transport проверенного parent, валидирует форму и фиксирует в binding; отдельная копия API allowlist в bundle не нужна. Business client добавляет пути только внутри prefix, сохраняет credentials:'omit', no-store, redirect:'error', запрет traversal/`//host`. Destination из query/request iframe запрещён. Доверенный host выбирает recipient, а не browser input: удаление дублирующей SDK allowlist эту границу не ослабляет.
 
-Изменение target не переносит существующие grants на новый destination: требуется новый launch; old target удаляется после drain TTL. Cross-plugin audience определяется парой `(pluginId, apiBaseUrl)`, даже при общем ingress origin. Серверный principal берётся из credential entry; заголовок с pluginId не является доказательством identity.
+Изменение base не переносит grants на новый destination: old audience отвергается, требуется destroy/init и новый launch. Cross-plugin audience определяется парой `(pluginId, apiBaseUrl)`, даже при общем ingress origin. Service principal определяется проверенным credential, не заголовком pluginId.
 
 ## 4. Универсальный secure context v2
 
-Не меняем смысл legacy `LaunchParams`. Secure v1 имеет Quiz semantics и strict parser; нельзя незаметно изменить его shape под номером 1. Предлагается `schemaVersion:2` при тех же message type names и public методе. Новый SDK artifact меняет тип результата secure API явно; старый prerelease artifact остаётся immutable. Совместимость legacy `getLaunchParams()` сохраняется. Переход secure v1→v2 — согласованный coordinated cutover, без второго production adapter; детали в плане.
+Legacy `LaunchParams` и `getLaunchParams()` сохраняются. Secure v1 потребителей нет: заменить его на `schemaVersion:2` при тех же message names/методе одним согласованным обновлением Meet/SDK/Quiz, без negotiation/параллельных adapters. Старый artifact immutable, новый pin явный. Допустима очистка старых данных интеграции без сохраняемых consumers/calls; миграция subjects/counters и drain не нужны, ограничения очистки — в плане.
 
 Точные предлагаемые публичные TypeScript interfaces:
 
@@ -116,15 +107,10 @@ export interface SecureLaunchContext extends PlatformFacts {
   expiresAt: string;
 }
 
-export interface SecureLaunchOptions {
-  hostOrigin: string;
-  pluginId: string;
-  activationId: string;
-  allowedApiBaseUrls: readonly string[];
-}
-
 export interface PluginSdkOptions {
-  secureLaunch?: SecureLaunchOptions;
+  hostOrigin?: string;
+  activationId?: string;
+  pluginId?: string; // все три обязательны для getLaunchContext; legacy их не требует
   timeoutMs?: number;
   window?: Window;
 }
@@ -137,7 +123,7 @@ export interface PluginSdk {
 export declare function init(options?: PluginSdkOptions): PluginSdk;
 ```
 
-`getLaunchContext()` всегда запрашивает свежий grant; отдельный `refreshToken()` не нужен. При init без secure options работает только legacy. Доверенные hostOrigin/pluginId/allowedApiBaseUrls поставляются конфигурацией bundle/deployment, не URL пользователя. Ожидаемая activationId может быть URL hint: она только сужает ожидаемый ответ, не выдаёт право. После первого ответа SDK фиксирует tuple `(pluginId, activationId, roomId, runtimeCallId, session.id, subjectId, apiBaseUrl)`; смена любого требует destroy/init. Роль/permissions могут обновляться при refresh.
+`getLaunchContext()` всегда запрашивает свежий grant; отдельный `refreshToken()` не нужен. Без hostOrigin/activationId/pluginId работает только legacy. Доверенные hostOrigin/pluginId поставляются bundle/deployment, не URL пользователя. ActivationId может быть URL hint: только сужает ожидаемый ответ, не выдаёт право. После первого ответа SDK фиксирует tuple `(pluginId, activationId, roomId, runtimeCallId, session.id, subjectId, apiBaseUrl)`; смена любого требует destroy/init. Роль/permissions могут обновляться при refresh.
 
 Общий SDK не перечисляет известные pluginId, бизнес permissions или API paths. `platformRole` — bounded string для эволюции платформы; интерпретирует её плагин. Разрешения — bounded map boolean с canonical платформенными именами, неизвестное/отсутствующее не считается выданным. Нельзя использовать индексную сигнатуру как разрешение backend на произвольный permission.
 
@@ -152,15 +138,15 @@ export declare function init(options?: PluginSdkOptions): PluginSdk;
 | subjectId | Meet pseudonym из проверенных account userId / personal memberId либо session identity. Не из displayName, IP или browser ID |
 | identity.kind / identified | Meet подтверждает способ идентификации. `identified = kind !== 'session'`. Это assurance платформы, а identified-only — policy Quiz |
 | platformRole | Текущий authoritative participant metadata после access checks; не роль из browser или stale grant |
-| platformPermissions | Выбранные config keys из current validated metadata, canonical Meet permissions. Нельзя превращать их в quiz:* в Meet |
-| apiBaseUrl | Только trusted target selected version; одновременно audience destination |
+| platformPermissions | Canonical boolean Meet permissions из current validated metadata, без каталога projections. Нельзя превращать их в quiz:* в Meet |
+| apiBaseUrl | Операторская запись pluginId, проверенная против origin registered frontend; одновременно audience destination |
 | accessToken / expiresAt | Meet random grant и server TTL, максимум 300s и expiry исходной room-member сессии |
 | schemaVersion | Producer/consumer выбирают v2, неподдерживаемая версия — отказ |
 | requestId / nonce | Только transport envelope; независимые random256-bit base64url43, correlation. Не user identity, не сохраняются как authorization claims |
 
 `launchParams` не дублируется в secure v2: call/session/subject уже есть, displayName/photo не нужны для авторизации Quiz. Legacy метод при необходимости возвращает прежний UI context. Grant scope не объявляется пользователем и не содержит quiz:*; для v2 он фиксирован `plugin.api`.
 
-Subject v2: `ps1:` + base64url SHA-256 от канонического JSON массива `["plugin-subject-v1", pluginId, runtimeCallId, kind, stableSourceId]`. Account имеет приоритет над personal-member, как сегодня; session fallback только для anonymous. Namespace плагина/call исключает глобальную идентичность, стабильность действует между сессиями того же account/персонального доступа в данном звонке и между активациями того же плагина. Это pseudonym, не криптографическое доказательство и не обещание анонимности при известном sourceId. SourceId не передаётся плагину. Живые Quiz subjects нельзя просто заменить: миграционные ограничения в плане.
+Subject v2: `ps1:` + base64url SHA-256 от канонического JSON массива `["plugin-subject-v1", pluginId, runtimeCallId, kind, stableSourceId]`. Account имеет приоритет над personal-member, как сегодня; session fallback только для anonymous. Namespace плагина/call исключает глобальную идентичность, стабильность действует между сессиями того же account/персонального доступа в данном звонке и между активациями того же плагина. Это pseudonym, не криптографическое доказательство и не обещание анонимности при известном sourceId. SourceId не передаётся плагину. При согласованной очистке старых данных subject mapping не нужен; живые данные сохраняемых consumers не переименовываются.
 
 ### MessageChannel
 
@@ -176,7 +162,7 @@ SDK передаёт один MessagePort только `window.parent` с точ
 
 `POST /internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/launch-context`
 
-Authentication: только `X-Room-Member-Token: Bearer <основной token>` от parent; token в URL запрещён. Request `{ "schemaVersion": 2 }`. Это version selector на уже существующем launch endpoint, а не новый activation API.
+Authentication: только `X-Room-Member-Token: Bearer <основной token>` от parent; token в URL запрещён. Request `{ "schemaVersion": 2 }`. Версия фиксирована, без negotiation/поддержки v1 на существующем launch endpoint.
 
 Authorization: проверить token signature/expiry, room membership и revocation/epochs, текущего standard participant, `meetingJoin`, SID, Meet registration и Manager `state === ACTIVE`, exact plugin/version/registry selection, наличие approved target. Anonymous с действительным текущим платформенным доступом может получить context с `identity.kind:"session"`; platform не применяет Quiz admission. Failures identity/access → 403, не создание subject по имени.
 
@@ -209,7 +195,7 @@ Refresh повторяет issuance с **текущим** основным paren
 
 `Authorization: Bearer <per-plugin-service-secret>`; 256-bit random secret, свой для каждого service principal. Секрет сравнивается constant-time по digest; выбирается конфигурационная запись, определяющая pluginId/scopes/allowed socket sources. Не использовать общий key всех плагинов, Meet admin key или Manager activation master key. Scopes известны generic adapter, не зависят от продукта.
 
-TLS CA/hostname validation, private ingress и настоящие socket peer ACL сохраняются; forwarded headers не доказывают source. При shared proxy, обслуживающем несколько плагинов, credential остаётся отдельной границей, сеть не расширяет scope. Rotation: временно два credentialId одного pluginId с независимыми secret files/scopes; после обновления client старый удаляется. Endpoint никогда не возвращает service credential/browser token в диагностике. Rate/concurrency limits применяются per service; invalid secret не даёт metadata oracle.
+TLS CA/hostname validation, private ingress и настоящие socket peer ACL сохраняются; forwarded headers не доказывают source. При shared proxy, обслуживающем несколько плагинов, credential остаётся отдельной границей, сеть не расширяет scope. Смена ключа — согласованная замена config/client с кратким fail-closed перерывом; одновременные rotation credentials отложены. Endpoint не возвращает credentials в диагностике. Существующие ограничения нагрузки сохраняются; отдельный механизм per-service квот не входит в обязательный scope. Invalid secret не даёт metadata oracle.
 
 Альтернатива с activationSecret не выбрана для этого adapter: Manager gRPC сейчас проверяет события/actions только ACTIVE/ACTIVATING и не предоставляет generic ownership verification после STOPPED. Копирование HMAC master key или фиктивная action для проверки были бы опасным обходом. Имеющаяся service credential схема обобщается конфигурационно, а её object scope ограничивается существующим Manager GET.
 
@@ -222,7 +208,7 @@ Authentication: service credential. Scope `grant.verify`. Request `{ "accessToke
 Authorization последовательно:
 
 1. Валидировать service scope, hash record, kind/version/expiry, exact path activationId и `service.pluginId === grant.pluginId`.
-2. По существующему Manager GET подтвердить pluginId/callId/selected version/registry и ACTIVE. Проверить audience равным approved target этой selection; disabled integration/service отказывает.
+2. По существующему Manager GET подтвердить pluginId/callId/selected version/registry и ACTIVE. Проверить audience равным configured API base данного pluginId; disabled integration/service отказывает.
 3. Подтвердить текущий Room.sid, исходные sourceAccess epochs/revocation, текущую session participant identity и её access tuple, что source subject неизменен и есть `meetingJoin`. Проверить текущие participant metadata/роль/permissions. При различии original и current access tuples проверить оба, а не заменить первый вторым.
 4. Повторить SID/expiry boundary guards. Ошибки зависимостей закрывают доступ; нет positive authorization cache.
 
@@ -268,7 +254,7 @@ interface PlatformRoster {
 }
 ```
 
-Это полный snapshot **подтверждённых текущих platform members**, включая anonymous, с одной записью на session, максимум 10000; не только identified speakers/moderators Quiz. Service/bot identities исключаются существующим `isStandardParticipant`; недействительный доступ не включается, infrastructure failures не превращаются в empty roster. Неподтверждённые чужие metadata не превращаются в invented role/identity. Account/personal IDs, имена, email, access URLs, media и ответы не выдаются. `exposedPlatformPermissions` минимизирует поля.
+Это полный snapshot **подтверждённых текущих platform members**, включая anonymous, с одной записью на session, максимум 10000; не только identified speakers/moderators Quiz. Service/bot identities исключаются существующим `isStandardParticipant`; недействительный доступ не включается, infrastructure failures не превращаются в empty roster. Неподтверждённые чужие metadata не превращаются в invented role/identity. Account/personal IDs, имена, email, access URLs, media и ответы не выдаются. Только platform facts и canonical boolean permissions, без credentials/профилей.
 
 Сохраняется durable Mongo per-SID counter с majority reservation **до** observation, `1..MAX_SAFE_INTEGER`, gaps допустимы. Не новая БД и не revision количества участников. `capturedAt` — начало participant observation, `observedAt` — конец; snapshot не транзакционный census. Consumer сравнивает version только внутри того же call, применяет `> lastApplied`, freshness оценивает консервативно по capturedAt. Counter при rename/migration не сбрасывается; backup restore требует high-water reconciliation или завершения calls. Автоматический TTL живого counter запрещён. Без доказательства закрытия всех consumers records сохраняются, как сегодня; безопасный pruning — отдельное необязательное улучшение.
 
