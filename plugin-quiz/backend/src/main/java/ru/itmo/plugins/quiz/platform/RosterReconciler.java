@@ -12,9 +12,10 @@ public final class RosterReconciler {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final ru.itmo.plugins.quiz.runtime.SingletonFence fence;
+    private final ru.itmo.plugins.quiz.application.QuizTimers timers;
     public RosterReconciler(MeetContextClient meet, JdbcTemplate jdbc, TransactionTemplate transactions,
-            ru.itmo.plugins.quiz.runtime.SingletonFence fence) {
-        this.meet = meet; this.jdbc = jdbc; this.transactions = transactions; this.fence = fence;
+            ru.itmo.plugins.quiz.runtime.SingletonFence fence, ru.itmo.plugins.quiz.application.QuizTimers timers) {
+        this.meet = meet; this.jdbc = jdbc; this.transactions = transactions; this.fence = fence; this.timers=timers;
     }
     public void reconcile(UUID activationId) {
         if (!fence.isRunning()) return;
@@ -53,6 +54,7 @@ public final class RosterReconciler {
             if ("STOPPED".equals(locked.get("status")) || ((Number) locked.get("generation")).longValue() != generation
                     || snapshot.version() <= ((Number) locked.get("roster_version")).longValue()) return;
             if (locked.get("room_id") != null && !snapshot.roomId().equals(locked.get("room_id"))) throw new IllegalStateException("Roster binding mismatch");
+            timers.catchUpWithinActivation(activationId);
             jdbc.update("UPDATE activation_member SET present=false WHERE activation_id=?", activationId);
             for (var member : members.values()) {
                 jdbc.update("""

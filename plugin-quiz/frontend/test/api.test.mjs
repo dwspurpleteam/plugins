@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {QuizApi,ResponseScope,SseParser,newerSnapshot} from '../src/api.ts';
+import {QuizApi,ResponseScope,SseParser,newerSnapshot,serverClockOffset,countdownSeconds} from '../src/api.ts';
+
+test('countdown corrects skew with server time and RTT midpoint without deciding domain transitions',()=>{
+ const server='2026-01-01T00:00:00Z',deadline='2026-01-01T00:00:10Z';const now=Date.parse(server)+3600000;
+ const offset=serverClockOffset(server,now-50,now+50);assert.equal(offset,-3600000);
+ assert.equal(countdownSeconds(deadline,now+9999,offset),1);assert.equal(countdownSeconds(deadline,now+10000,offset),0);
+ assert.equal(countdownSeconds(deadline,now+20000,offset),0);
+});
 
 test('role quiz and session invalidation rejects previously authorized delayed data',async()=>{
  const scope=new ResponseScope();let finish;

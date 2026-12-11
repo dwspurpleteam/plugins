@@ -1,48 +1,42 @@
-# Implementation progress E2-E7
+# Implementation progress E2-E11
 
-Current work: E7 SSE and frontend integration; E6 query slice tested locally. E2 integration gates remain open;
-independent E3-E5 backend slices are implemented and locally tested, not a platform acceptance.
+Current stage: E9. E8 backend timers + countdown are implemented and locally verified.
+E0/E1/EXT-03 remain accepted. E2-E7 code is implemented; platform gates below remain open.
 
-- frontend-sdk `feature/42/secure-launch-contract`: runtime b03ba796dfff7c99868fb5fd351963de150e954a,
-  HEAD 27791d0. Secure MessageChannel transport, refresh and disposal: 19 tests + build PASS.
-  Publication CI48680800272 PASS. Branch package 0.1.0-build.22.1;
-  SHA256 ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf.
-- Meet `feature/42/quiz-host-backend`: a9704ce1b5d0458220cb66f82755331a5257ff22.
-  EXT-02 runtime bebec0ec61b67f2ad2e42a1701d9ca1675eb2747; exact iframe/source/null-origin,
-  private port replies and context-change guards. 15 targeted Chrome tests, types/build PASS.
-  Full frontend CI48682327855 and backend CI48682327783 PASS. Temporary worktree removed;
-  original Meet branch and user document changes untouched.
-- Plugins `feature/42/plugin-quiz-backend`: security 55d9d56, activation/AES-GCM 96411f7,
-  real Java SDK/registry/roster/private control listener 65a6b5f, domain/parser/V3 68d80ed.
-  Authoring/library, receipts, manual commands, answers and cancellation: b76cf52.
-  Authentication verifies Meet on every request; HTTPS CA/hostname validation, no positive cache.
-  Public control remains denied; separate source-ACL private listener disabled by default.
-  Real SDK gRPC fixture, TLS fixture, security unit tests and PostgreSQL migration/runtime tests PASS.
-- E3-E5 slice: room library and independent run snapshots; partial DRAFT/full READY;
-  optimistic versions/receipts; START/CLOSE/NEXT/FINISH; stable-subject answers/replacements,
-  cohort admission and cancellation on stop/confirmed call end. Timed START explicitly unavailable until E8.
-  Full local `gradlew test postgresTest` PASS. Additional actual PostgreSQL tests PASS:
-  30 concurrent subjects, two replacement requests sharing a revision, two moderator close commands,
-  duplicate ACK after close/completion, no-change rule and early finish preserving unopened questions.
+## Saved repositories
+- Plugins feature/42/plugin-quiz-backend: E7 hardening/browser evidence83e29204801f7562c36ddb2adab72d4e059b370d;
+  earlier authoring/manual/answers b76cf52, projections b89ab44, SSE abf016c, UI e168501.
+  Next commit saves E8 (shared deadlines, worker, controlled-time tests and countdown).
+- Meet feature/42/quiz-host-backend:29a298666bdbba0b4aa4b745d0486ac10e336421.
+  Backend CI48694454724 and frontend CI48694454753 PASS. Bootstrap iframe activation binding fixed.
+  Original local Meet checkout remains fix/plugin-report-downloads with user document changes untouched.
+- frontend-sdk feature/42/secure-launch-contract:27791d009be70cc4d328ad8048d4ef203439316f.
+  Runtime b03ba796dfff7c99868fb5fd351963de150e954a; published branch artifact0.1.0-build.22.1.
+  Identical vendor tarball in Quiz/Meet, SHA256 ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf.
 
-Pending gates: Manager-exclusive private ingress/TLS topology + deployer acceptance;
-real host/browser/Manager/SDK end-to-end integration; persisted credential rotation exercise;
-Java CI for b89ab44 PASS: https://github.com/dwspurpleteam/plugins/actions/runs/48692356196. Earlier Maven429/rerun403 required no bypass.
-No bypass is used. Remote verification remains pending until a subsequent read-only CI check.
-E2 is not complete. E3-E5 acceptance matrices need further coverage (including answer/close race).
-E6/E7 are not complete; frontend still needs production backend integration.
+## Verified locally
+- Java security/TLS, actual Java SDK fixture, registry/generation guards, AES-GCM/AAD and persisted key rotation.
+- Actual PostgreSQL: authoring/library/snapshots/receipts,30 parallel subjects, same-revision conflict,
+  moderator races,10 answer/close races, no-change rule, early finish, grading/reveal/history/cancellation.
+- Actual random-port REST/SSE and two independent opaque sandbox Chrome contexts with published SDK.
+  HTTP snapshots/events checked against JSON contracts. Meet verification/host in this test are fixtures,
+  not deployed platform acceptance. UI role/quiz remount, scoped late responses, immediate denial reset,
+  unresolved mutation request IDs, selection revision reconciliation and CLOSE/FINISH ordering hardened.
+- E8: GLOBAL/QUESTION/MANUAL, shared catch-up before guards, commit-before-rejection, original timeline,
+  persisted cohort before fresh roster, exclusion at deadline, blocked answer past deadline,
+  worker/request/manual-close races and idempotent sweeps. Clock is controlled in PG tests.
+- Latest full gradlew check bootJar PASS,21 frontend/contract tests PASS, production build PASS.
+  Plugins CI48695080686 PASS at e168501; subsequent commit CI must be checked read-only.
 
-Next step: implement repeatable-read role-specific state/results/history, privacy and grading tests;
-then after-commit SSE and existing UI integration. Continue through E7, no E8 work/deployment.
-
-E6 query slice: separate participant/moderator records, read-only REPEATABLE READ, safe current question/history pagination, exact/partial/ungraded grading, half-up percentages and compact moderator statistics. Full local test + postgresTest PASS, including role/reveal matrix and no cross-participant version leak. Further cancellation/history/race and real HTTP coverage remains to extend. Added grant expiry guard after acquiring activation lock.
-
-E7 SSE backend: after-commit notifications, own-subject routing, separate per-stream sequence, coalescing100ms, 512 total/4 per subject, bounded send/auth pools, expiry/fence closure and re-verification within15s. Real random-port HTTP streaming + PostgreSQL test PASS (routing, rollback, revoked grant, expiry, fence, cleanup). Full suite rerun in progress. Frontend transport/UI is in progress, not yet accepted.
-
-E7 client in progress: same published secure SDK pin, in-memory bearer REST + streaming parser, refresh/reconnect/polling/disposal, server state ordering. Existing Setup/components/styles reused for production authoring/library/manual runtime/own answers/stats/results/history. Demo now requires explicit demo entry and is never the default embedded adapter. Frontend18 tests + production build PASS. Browser/real-HTTP integration is running; do not mark MVP accepted yet. Meet bootstrap URL fix29a29866 pushed,10 Chrome component tests and lib tsc PASS.
-
-Backend SSE commit abf016c pushed; full local test + postgresTest PASS after it. Additional browser harness/test and contract edge fixes are being checked and are not yet saved as a completed block. Cleanup: git removed meet-quiz-e7 worktree registration, but residual files remain; recursive cleanup was rejected by the tool automatic policy. No user Meet changes touched.
-
-CI checks: Plugins e168501 run48695080686 PASS (before browser harness); Meet29a29866 backend48694454724 and frontend48694454753 PASS. This includes the full frontend suite/build. Further local browser harness uncovered opaque-origin module loading requirements; static GET/CORS wiring is being added and checked.
-
-2026-12-11 continuation (scope expanded through E11): local check+bootJar PASS including real HTTP streaming, encrypted DB credential rotation and two independent sandbox browsers with published SDK/REST/SSE/PostgreSQL. Meet verification/host in that browser test are fixtures, not full platform acceptance. Confirmed and fixed stale CLOSE/FINISH UI version race. Additional UI security fixes: keyed role/quiz view, scoped late responses, immediate 401/403 invalidation, bounded unresolved request IDs retained across ambiguous retries. Targeted final HTTP/browser test and20 frontend/contract tests PASS, production build PASS. E8 TimeSource/deadline files started but not wired/tested yet.
+## Open gates and next work
+- E2/E10 Manager-exclusive private control ingress/TLS topology + deployer acceptance; real Meet/Manager/
+  Redis/Mongo/LiveKit/SDK end-to-end and full verification-chain load measurements not performed.
+  Control listener is separately source-ACL protected and DISABLED by default; public /control denied.
+- E9 independent lifecycle polling for STOPPED/null-room tombstones and24h batched cleanup not yet implemented.
+  Existing active SDK reconciliation stops on deactivation, so durable polling is the immediate next task.
+  Also recovery diagnostics/metrics/limits/runbook; then E10 packaging/deployer and E11 acceptance/load.
+- E8 timed platform browser checks and full E7 scenario matrix remain open; fixtures do not close these gates.
+- Deployer original branch dev edfaed5e has user changes in attendance vars/docs; preserve them.
+- Temporary meet-quiz-e7 registration removed by git, residual files remain. Recursive cleanup was rejected
+  by automatic tool policy; do not bypass restrictions or touch the original Meet checkout.
+- No production deployment. Continue through E11 under current user authorization.

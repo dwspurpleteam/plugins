@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { init } from '@dwspurpleteam/plugin-frontend-sdk';
-import { ApiFailure, QuizApi, ResponseScope, newerSnapshot, type Snapshot } from './api';
+import { ApiFailure, QuizApi, ResponseScope, newerSnapshot, serverClockOffset, type Snapshot } from './api';
 
 export function useQuizSession(activationId: string, hostOrigin: string) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null); const [error,setError] = useState(''); const [pending,setPending] = useState(false);
+  const [clockOffset,setClockOffset]=useState(0);
   const client = useRef<QuizApi | null>(null); const synchronize = useRef<(force?:boolean) => Promise<void>>(async () => {});
   const scope=useRef(new ResponseScope()); const latest=useRef<Snapshot|null>(null);
   const uncertain=useRef(new Map<string,string>());
@@ -23,12 +24,14 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
       const epoch = generation, request = ++sequence;
       try {
         const context=await api.launch();
+        const requestStart=Date.now();
         const state = await api.request<Snapshot>('/state','GET',undefined,abort.signal);
+        const offset=serverClockOffset(state.serverTime,requestStart,Date.now());
         if(state.activationId!==activationId || state.callId!==context.runtimeCallId)throw new ApiFailure(403,'CONTEXT_CHANGED');
         if (active && epoch === generation && request >= applied && newerSnapshot(latest.current,state)) {
           applied = request;
           if (latest.current?.role!==state.role || latest.current?.quizId!==state.quizId) scope.current.invalidate();
-          latest.current=state; setSnapshot(state); setError('');
+          latest.current=state; setSnapshot(state); setClockOffset(offset); setError('');
         }
       } catch (failure) { if(active && failure instanceof ApiFailure && [401,403,404].includes(failure.status))invalidate();
         if (active) setError((failure as {hostCode?: string}).hostCode === 'QUIZ_IDENTIFICATION_REQUIRED'
@@ -65,6 +68,6 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
     }
     finally { if(api===client.current){await synchronize.current(true);setPending(false);} }
   }
-  return {snapshot,error,pending,mutate,refresh:() => synchronize.current(),get:<T>(path:string) => scope.current.run(()=>client.current!.request<T>(path)),
+  return {snapshot,error,pending,clockOffset,mutate,refresh:() => synchronize.current(),get:<T>(path:string) => scope.current.run(()=>client.current!.request<T>(path)),
     validate:(definition:unknown) => scope.current.run(()=>client.current!.request<{valid:boolean;normalizedDefinition?:unknown;warnings:unknown[]}>('/quiz/validate','POST',{definition}))};
 }

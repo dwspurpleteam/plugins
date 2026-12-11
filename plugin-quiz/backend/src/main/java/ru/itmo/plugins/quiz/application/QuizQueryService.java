@@ -13,12 +13,14 @@ import static ru.itmo.plugins.quiz.application.QuizViews.*;
 public final class QuizQueryService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate reads;
-    public QuizQueryService(JdbcTemplate jdbc, TransactionTemplate transactions) {
-        this.jdbc = jdbc; reads = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+    private final QuizTimers timers;
+    public QuizQueryService(JdbcTemplate jdbc, TransactionTemplate transactions, QuizTimers timers) {
+        this.jdbc = jdbc; this.timers=timers; reads = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
         reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ); reads.setReadOnly(true);
     }
     public Object state(LaunchPrincipal principal, UUID quizId) {
         CommandReceiptStore.require(principal, "quiz:read");
+        timers.catchUp(principal);
         return reads.execute(status -> {
             var activation = activation(principal); var c = context(principal, quizId, false);
             boolean moderator = moderator(principal); var q = c == null ? null : c.quiz;
@@ -33,7 +35,7 @@ public final class QuizQueryService {
             var feedback = current == null ? null : feedback(c, current, moderator);
             var personal = q != null && Set.of("COMPLETED", "CANCELLED").contains(q.get("state")) ? personal(c, moderator) : null;
             var actions = actions(principal, c, own);
-            String now = time(jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class));
+            String now = timers.now().toString();
             String id = q == null ? null : q.get("id").toString(); String deadline = q == null ? null : time(q.get("quiz_deadline"));
             String reason = q == null ? null : (String) q.get("end_reason");
             if (!moderator) return new ParticipantSnapshot(principal.activationId().toString(), principal.callId(), id, now, control, actions,
@@ -48,11 +50,13 @@ public final class QuizQueryService {
     }
     public HistoryPage history(LaunchPrincipal principal, UUID quiz, Integer before, int limit) {
         CommandReceiptStore.require(principal, "quiz:read");
+        timers.catchUp(principal);
         if (limit < 1 || limit > 20 || (before != null && before < 1)) throw new QuizFailure(422, "INVALID_PAGE");
         return reads.execute(status -> { activation(principal); return history(context(principal, quiz, true), moderator(principal), before, limit); });
     }
     public Object results(LaunchPrincipal principal, UUID quiz, UUID question) {
         CommandReceiptStore.require(principal, "quiz:read");
+        timers.catchUp(principal);
         return reads.execute(status -> {
             activation(principal); var c = context(principal, quiz, true);
             if (!Set.of("COMPLETED", "CANCELLED").contains(c.quiz.get("state"))) throw new QuizFailure(409, "RESULTS_NOT_AVAILABLE");
@@ -155,7 +159,7 @@ public final class QuizQueryService {
         var result = new ArrayList<String>(); boolean manage = moderator(p);
         if (manage) result.add("LIBRARY");
         if (c == null || Set.of("COMPLETED", "CANCELLED").contains(c.quiz.get("state"))) { if (manage) result.add("CREATE"); return result; }
-        if (manage && Set.of("DRAFT", "READY").contains(c.quiz.get("state"))) { result.add("EDIT"); result.add("READY"); if ("READY".equals(c.quiz.get("state")) && "MANUAL".equals(c.quiz.get("timer_mode"))) result.add("START"); }
+        if (manage && Set.of("DRAFT", "READY").contains(c.quiz.get("state"))) { result.add("EDIT"); result.add("READY"); if ("READY".equals(c.quiz.get("state"))) result.add("START"); }
         var current = c.current();
         if ("RUNNING".equals(c.quiz.get("state")) && current != null) {
             boolean open = "OPEN".equals(current.get("state"));

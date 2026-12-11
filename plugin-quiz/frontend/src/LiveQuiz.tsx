@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Actions, Panel } from './components';
 import { Setup } from './Setup';
 import { defaults, parseQuiz, type Quiz } from './quiz';
-import { ApiFailure, type Snapshot, type SafeQuestion, type Stats, type HistoryItem } from './api';
+import { ApiFailure, countdownSeconds, type Snapshot, type SafeQuestion, type Stats, type HistoryItem } from './api';
 import { useQuizSession } from './useQuizSession';
 
 type Definition = {title?: string; questions: {id?: string; text?: string; choiceType?: string; options: {id?: string; text?: string; correct?: boolean}[]}[];
@@ -33,16 +33,18 @@ function Counts({stats, question}: {stats: Stats; question?: SafeQuestion | null
     {stats.optionCounts?.map(option => <div className="bar" key={option.optionId}><span>{question?.options.find(o => o.id === option.optionId)?.text ?? ''}</span>
       <strong>{option.count}</strong><progress max={Math.max(1,stats.expectedCount)} value={option.count}/></div>)}</section>;
 }
-function LiveAnswer({s,pending,submit}: {s:Snapshot; pending:boolean; submit:(ids:string[])=>void}) {
+function LiveAnswer({s,pending,offset,submit}: {s:Snapshot; pending:boolean; offset:number; submit:(ids:string[])=>void}) {
   const q = s.currentQuestion!; const [selection, select] = useState<string[]>(s.ownAnswer?.optionIds ?? []);
-  const locked = !s.allowedActions.includes('ANSWER') || pending;
+  const deadline=s.quizDeadline ?? q.deadline;
+  const expired=deadline!==null && countdownSeconds(deadline,Date.now(),offset)===0;
+  const locked = !s.allowedActions.includes('ANSWER') || pending || expired;
   return <section><h2>{q.text}</h2><fieldset><legend>{q.choiceType === 'MULTIPLE' ? 'Несколько вариантов ответа' : 'Один вариант ответа'}</legend>
     {q.options.map(option => <label className={'choice '+(s.feedback?.correctOptionIds.includes(option.id) ? 'right' : '')} key={option.id}>
       <input type={q.choiceType === 'MULTIPLE' ? 'checkbox' : 'radio'} name="answer" disabled={locked} checked={(locked ? s.ownAnswer?.optionIds ?? selection : selection).includes(option.id)}
         onChange={event => select(q.choiceType === 'SINGLE' ? [option.id] : event.target.checked ? [...selection,option.id] : selection.filter(id => id !== option.id))}/>{option.text}</label>)}</fieldset>
     {s.ownAnswer && <p className="notice" role="status">✓ Ответ принят{s.feedback ? ' · '+labels[s.feedback.status] : ''}</p>}
     {s.feedback && !s.ownAnswer && <p>{labels[s.feedback.status]}</p>}
-    {s.allowedActions.includes('ANSWER') && <Actions><button disabled={pending || !selection.length || selection.length === s.ownAnswer?.optionIds.length && selection.every(id => s.ownAnswer?.optionIds.includes(id))}
+    {s.allowedActions.includes('ANSWER') && <Actions><button disabled={locked || !selection.length || selection.length === s.ownAnswer?.optionIds.length && selection.every(id => s.ownAnswer?.optionIds.includes(id))}
       onClick={() => submit(selection)}>{s.ownAnswer ? 'Изменить ответ' : 'Подтвердить'}</button></Actions>}
     {q.state === 'CLOSED' && <p>Приём ответов завершён. Ожидайте следующего вопроса.</p>}</section>;
 }
@@ -57,6 +59,9 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
   const [panel,setPanel] = useState(false); const [older,setOlder] = useState<HistoryItem[]>([]); const [before,setBefore] = useState<number | null>(null);
   const [summary,setSummary] = useState<{questions:{questionId:string; ordinal:number; state:string; stats:Stats}[]; percentage:number|null} | null>(null);
   const [localError,setLocalError] = useState('');
+  const [,redraw]=useState(0);
+  const deadline=s.quizDeadline ?? s.currentQuestion?.deadline ?? null;
+  useEffect(()=>{if(!deadline)return;const tick=setInterval(()=>redraw(n=>n+1),250);return()=>clearInterval(tick);},[deadline]);
   const requests=useRef({library:0,editor:0,history:false});
   function perform(work:()=>Promise<unknown>) { void work().catch(failure => {if(!(failure instanceof ApiFailure && failure.code==='STALE_RESPONSE'))setLocalError('Не удалось выполнить операцию. Обновите состояние и повторите.');}); }
   async function loadLibrary(more=false) {
@@ -108,16 +113,16 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
       validateImport={async value => { const result = await session.validate(value); if (!result.valid) throw Error('Сервер отклонил определение викторины. Проверьте вопросы и варианты.');
         if (result.warnings.length) setLocalError('Неизвестные поля файла пропущены при импорте.'); return parseQuiz(result.normalizedDefinition); }}/><button className="secondary" onClick={() => {setEditor(null);setPanel(false);}}>К викторине</button></>}
     {!currentEditor && <Panel title={!s.quiz ? 'Ожидание викторины' : s.quiz.state === 'CANCELLED' ? 'Викторина отменена' : terminal ? 'Викторина завершена' : s.quiz.state === 'RUNNING' ? 'Викторина' : 'Подготовка викторины'}
-      name={s.quiz?.title ?? 'Плагин викторины'} badge={moderator ? 'MODERATOR' : 'Участник'}>
+      name={s.quiz?.title ?? 'Плагин викторины'} badge={moderator ? 'MODERATOR' : 'Участник'} timer={deadline ? Date.parse(deadline)-session.clockOffset : null}>
       {moderator && s.roster.stale && <p role="status">Состав участников уточняется. Счётчики основаны на ранее подтверждённых данных.</p>}
       {!s.currentQuestion && <p>Вопрос появится после запуска модератором.</p>}
-      {moderator && s.quiz?.state === 'READY' && s.quiz.timerMode !== 'MANUAL' && <p>Сейчас доступен ручной запуск. В настройках викторины выберите «Без таймера».</p>}
       {s.currentQuestion && <><p>Вопрос {s.currentQuestion.ordinal} из {s.quiz?.totalQuestions}</p>
-        <LiveAnswer key={s.quizId+':'+s.currentQuestion.id+':'+(s.ownAnswer?.revision ?? 0)} s={s} pending={blocked}
+        <LiveAnswer key={s.quizId+':'+s.currentQuestion.id+':'+(s.ownAnswer?.revision ?? 0)} s={s} pending={blocked} offset={session.clockOffset}
           submit={optionIds => perform(() => session.mutate('/answers',{quizId:s.quizId,questionId:s.currentQuestion!.id,optionIds,expectedAnswerRevision:s.ownAnswer?.revision ?? 0}))}/></>}
       {moderator && s.moderatorStats && <Counts stats={s.moderatorStats} question={s.currentQuestion}/>}
       {s.personalResult && <div className="result">{s.personalResult.hidden ? 'Результаты скрыты настройками викторины.' : 'Ваш результат: '+s.personalResult.correctCount+' / '+s.personalResult.denominator+(s.personalResult.percentage === null ? '' : ' · '+s.personalResult.percentage+'%')}</div>}
       {[...s.feedbackHistory,...older.filter(item => !s.feedbackHistory.some(current => current.questionId === item.questionId))].map(item => <details key={item.questionId}><summary>{item.ordinal}. {item.text}</summary>
+        {item.closeReason==='DEADLINE' && <p>Время ответа истекло.</p>}
         {item.feedback && <p>{labels[item.feedback.status]}</p>}{item.options.map(option => <p key={option.id}>{option.text}{item.ownAnswer?.optionIds.includes(option.id) ? ' · Ваш ответ' : ''}{item.feedback?.correctOptionIds.includes(option.id) ? ' ✓' : ''}</p>)}</details>)}
       {(before || !older.length && s.historyPage.hasMore) && <button className="secondary" onClick={() => perform(history)}>Предыдущие вопросы</button>}
       {moderator && summary && <section><h2>Итоговая статистика{summary.percentage === null ? '' : ' · '+summary.percentage+'%'}</h2>{summary.questions.map(q => <details key={q.questionId}><summary>Вопрос {q.ordinal} · {q.state === 'NOT_OPENED' ? 'Не открывался' : 'Открывался'}</summary><Counts stats={q.stats}/></details>)}</section>}

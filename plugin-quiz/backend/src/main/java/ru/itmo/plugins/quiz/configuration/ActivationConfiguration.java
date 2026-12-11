@@ -17,8 +17,8 @@ public class ActivationConfiguration {
     @Bean ActivationService activationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials, org.springframework.context.ApplicationEventPublisher publisher) {
         var service = new ActivationService(jdbc, transactions, credentials); service.notifications(publisher::publishEvent); return service;
     }
-    @Bean RosterReconciler rosterReconciler(MeetContextClient meet, JdbcTemplate jdbc, TransactionTemplate transactions, SingletonFence fence, org.springframework.context.ApplicationEventPublisher publisher) {
-        var roster = new RosterReconciler(meet, jdbc, transactions, fence); roster.notifications(publisher::publishEvent); return roster;
+    @Bean RosterReconciler rosterReconciler(MeetContextClient meet, JdbcTemplate jdbc, TransactionTemplate transactions, SingletonFence fence, org.springframework.context.ApplicationEventPublisher publisher, ru.itmo.plugins.quiz.application.QuizTimers timers) {
+        var roster = new RosterReconciler(meet, jdbc, transactions, fence, timers); roster.notifications(publisher::publishEvent); return roster;
     }
     @Bean ActivationSubscriptionRegistry activationSubscriptions(ActivationService activations, SingletonFence fence,
             QuizProperties properties, RosterReconciler roster) {

@@ -196,12 +196,12 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: завершение/auto-next определяет сервер. Зависимости:E7.
 
-- [ ] Создать TimeSource с production PostgreSQL clock_timestamp и управляемым test временем; не брать транзакционный now до lock wait.
-- [ ] Реализовать GLOBAL deadline с самого START; CLOSE не приостанавливает, NEXT не сбрасывает; deadline завершает даже при CLOSED.
-- [ ] Implement QUESTION deadline per open, автоматический close+next/end в одной transaction; manual close снимает deadline, NEXT начинает новый.
-- [ ] Создать DeadlineWorker250ms с due indexes, bounded batches и lock order; повтор job и stale scheduler task безопасны. Request path catch-up применяет тот же алгоритм перед guards/read.
-- [ ] Поддержать накопленные deadline transitions по исходной шкале и причины TIME_EXPIRED; feedbackHistory предотвращает потерю разрешённой информации после auto-next.
-- [ ] UI показывает countdown с serverTime/RTT offset, disables pending expired submit предварительно только для UX; authoritative409 обрабатывает сервер. Client tick не меняет phase/index.
+- [x] Создать TimeSource с production PostgreSQL clock_timestamp и управляемым test временем; не брать транзакционный now до lock wait.
+- [x] Реализовать GLOBAL deadline с самого START; CLOSE не приостанавливает, NEXT не сбрасывает; deadline завершает даже при CLOSED.
+- [x] Implement QUESTION deadline per open, автоматический close+next/end в одной transaction; manual close снимает deadline, NEXT начинает новый.
+- [x] Создать DeadlineWorker250ms с due indexes, bounded batches и lock order; повтор job и stale scheduler task безопасны. Request path catch-up применяет тот же алгоритм перед guards/read.
+- [x] Поддержать накопленные deadline transitions по исходной шкале и причины TIME_EXPIRED; feedbackHistory предотвращает потерю разрешённой информации после auto-next.
+- [x] UI показывает countdown с serverTime/RTT offset, disables pending expired submit предварительно только для UX; authoritative409 обрабатывает сервер. Client tick не меняет phase/index.
 
 Компоненты: DeadlineWorker, domain transition rules, query snapshot timestamps, UI timer. REQ:007–009,015,020,022,027,032,040. Тесты: t−1/t/t+1, answer waiting on lock past deadline, scheduler vs command/finish, multiple missed periods, last timer, total timer in CLOSED, allowChange simultaneous timeout, wall clock differences clients. Gate: ни один поздний новый ответ не принят, QUESTION автоматически переходит независимо от browser/moderator presence. Результат: все три режима PDF.
 
@@ -352,3 +352,5 @@ See `implementation-progress.md` for current cross-repository pins and evidence.
 Backend implementation checkmarks E3-E6 describe the implemented, locally tested slices. Stage acceptance remains subject to the original test matrices and open platform E2 gates; no E7 MVP/platform acceptance is asserted.
 
 E7 local acceptance checkpoint: real HTTPS sandbox browser fixture + real REST/SSE/PostgreSQL and published frontend SDK passed; JSON snapshot/event contracts checked against actual responses. All Java/PG checks and packaging passed;20 frontend tests passed after stale-response/auth-denial fixes. Full platform/Manager-exclusive topology gates remain open. Scope now continues through E8-E11 per user authorization; no production deployment.
+
+E8 implementation/local verification: TimeSource samples PostgreSQL after row locks; shared catch-up covers commands/answers/queries/roster/250ms worker. Controlled-time PostgreSQL tests cover exact deadlines, waiting answers, overdue periods, GLOBAL closed, manual pause, duplicate/concurrent worker and manual close. Full check+bootJar and21 frontend tests PASS. Timed real-platform browser acceptance remains part of E10/E11.

@@ -32,7 +32,8 @@ class ProjectionPostgresTest {
                 var moderator = new LaunchPrincipal(activation, "call", "room", "moderator", "quiz", "device-m", "moderator", List.of("quiz:read", "quiz:answer", "quiz:manage"), Instant.now().plusSeconds(120), true); activations.authorize(moderator);
                 var participant = new LaunchPrincipal(activation, "call", "room", "own", "quiz", "device-p", "speaker", List.of("quiz:read", "quiz:answer"), Instant.now().plusSeconds(120), true);
                 var receipts = new CommandReceiptStore(jdbc, tx); var author = new QuizAuthoringService(jdbc, tx, receipts);
-                var commands = new QuizCommandService(jdbc, receipts, author); var answers = new AnswerService(jdbc, receipts, author); var queries = new QuizQueryService(jdbc, tx);
+                var timers=new QuizTimers(jdbc,tx,QuizTime.postgres(jdbc),ignored->{},()->true);
+                var commands = new QuizCommandService(jdbc, receipts, author, timers); var answers = new AnswerService(jdbc, receipts, author, timers); var queries = new QuizQueryService(jdbc, tx, timers);
                 var empty = (ParticipantSnapshot) queries.state(participant, null); assertNull(empty.quiz()); assertEquals(0, empty.viewVersion().controlVersion());
                 for (String reveal : List.of("AFTER_QUESTION", "AFTER_QUIZ", "NEVER")) {
                     var definition = Map.of("title", "Quiz", "questions", List.of(

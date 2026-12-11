@@ -82,7 +82,7 @@ class ActivationPostgresTest {
                 org.mockito.Mockito.when(meet.lifecycle("call", "room")).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
                 org.mockito.Mockito.when(meet.roster("room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 10,
                         List.of(new MeetContextClient.Member("subject", "b", "moderator"), new MeetContextClient.Member("subject", "a", "speaker"))));
-                var reconcile = new RosterReconciler(meet, jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), fence);
+                var reconcile = new RosterReconciler(meet, jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), fence, new ru.itmo.plugins.quiz.application.QuizTimers(jdbc,new TransactionTemplate(new DataSourceTransactionManager(data)),ru.itmo.plugins.quiz.application.QuizTime.postgres(jdbc),ignored->{},()->true));
                 reconcile.reconcile(rosterId);
                 assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM activation_member WHERE activation_id=?", Integer.class, rosterId));
                 assertEquals("a", jdbc.queryForObject("SELECT participant_identity FROM activation_member WHERE activation_id=?", String.class, rosterId));

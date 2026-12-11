@@ -29,6 +29,12 @@ interface CommonSnapshot {
 export interface ParticipantSnapshot extends CommonSnapshot { role: 'speaker'; viewVersion: {controlVersion: number; answerRevision: number} }
 export interface ModeratorSnapshot extends CommonSnapshot { role: 'moderator'; stateVersion: number; moderatorStats: Stats | null; roster: {observedAt: string | null; stale: boolean}; platformStatus: {sdkStatus: string; reconcilePending: boolean} }
 export type Snapshot = ParticipantSnapshot | ModeratorSnapshot;
+export function serverClockOffset(serverTime:string,requestStart:number,requestEnd:number):number {
+  return Date.parse(serverTime)-(requestStart+requestEnd)/2;
+}
+export function countdownSeconds(deadline:string,clientNow:number,offset:number):number {
+  return Math.max(0,Math.ceil((Date.parse(deadline)-clientNow-offset)/1000));
+}
 
 /** Incremental SSE parser: chunk boundaries, CR/LF and multiline data; bounded frame size. */
 export class SseParser {

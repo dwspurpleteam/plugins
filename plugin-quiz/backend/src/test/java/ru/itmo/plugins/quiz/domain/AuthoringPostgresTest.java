@@ -90,12 +90,13 @@ class AuthoringPostgresTest {
                 assertEquals(true, library.delete(principal, shared, deletion).get("deleted"));
                 assertEquals(exported, service.export(principal, copy));
 
-                var commands = new QuizCommandService(jdbc, receipts, service);
+                var timers=new QuizTimers(jdbc,tx,QuizTime.postgres(jdbc),ignored->{},()->true);
+                var commands = new QuizCommandService(jdbc, receipts, service, timers);
                 var start = Map.<String, Object>of("requestId", UUID.randomUUID().toString(), "quizId", copy.toString(), "type", "START", "expectedControlVersion", 0);
                 var started = commands.command(principal, start); assertEquals("RUNNING", started.get("state"));
                 UUID current = jdbc.queryForObject("SELECT current_question_id FROM quiz WHERE id=?", UUID.class, copy);
                 UUID optionId = jdbc.queryForObject("SELECT id FROM question_option WHERE question_id=? ORDER BY ordinal LIMIT 1", UUID.class, current);
-                var answers = new AnswerService(jdbc, receipts, service);
+                var answers = new AnswerService(jdbc, receipts, service, timers);
                 var answerRequest = Map.<String, Object>of("requestId", UUID.randomUUID().toString(), "quizId", copy.toString(), "questionId", current.toString(), "optionIds", List.of(optionId.toString()), "expectedAnswerRevision", 0);
                 assertEquals(1, answers.answer(principal, answerRequest).get("answerRevision"));
                 assertEquals(1, answers.answer(principal, answerRequest).get("answerRevision"));
