@@ -40,6 +40,9 @@ class SecurityBoundaryTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("DO_NOT_ECHO"))));
             mvc.perform(get("/actuator/health")).andExpect(status().isNotFound()); // Permitted by security, no test health controller.
+            mvc.perform(get("/index.html")) // No resource in this MVC fixture; assert the real security headers.
+                    .andExpect(header().doesNotExist("X-Frame-Options"))
+                    .andExpect(header().string("Content-Security-Policy", "frame-ancestors 'self'"));
         }
     }
 }

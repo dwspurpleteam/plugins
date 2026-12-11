@@ -30,6 +30,10 @@ public class SecurityConfiguration {
                 "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?|/|/index\\.html|/web-platforms\\.json|/assets/[A-Za-z0-9_.-]+") ? cors : null;
         http.cors(config -> config.configurationSource(source));
         return http
+                // Packaged UI is embedded by Meet on the same trusted public origin.
+                // DENY prevents even the initial document from requesting secure bootstrap.
+                .headers(headers -> headers.frameOptions(frame -> frame.disable())
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("frame-ancestors 'self'")))
                 .csrf(csrf -> csrf.disable()) // No cookie/session authentication; Bearer-only requests, never cookie/session credentials.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
