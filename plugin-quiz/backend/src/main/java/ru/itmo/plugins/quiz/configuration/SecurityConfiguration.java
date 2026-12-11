@@ -1,17 +1,34 @@
 package ru.itmo.plugins.quiz.configuration;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import ru.itmo.plugins.quiz.platform.LaunchAuthenticationFilter;
 import ru.itmo.plugins.quiz.web.Problems;
 
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, ObjectProvider<LaunchAuthenticationFilter> filters) throws Exception {
+        var filter = filters.getIfAvailable();
+        if (filter != null) http.addFilterBefore(filter, AnonymousAuthenticationFilter.class);
+        var cors = new CorsConfiguration();
+        cors.setAllowedOrigins(java.util.List.of("null"));
+        cors.setAllowCredentials(false);
+        cors.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        cors.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type"));
+        cors.setExposedHeaders(java.util.List.of("X-Correlation-ID"));
+        cors.setMaxAge(300L);
+        CorsConfigurationSource source = request -> request.getRequestURI().matches(
+                "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?") ? cors : null;
+        http.cors(config -> config.configurationSource(source));
         return http
                 .csrf(csrf -> csrf.disable()) // No cookie/session authentication; all mutations are denied in E1.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

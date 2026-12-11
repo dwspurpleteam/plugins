@@ -25,9 +25,13 @@
   rerun через connector запрещён GitHub403 (нет Actions write). Это внешний gate, не PASS.
   Filter/SecurityFilterChain integration ещё не реализованы,
   endpoints остаются закрытыми. Activation/control/SDK/roster и E3–E7 пока не реализованы.
-- Следующий шаг: подключить Java
-  LaunchAuthenticationFilter/SecurityFilterChain с обязательным activation/room/call path binding,
-  CORS и HTTPS integration tests. Не открывать несуществующие endpoints или control.
+- Java security wiring реализован: filter сверяет Bearer через Meet на каждом activation-scoped
+  запросе, credentials не сохраняются в SecurityContext, CORS только Origin:null на API.
+  Все ещё не реализованные endpoints/control закрыты deny-all; endpoint allowlist будет расширяться
+  вместе с контроллерами. Есть реальные HTTPS tests (CA/hostname), MockMvc filter/CORS security tests.
+  gradlew test/postgresTest прошли для security wiring и V2 migration (до ActivationService tests).
+- В процессе: ActivationService persistence/credential AES-GCM и concurrent PostgreSQL tests.
+  Control HTTP, SDK registry/recovery, roster ещё не подключены. Полный E2 не закрыт.
 - Meet CI commit a9704ce1b5d0458220cb66f82755331a5257ff22. Lockfile override закрепляет SDK
   для app и shared-components peer без обращения к недоступной canonical pre-release версии.
 - Gates: private ingress/TLS/реальный стенд всё ещё не проверены; E2 не закрыт.

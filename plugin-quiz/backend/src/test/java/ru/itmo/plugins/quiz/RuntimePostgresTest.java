@@ -37,7 +37,7 @@ class RuntimePostgresTest {
             }
             Path serviceKey = temp.resolve("service");
             Path key = temp.resolve("key");
-            Files.writeString(serviceKey, "test-only-service-key-with-at-least-32-characters");
+            Files.writeString(serviceKey, "k".repeat(43));
             Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
             String[] args = {
                     "--server.port=0", "--spring.datasource.url=" + postgres.getJdbcUrl(),
