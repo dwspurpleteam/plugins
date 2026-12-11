@@ -40,20 +40,23 @@ public final class NetworkFixtureMain {
             else {status=404;response="{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);}
             exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(status,response.length);exchange.getResponseBody().write(response);exchange.close();
         });
-        http.createContext("/meet/internal-api/v1/plugins/quiz/",exchange->{
+        http.createContext("/meet/internal-api/v1/plugin-services/",exchange->{
             int status=503;Object body=Map.of("code","FIXTURE_UNAVAILABLE");
             try {
-                var settings=json.readTree(Files.readString(context));String key=exchange.getRequestHeaders().getFirst("X-Quiz-Service-Key");
+                var settings=json.readTree(Files.readString(context));String key=exchange.getRequestHeaders().getFirst("Authorization");
                 if(!"172.30.43.2".equals(exchange.getRemoteAddress().getAddress().getHostAddress())){status=403;}
-                else if(!settings.path("serviceKey").asString().equals(key)){status=401;}
-                else if(exchange.getRequestURI().getPath().endsWith("/context/verify")) {
+                else if(!("Bearer "+settings.path("serviceKey").asString()).equals(key)){status=401;}
+                else if(exchange.getRequestURI().getPath().endsWith("/grants/verify")) {
                     var input=json.readTree(exchange.getRequestBody().readNBytes(65536));var principal=settings.path("principals").path(input.path("accessToken").asString());
-                    if(!principal.isMissingNode() && principal.path("activationId").asString().equals(input.path("activationId").asString())){status=200;body=principal;}else status=401;
+                    if(!principal.isMissingNode() && exchange.getRequestURI().getPath().contains("/activations/"+principal.path("activationId").asString()+"/")){status=200;body=principal;}else status=401;
                 }else if(exchange.getRequestURI().getPath().endsWith("/lifecycle")) {
-                    status=200;var lifecycle=new HashMap<String,Object>();lifecycle.put("roomId","room");lifecycle.put("callId","RM_network");lifecycle.put("state","ACTIVE");lifecycle.put("observedAt",Instant.now().toString());lifecycle.put("endedAt",null);body=lifecycle;
+                    status=200;var lifecycle=new HashMap<String,Object>();lifecycle.put("roomId","room");lifecycle.put("runtimeCallId","RM_network");lifecycle.put("schemaVersion",2);lifecycle.put("pluginId","quiz");lifecycle.put("activationId",settings.path("activationId").asString());lifecycle.put("state","ACTIVE");lifecycle.put("observedAt",Instant.now().toString());lifecycle.put("endedAt",null);body=lifecycle;
                 }else if(exchange.getRequestURI().getPath().endsWith("/roster")) {
-                    var members=new ArrayList<Map<String,String>>();for(var principal:settings.path("principals"))members.add(Map.of("subjectId",principal.path("subjectId").asString(),"participantIdentity",principal.path("participantIdentity").asString(),"role",principal.path("role").asString()));
-                    status=200;body=Map.of("roomId","room","callId","RM_network","capturedAt",Instant.now().toString(),"version",version.incrementAndGet(),"members",members);
+                    var members=new ArrayList<Map<String,Object>>();
+                    for(var principal:settings.path("principals")) {
+                        var member=new HashMap<String,Object>();for(String field:List.of("subjectId","session","identity","platformRole","platformPermissions"))member.put(field,principal.path(field));members.add(member);
+                    }
+                    status=200;body=Map.of("schemaVersion",2,"pluginId","quiz","activationId",settings.path("activationId").asString(),"roomId","room","runtimeCallId","RM_network","capturedAt",Instant.now().toString(),"observedAt",Instant.now().toString(),"version",version.incrementAndGet(),"members",members);
                 }
             }catch(Exception invalid){status=503;}
             byte[] response=json.writeValueAsBytes(body);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(status,response.length);exchange.getResponseBody().write(response);exchange.close();

@@ -3,7 +3,7 @@
   "checkedAt": "2026-12-11",
   "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
-  "source": "GitHub connector remote commit refs and exact git objects; no running deployment verification",
+  "source": "Exact source refs and published immutable artifacts; full deployed platform acceptance remains open",
   "repositories": {
     "openvidu-meet": {
       "ref": "dev",
@@ -65,20 +65,13 @@
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
     "postgresql": "postgres:17.7-alpine",
-    "quiz": "ghcr.io/dwspurpleteam/quiz:60dfa324daa83f84acc8b463a4e30ffc9c7213f1"
+    "quiz": "ghcr.io/dwspurpleteam/quiz:4eaa498cbaee27cf4e282a2133d7aad047b652fc"
   },
   "implementations": {
-    "meetQuizHost": {
-      "ref": "feature/42/quiz-host-backend",
-      "baseCommit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2",
-      "commit": "22a0ad13d236aaf7d950c8c89f7ee05aea8cd031",
-      "deploymentVerified": false,
-      "scope": "E2 EXT-03 server only; EXT-01/02 and Quiz Java adapters not implemented"
-    },
     "meetSecureHost": {
       "ref": "feature/42/quiz-host-backend",
-      "commit": "4dbfc943d1d13fc3851f6d6fe3902ceedd8afa08",
-      "runtimeCommit": "4dbfc943d1d13fc3851f6d6fe3902ceedd8afa08",
+      "commit": "c7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8",
+      "runtimeCommit": "c7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8",
       "deployed": false,
       "sourceAclRequired": true
     },
@@ -104,6 +97,6 @@
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
-  "quizImageDigest": "sha256:0b903d93fa30defe65607679c1f521293b10fc776aa0cfa42f5715b527794949",
+  "quizImageDigest": "sha256:bed6dd6be609a30fa81a774f1ae5d0519475592a66bf992c8a543b1954b67837",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655"
 }

@@ -11,7 +11,7 @@
   Navigation to another document cannot refresh without that proof; no grant on failed fetch/CORS/redirect.
   SDK v2 request has optional documentNonce for bootstrap; host requires installed proof before issuance.
   Legacy attendance path stays unchanged. Registered HTML and its script dependencies are trusted code.
-- Meet local: targeted backend18 tests PASS; HTTP+actual Redis/Mongo5 integration tests PASS
+- Meet local: targeted backend19 tests PASS (scope denial added); HTTP+actual Redis/Mongo5 integration tests PASS
   (Manager/LiveKit are HTTP fixtures, NOT full platform acceptance). Backend prod/test types and lint PASS.
   Shared frontend847 tests PASS before two additional navigation tests; targeted iframe12 including those tests PASS.
   Frontend full lint PASS after fixing file padding. Full backend unit:581 PASS,6 fail in existing Windows
@@ -26,12 +26,14 @@
 
 ## Remaining concrete tasks
 
-1. Inspect Meet CI; save/push Quiz and deployer changes, inspect image publication and update exact image pins.
-2. Finish v2 network fixture/scripts and run actual unchanged Manager/private TLS/network/restart/restore smoke.
+1. Save/push remaining test/deployer changes and inspect branch Meet image publication. Main Meet backend/frontend/integration CI PASS; E2E jobs still running.
+2. DONE: v2 network smoke with actual unchanged Manager612e028 PASS: SIGKILL20.937s, PG backup/restore19.109s; host/Registry/StreamAPI fixtures. Published Quiz4eaa498 digest bed6dd6be609a30fa81a774f1ae5d0519475592a66bf992c8a543b1954b67837; push/PR CI48842586968/48842603192 SUCCESS.
 3. Complete document-proof real navigation/reload/same-origin sibling browser evidence on actual host;
    verify trust boundaries/CORS in real topology, not merely a mock grant exchange.
 4. Prepare full real Meet/Manager/Registry/Redis/Mongo/LiveKit/StreamAPI/Quiz/PG isolated chain using cached
    images; finish real-host browser and sustained10x30 commit-to-aggregate<=1s gate. Still OPEN.
+Local actual Meet image4dbfc943 built using existing Dockerfile; Windows archive CRLF normalized only in scratch. Existing deployer MinIO image and NATS image acquired; no upstream code changed. New Meetc7fe8496 scope/error checks19 PASS; branch delivery configured without deployment dispatch.
+
 5. Update existing PR descriptions/evidence. No merge or production deployment; protected upstream source unchanged.
 
 Earlier checkpoint below is historical (v1), not current completion evidence.

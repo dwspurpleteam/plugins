@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         service=secrets.token_urlsafe(32);grant=secrets.token_urlsafe(32);activationSecret=secrets.token_urlsafe(32);admin=secrets.token_urlsafe(32);migration=secrets.token_urlsafe(32);password=secrets.token_urlsafe(32);sensitive.extend([service,grant,activationSecret,admin,migration,password])
         (seed/'admin-password').write_text(admin);(appsecrets/'meet-service-key').write_text(service);(appsecrets/'encryption-primary').write_text(base64.b64encode(secrets.token_bytes(32)).decode());(appsecrets/'spring.datasource.password').write_text(password);(appsecrets/'spring.flyway.password').write_text(migration)
         docker('run','--rm','--entrypoint','keytool','-v',str(scratch)+':/work',jre,'-importcert','-noprompt','-alias','fixture','-file','/work/ca.crt','-keystore','/work/secrets/truststore.p12','-storetype','PKCS12','-storepass','changeit')
-        activation=str(uuid.uuid4());principal={'activationId':activation,'callId':'RM_network','roomId':'room','subjectId':'account:network','pluginId':'quiz','participantIdentity':'device-network','role':'moderator','permissions':['quiz:read','quiz:answer','quiz:manage'],'expiresAt':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(minutes=5)).isoformat(),'identified':True}
+        activation=str(uuid.uuid4());principal={'schemaVersion':2,'activationId':activation,'runtimeCallId':'RM_network','roomId':'room','subjectId':'account:network','pluginId':'quiz','session':{'id':'device-network'},'identity':{'kind':'account','identified':True},'platformRole':'moderator','platformPermissions':{'meetingJoin':True},'audience':'https://calls.vareonix.cc/apps/plugin-quiz/api/v1','scopes':['plugin.api'],'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'expiresAt':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(minutes=5)).isoformat()}
         def save_context():
             (seed/'context.json').write_text(json.dumps({'serviceKey':service,'activationSecret':activationSecret,'activationId':activation,'principals':{grant:principal}}))
         save_context()
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         def start_backend(database='plugin_quiz'):
             envfile=scratch/'backend.env';envfile.write_text('\n'.join([
                 'SPRING_CONFIG_IMPORT=configtree:/run/secrets/','QUIZ_DB_URL=jdbc:postgresql://postgres:5432/'+database+'?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER=quiz_app','QUIZ_MIGRATION_USER=quiz_migrator',
-                'QUIZ_MEET_BASE_URL=https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE=/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET=quiz-streamapi.vareonix.cc:443','QUIZ_ENCRYPTION_KEY_FILE=/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED=true','QUIZ_CONTROL_BIND_ADDRESS=127.0.0.1','QUIZ_CONTROL_ALLOWED_SOURCES=127.0.0.1',
+                'QUIZ_PUBLIC_API_BASE_URL=https://calls.vareonix.cc/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL=https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE=/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET=quiz-streamapi.vareonix.cc:443','QUIZ_ENCRYPTION_KEY_FILE=/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED=true','QUIZ_CONTROL_BIND_ADDRESS=127.0.0.1','QUIZ_CONTROL_ALLOWED_SOURCES=127.0.0.1',
                 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'])+'\n')
             create(backend,'--network',shared,'--network-alias','quiz','--env-file',str(envfile),'--read-only','--tmpfs','/tmp','-v',str(appsecrets)+':/run/secrets:ro',args.image)
             docker('network','connect','--ip','172.30.42.3','--alias','quiz-control.vareonix.cc',control,backend);docker('network','connect','--ip','172.30.43.3',host,backend);docker('start',backend)
@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         command={'schemaVersion':'1.0','activationId':activation,'pluginId':'quiz','pluginVersion':'0.1.0','registryId':'test','callId':'RM_network','activationSecret':activationSecret,'initialContext':{}}
         curl('https://quiz-control.vareonix.cc/control',command,private=True,ip='172.30.42.4',expected=403)
         curl('https://calls.vareonix.cc/apps/plugin-quiz/control',command,expected=401)
-        for path in ['/meet/internal-api/v1/plugins/quiz/context/verify','/meet/INTERNAL-API/v1/plugins/QUIZ/calls/x/lifecycle','/meet//internal-api/v1/plugins/quiz/context/verify']:
+        for path in ['/meet/internal-api/v1/plugin-services/activations/'+activation+'/grants/verify','/meet/INTERNAL-API/v1/PLUGIN-SERVICES/activations/'+activation+'/lifecycle','/meet//internal-api/v1/plugin-services/activations/'+activation+'/grants/verify']:
             curl('https://calls.vareonix.cc'+path,expected=404)
         if args.manager_app:
             stage='actual Manager application registry resolution and private TLS activation'

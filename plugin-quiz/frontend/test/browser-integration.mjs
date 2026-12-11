@@ -52,17 +52,53 @@ try {
       });
       proxy.on('error',()=>{if(!res.headersSent)res.writeHead(503);res.end();});req.pipe(proxy);res.on('close',()=>proxy.destroy());return;
     }
+    if(url.pathname.startsWith('/test-sdk/')) {
+      const name=url.pathname.slice('/test-sdk/'.length);
+      if(!/^[a-z-]+\.js$/.test(name)){res.writeHead(404);res.end();return;}
+      res.setHeader('content-type','text/javascript');res.setHeader('Access-Control-Allow-Origin','null');
+      res.end(readFileSync(new URL('../node_modules/@dwspurpleteam/plugin-frontend-sdk/src/'+name,import.meta.url)));return;
+    }
+    if(url.pathname==='/redirect-entry') {res.writeHead(302,{Location:'/untrusted'});res.end();return;}
+    if(url.pathname==='/untrusted' || url.pathname==='/probe/') {
+      const probe=url.pathname==='/probe/';
+      res.setHeader('content-type','text/html');res.end(`<script type="module">
+        import {init} from '/test-sdk/index.js';
+        const sdk=init({hostOrigin:location.origin==='null'?new URL(document.baseURI).origin:location.origin,activationId:'${activationId}',pluginId:'${probe?'probe':'quiz'}',timeoutMs:1000});
+        try { const a=await sdk.getLaunchContext(); const b=await sdk.getLaunchContext(); parent.postMessage({type:'${probe?'probe-ready':'attacker-grant'}',pluginId:b.pluginId,apiBaseUrl:b.apiBaseUrl},new URL(document.baseURI).origin); }
+        catch {parent.postMessage({type:'attack-denied'},new URL(document.baseURI).origin);}
+      </script>`);return;
+    }
     if(url.pathname === '/host') {
-      const actor = url.searchParams.get('actor') === 'moderator' ? 'moderator' : 'speaker';
-      const context = {schemaVersion:2,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
-        pluginId:'quiz',identity:{kind:'account',identified:true},platformRole:actor==='moderator'?'moderator':'speaker',platformPermissions:{meetingJoin:true},apiBaseUrl:origin+'/apps/plugin-quiz/api/v1',
-        accessToken:(actor==='moderator'?'a':'b').repeat(43),expiresAt:new Date(Date.now()+180000).toISOString(),
-        session:{id:'device-'+actor}};
-      res.setHeader('content-type','text/html');res.end(`<iframe title="quiz" sandbox="allow-scripts allow-downloads" src="/apps/plugin-quiz/?activationId=${activationId}"></iframe><script>
-        const frame=document.querySelector('iframe');const context=${JSON.stringify(context)};
-        addEventListener('message',e=>{if(e.source!==frame.contentWindow||e.origin!=='null')return;
-          if(e.data?.type==='PluginGetLaunchParams')e.source.postMessage({type:'PluginGetLaunchParamsResult',requestId:e.data.requestId,data:{call:{id:'call',name:'Test call'},user:{id:actor,displayName:actor,isGuest:false},session:context.session}},'*');
-          if(e.data?.type==='PluginGetLaunchContext'&&e.data.activationId===context.activationId&&e.ports.length===1){const p=e.ports[0];p.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:2,requestId:e.data.requestId,nonce:e.data.nonce,data:context});p.close();}
+      const actor=url.searchParams.get('actor')==='moderator'?'moderator':'speaker';
+      const probe=url.searchParams.has('probe');const pluginId=probe?'probe':'quiz';
+      const entry=origin+(url.searchParams.has('redirect')?'/redirect-entry':probe?'/probe/':'/apps/plugin-quiz/')+'?activationId='+activationId;
+      const context={schemaVersion:2,pluginId,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
+        identity:{kind:'account',identified:true},platformRole:actor==='moderator'?'moderator':'speaker',platformPermissions:{meetingJoin:true},
+        apiBaseUrl:origin+(probe?'/apps/probe/api/v1':'/apps/plugin-quiz/api/v1'),session:{id:'device-'+actor},
+        accessToken:(actor==='moderator'?'a':'b').repeat(43),expiresAt:new Date(Date.now()+180000).toISOString()};
+      res.setHeader('content-type','text/html');res.end(`<iframe title="quiz" sandbox="allow-scripts allow-downloads" src="${entry}"></iframe><script>
+        const frame=document.querySelector('iframe');const context=${JSON.stringify(context)};const entry=${JSON.stringify(entry)};
+        let proof,loading;window.grants=0;window.attackerGrants=0;window.bootstrapFailures=0;window.probeResult=null;
+        addEventListener('message',async e=>{
+          if(e.source!==frame.contentWindow||e.origin!=='null')return;
+          if(e.data?.type==='attacker-grant'){window.attackerGrants++;return;}
+          if(e.data?.type==='probe-ready'){window.probeResult=e.data;return;}
+          if(e.data?.type!=='PluginGetLaunchContext'||e.data.activationId!==context.activationId||e.ports.length!==1)return;
+          const port=e.ports[0];
+          if(!proof||e.data.documentNonce!==proof){
+            port.close();if(loading)return;loading=true;
+            try {
+              const response=await fetch(entry,{redirect:'error',credentials:'omit',cache:'no-store'});
+              if(!response.ok||response.url!==entry)throw Error('entry mismatch');
+              const html=await response.text();const doc=new DOMParser().parseFromString(html,'text/html');
+              doc.querySelectorAll('base,meta[name=plugin-document-nonce]').forEach(x=>x.remove());
+              const base=doc.createElement('base');base.href=entry;doc.head.prepend(base);
+              proof=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+              const meta=doc.createElement('meta');meta.name='plugin-document-nonce';meta.content=proof;doc.head.append(meta);
+              frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
+            }catch{window.bootstrapFailures++;}finally{loading=false;}return;
+          }
+          window.grants++;port.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:2,requestId:e.data.requestId,nonce:e.data.nonce,data:context});port.close();
         });</script>`);return;
     }
     const name = url.pathname === '/apps/plugin-quiz/' ? 'index.html' : url.pathname.replace('/apps/plugin-quiz/','');
@@ -169,6 +205,20 @@ try {
   await p.getByRole('heading',{name:'Викторина',exact:true}).waitFor();
   await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
   await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
+  // Actual browser navigation, redirect and same-origin/different-prefix client checks.
+  const navigation=await contexts[1].newPage();await navigation.goto(origin+'/host');
+  await navigation.waitForFunction(()=>window.grants>0);
+  await navigation.locator('iframe').evaluate(frame=>{frame.removeAttribute('srcdoc');frame.src='/untrusted';});
+  await navigation.waitForFunction(()=>document.querySelector('iframe').srcdoc.includes('plugin-document-nonce'));
+  assert.equal(await navigation.evaluate(()=>window.attackerGrants),0);
+  const redirected=await contexts[1].newPage();await redirected.goto(origin+'/host?redirect');
+  await redirected.waitForFunction(()=>window.bootstrapFailures>0);
+  assert.equal(await redirected.evaluate(()=>window.grants),0);assert.equal(await redirected.evaluate(()=>window.attackerGrants),0);
+  const probe=await contexts[1].newPage();await probe.goto(origin+'/host?probe');
+  await probe.waitForFunction(()=>window.probeResult!==null);
+  assert.equal((await probe.evaluate(()=>window.probeResult)).pluginId,'probe');
+  assert.equal((await probe.evaluate(()=>window.probeResult)).apiBaseUrl,origin+'/apps/probe/api/v1');
+  assert.ok(await probe.evaluate(()=>window.grants>=2));
   assert.equal(contractError,null,contractError);
   console.log('PASS: independent opaque sandbox browsers + published SDK + real REST/SSE/PostgreSQL; Meet remains a test fixture');
 } catch(error) {
