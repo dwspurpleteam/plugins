@@ -169,3 +169,5 @@ PR с E0/E1 поставляет contracts/build/runtime/SDK artifact/CI. Сле
 затем EXT-02 + новые package pins EXT-06, реальный Quiz auth/control adapter. E3 domain tables,
 E9 retention worker; EXT-05 сетевой/secrets provisioning и E10 реальные ingress checks.
 Manager/Registry/StreamAPI/Java SDK/core source не изменяются.
+
+E10 ingress prerequisite: Meet MEET_QUIZ_SERVICE_ALLOWED_SOURCES must contain exact literal TCP peer IPs of the dedicated service TLS proxy. Source checks use socket.remoteAddress and never forwarded headers. A service key without a source allowlist fails closed. Public room-member launch is unaffected. Public proxy deny rules and network isolation/TLS still require deployment verification; the application ACL alone is not network-isolation evidence.

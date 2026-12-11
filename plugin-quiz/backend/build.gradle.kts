@@ -103,3 +103,14 @@ tasks.bootJar {
 }
 tasks.bootRun { jvmArgs("--enable-native-access=ALL-UNNAMED") }
 tasks.jar { enabled = false }
+
+// Isolated test peer only; excluded from runtime image and branch runtime artifact.
+tasks.register<Jar>("networkFixtureJar") {
+    dependsOn(tasks.testClasses)
+    archiveFileName="quiz-network-fixture.jar"
+    duplicatesStrategy=DuplicatesStrategy.EXCLUDE
+    from(sourceSets.test.get().output)
+    from(configurations.testRuntimeClasspath.get().map {if(it.isDirectory)it else zipTree(it)})
+    exclude("META-INF/*.SF","META-INF/*.RSA","META-INF/*.DSA")
+    manifest {attributes("Main-Class" to "ru.itmo.plugins.quiz.platform.NetworkFixtureMain")}
+}

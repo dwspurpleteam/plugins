@@ -1,4 +1,4 @@
-name: Quiz backend foundation
+name: Quiz backend and manual MVP
 on:
   push:
     paths: ['plugin-quiz/**', '.github/workflows/plugin-quiz.yml']
@@ -34,9 +34,30 @@ jobs:
           sha256sum --check build/first.sha256
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Package verified runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiz-runtime
+          path: plugin-quiz/backend/build/libs/plugin-quiz.jar
+          if-no-files-found: error
       - name: Test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: quiz-test-reports
           path: plugin-quiz/backend/build/test-results/
+
+  image:
+    if: github.event_name == 'push'
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    uses: dwspurpleteam/.github/.github/workflows/image.yml@main
+    with:
+      directory: plugin-quiz
+      artifact: quiz-runtime
+      artifact-path: plugin-quiz/backend/build/libs
+      # Empty service intentionally suppresses deployer dispatch; branch artifact publication only.
+      service: ''
+    secrets: inherit

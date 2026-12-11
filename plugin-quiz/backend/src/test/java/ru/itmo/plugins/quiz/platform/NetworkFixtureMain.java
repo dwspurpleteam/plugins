@@ -1,0 +1,55 @@
+package ru.itmo.plugins.quiz.platform;
+
+import java.nio.file.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
+import com.sun.net.httpserver.HttpServer;
+import io.grpc.stub.StreamObserver;
+import pluginsdk.internal.proto.*;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Test-only TLS SDK/Meet peer for packaged-runtime/network/restart exercises. Never shipped in bootJar. */
+public final class NetworkFixtureMain {
+    public static void main(String[] args)throws Exception {
+        var json=JsonMapper.builder().build();var context=Path.of(args[2]);var version=new AtomicLong(System.currentTimeMillis());
+        var sdkConnections=new AtomicLong();
+        var grpc=io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder.forPort(443)
+                .useTransportSecurity(Path.of(args[0]).toFile(),Path.of(args[1]).toFile())
+                .addService(io.grpc.ServerInterceptors.intercept(new EventServiceGrpc.EventServiceImplBase(){
+                    @Override public void subscribe(SubscribeEventsRequest request,StreamObserver<SubscribeEventsResponse> observer){
+                        try {var settings=json.readTree(Files.readString(context));if(!settings.path("activationId").asString().equals(request.getActivationId()) || request.getEventTypesCount()!=7){observer.onError(io.grpc.Status.PERMISSION_DENIED.asRuntimeException());return;}}
+                        catch(Exception invalid){observer.onError(io.grpc.Status.UNAVAILABLE.asRuntimeException());return;}
+                        sdkConnections.incrementAndGet();observer.onNext(SubscribeEventsResponse.newBuilder().setEventId(UUID.randomUUID().toString()).setType("participant.joined").setCallId(request.getCallId()).build());
+                    }
+                },new io.grpc.ServerInterceptor(){
+                    @Override public <ReqT,RespT> io.grpc.ServerCall.Listener<ReqT> interceptCall(io.grpc.ServerCall<ReqT,RespT> call,io.grpc.Metadata headers,io.grpc.ServerCallHandler<ReqT,RespT> next){
+                        try{var settings=json.readTree(Files.readString(context));String expected="Bearer "+settings.path("activationSecret").asString();
+                            if(expected.equals(headers.get(io.grpc.Metadata.Key.of("authorization",io.grpc.Metadata.ASCII_STRING_MARSHALLER))))return next.startCall(call,headers);
+                        }catch(Exception invalid){/* Safe test-only denial. */}
+                        call.close(io.grpc.Status.UNAUTHENTICATED,new io.grpc.Metadata());return new io.grpc.ServerCall.Listener<ReqT>(){};
+                    }
+                })).build().start();
+        var http=HttpServer.create(new java.net.InetSocketAddress(6080),16);
+        http.createContext("/meet/internal-api/v1/plugins/quiz/",exchange->{
+            int status=503;Object body=Map.of("code","FIXTURE_UNAVAILABLE");
+            try {
+                var settings=json.readTree(Files.readString(context));String key=exchange.getRequestHeaders().getFirst("X-Quiz-Service-Key");
+                if(!"172.30.43.2".equals(exchange.getRemoteAddress().getAddress().getHostAddress())){status=403;}
+                else if(!settings.path("serviceKey").asString().equals(key)){status=401;}
+                else if(exchange.getRequestURI().getPath().endsWith("/context/verify")) {
+                    var input=json.readTree(exchange.getRequestBody().readNBytes(65536));var principal=settings.path("principals").path(input.path("accessToken").asString());
+                    if(!principal.isMissingNode() && principal.path("activationId").asString().equals(input.path("activationId").asString())){status=200;body=principal;}else status=401;
+                }else if(exchange.getRequestURI().getPath().endsWith("/lifecycle")) {
+                    status=200;var lifecycle=new HashMap<String,Object>();lifecycle.put("roomId","room");lifecycle.put("callId","RM_network");lifecycle.put("state","ACTIVE");lifecycle.put("observedAt",Instant.now().toString());lifecycle.put("endedAt",null);body=lifecycle;
+                }else if(exchange.getRequestURI().getPath().endsWith("/roster")) {
+                    var members=new ArrayList<Map<String,String>>();for(var principal:settings.path("principals"))members.add(Map.of("subjectId",principal.path("subjectId").asString(),"participantIdentity",principal.path("participantIdentity").asString(),"role",principal.path("role").asString()));
+                    status=200;body=Map.of("roomId","room","callId","RM_network","capturedAt",Instant.now().toString(),"version",version.incrementAndGet(),"members",members);
+                }
+            }catch(Exception invalid){status=503;}
+            byte[] response=json.writeValueAsBytes(body);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(status,response.length);exchange.getResponseBody().write(response);exchange.close();
+        });
+        http.createContext("/test/metrics",exchange->{byte[] response=json.writeValueAsBytes(Map.of("sdkConnections",sdkConnections.get()));exchange.sendResponseHeaders(200,response.length);exchange.getResponseBody().write(response);exchange.close();});
+        http.start();Runtime.getRuntime().addShutdownHook(new Thread(()->{http.stop(0);grpc.shutdownNow();}));System.out.println("Network fixture ready");grpc.awaitTermination();
+    }
+}

@@ -1,14 +1,14 @@
 # Implementation progress E2-E11
 
-Current stage: E9. E8 backend timers + countdown are implemented and locally verified.
+Current stage: E10 packaging/deployer and remaining UI acceptance. E8 and E9 code is saved and locally verified.
 E0/E1/EXT-03 remain accepted. E2-E7 code is implemented; platform gates below remain open.
 
 ## Saved repositories
 - Plugins feature/42/plugin-quiz-backend: E7 hardening/browser evidence83e29204801f7562c36ddb2adab72d4e059b370d;
   earlier authoring/manual/answers b76cf52, projections b89ab44, SSE abf016c, UI e168501.
-  Next commit saves E8 (shared deadlines, worker, controlled-time tests and countdown).
-- Meet feature/42/quiz-host-backend:29a298666bdbba0b4aa4b745d0486ac10e336421.
-  Backend CI48694454724 and frontend CI48694454753 PASS. Bootstrap iframe activation binding fixed.
+  E8 saved1493ddbd, E9 savedc7ddb9390605903c80e6feb965ad303971ffb58d. CI48734326067 and48736383682 PASS.
+- Meet feature/42/quiz-host-backend:476db0dace4abdfcedb3b2022636f3d952caa0c4.
+  Backend CI48739412129 and frontend CI48739412119 PASS (actual TCP source ACL added). Bootstrap iframe activation binding fixed.
   Original local Meet checkout remains fix/plugin-report-downloads with user document changes untouched.
 - frontend-sdk feature/42/secure-launch-contract:27791d009be70cc4d328ad8048d4ef203439316f.
   Runtime b03ba796dfff7c99868fb5fd351963de150e954a; published branch artifact0.1.0-build.22.1.
@@ -32,9 +32,9 @@ E0/E1/EXT-03 remain accepted. E2-E7 code is implemented; platform gates below re
 - E2/E10 Manager-exclusive private control ingress/TLS topology + deployer acceptance; real Meet/Manager/
   Redis/Mongo/LiveKit/SDK end-to-end and full verification-chain load measurements not performed.
   Control listener is separately source-ACL protected and DISABLED by default; public /control denied.
-- E9 independent lifecycle polling for STOPPED/null-room tombstones and24h batched cleanup not yet implemented.
-  Existing active SDK reconciliation stops on deactivation, so durable polling is the immediate next task.
-  Also recovery diagnostics/metrics/limits/runbook; then E10 packaging/deployer and E11 acceptance/load.
+- E9 lifecycle,24h retention, diagnostics/limits and operations runbook implemented in c7ddb93.
+  Isolated packaged JVM SIGKILL restart8.484s and pg_dump/restore9.188s PASS with same keys,
+  preserved answer/receipt and actual Java SDK over TLS. Meet/StreamAPI are fixtures; platform gate remains.
 - E8 timed platform browser checks and full E7 scenario matrix remain open; fixtures do not close these gates.
 - Deployer original branch dev edfaed5e has user changes in attendance vars/docs; preserve them.
 - Temporary meet-quiz-e7 registration removed by git, residual files remain. Recursive cleanup was rejected
@@ -44,3 +44,14 @@ E0/E1/EXT-03 remain accepted. E2-E7 code is implemented; platform gates below re
 E8 saved1493ddbd8e176305601cf535548b6c3e8c26b777; CI48734326067 PASS. E9 in progress: V5 diagnostics, durable STOPPED/null-room lifecycle observer and24h cleanup implemented; actual PostgreSQL retention test PASS (caught/fixed selection-option FK deletion order). SDK callback DB-failure recovery, limits and metric gauges added. Full local check+bootJar PASS before final transient-503 receipt regression; final timer transient503 receipt/recovery test PASS. Operations runbook added; process-kill/restore exercise and full platform load remain unverified.
 
 Next: process restart/restore and remaining E9 validation, then E10 Docker/manifest/deployer isolation, E11 platform/load acceptance. Existing acceptance gates are still open; do not mark E9 fully accepted from fixtures alone.
+
+E10 in progress: non-root pinned Java25 Docker image, Registry1.1 manifest (contract test PASS),
+branch artifact image workflow; disabled Deployer feature/42/quiz-deployment with scoped TLS networks,
+least-privilege PostgreSQL roles, private Manager/Meet overlays and public deny. Network exercise PASS;
+now checking identical non-root/cap-drop proxy settings. No actual Manager application delivery yet.
+Next: save packaging/deployer, check published image CI; fix confirmed authoring ID preservation on deletion,
+expand browser coverage and run available E11 evidence/load. Preserve user attendance/Meet changes.
+
+Network smoke repeated with UID101, read-only filesystem, dropped capabilities and no-new-privileges: PASS.
+Restart8.765s, isolated restore9.766s; private control wrong-source403, public control401,
+normalized/case-variant public Meet service paths404. No host ports or secret log matches.

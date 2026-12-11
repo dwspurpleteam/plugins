@@ -76,18 +76,26 @@
     },
     "meetSecureHost": {
       "ref": "feature/42/quiz-host-backend",
-      "commit": "29a298666bdbba0b4aa4b745d0486ac10e336421",
+      "commit": "476db0dace4abdfcedb3b2022636f3d952caa0c4",
       "runtimeCommit": "bebec0ec61b67f2ad2e42a1701d9ca1675eb2747",
-      "deployed": false
+      "deployed": false,
+      "sourceAclRequired": true
     },
     "secureFrontendSdk": {
       "ref": "feature/42/secure-launch-contract",
       "runtimeCommit": "b03ba796dfff7c99868fb5fd351963de150e954a",
-      "commit": "27791d0",
+      "commit": "27791d009be70cc4d328ad8048d4ef203439316f",
       "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
       "version": "0.1.0-build.22.1",
       "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
       "consumer": "Meet and Quiz frontend vendor tarballs; same published branch artifact"
     }
-  }
+  },
+  "registryManifestSchema": {
+    "repositoryCommit": "072356e69ea3e3f9afe7d1b2eac244b288435a3f",
+    "path": "src/main/resources/plugin-manifest/1.1.schema.json",
+    "sha256": "6b53c6205c3f21880a68f5cae894c018a366d1be2e3abd42c9d879f47f637a6f"
+  },
+  "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
+  "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:73f132fbd28a0cef8cd7660501c0582490e9a7fb"
 }
