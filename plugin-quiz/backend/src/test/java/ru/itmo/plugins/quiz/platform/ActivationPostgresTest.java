@@ -1,0 +1,72 @@
+package ru.itmo.plugins.quiz.platform;
+
+import static org.junit.jupiter.api.Assertions.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.configuration.QuizProperties;
+
+@Tag("postgres")
+class ActivationPostgresTest {
+    @TempDir Path temp;
+    @Test void durableIdempotencyStopTombstonesAndConcurrentCallbacks() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17.7-alpine")) {
+            postgres.start();
+            var data = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+            Flyway.configure().dataSource(data).load().migrate();
+            var jdbc = new JdbcTemplate(data);
+            Path key = temp.resolve("key"); Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
+            try (var store = new ActivationCredentialStore(new QuizProperties.Encryption("primary", Map.of("primary", key)))) {
+                var service = new ActivationService(jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), store);
+                UUID id = UUID.randomUUID();
+                var first = service.prepare(id, "call", "1", "local", "secret", Map.of("a", List.of("x"), "b", true));
+                byte[] nonce = jdbc.queryForObject("SELECT secret_nonce FROM activation WHERE id=?", byte[].class, id);
+                assertEquals(first, service.prepare(id, "call", "1", "local", "secret", Map.of("b", true, "a", List.of("x"))));
+                assertArrayEquals(nonce, jdbc.queryForObject("SELECT secret_nonce FROM activation WHERE id=?", byte[].class, id));
+                assertEquals("secret", service.credential(id, first.generation()));
+                assertThrows(ActivationService.Conflict.class, () -> service.prepare(id, "other", "1", "local", "secret", Map.of()));
+                assertThrows(ActivationService.Conflict.class, () -> service.prepare(id, "call", "2", "local", "secret", Map.of()));
+                assertThrows(ActivationService.Conflict.class, () -> service.stop(id, "call", "wrong-secret"));
+                assertTrue(service.connected(id, first.generation()));
+                var stopped = service.stop(id, "call", "secret");
+                assertEquals(stopped, service.stop(id, "call", "secret"));
+                assertFalse(service.connected(id, first.generation()));
+                service.disconnected(id, first.generation());
+                assertEquals("STOPPED", jdbc.queryForObject("SELECT sdk_status FROM activation WHERE id=?", String.class, id));
+                assertThrows(ActivationService.Conflict.class, () -> service.credential(id, first.generation()));
+                UUID tombstone = UUID.randomUUID(); service.stop(tombstone, "call", "secret");
+                assertThrows(ActivationService.Conflict.class, () -> service.prepare(tombstone, "call", "1", "local", "secret", Map.of()));
+                try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                    for (int attempt = 0; attempt < 20; attempt++) {
+                        UUID concurrent = UUID.randomUUID(); var gate = new java.util.concurrent.CyclicBarrier(2);
+                        var start = pool.submit(() -> {
+                            gate.await();
+                            try { var state = service.prepare(concurrent, "call", "1", "local", "secret", Map.of()); service.connected(concurrent, state.generation()); }
+                            catch (ActivationService.Conflict expected) { assertEquals("ACTIVATION_STOPPED", expected.getMessage()); }
+                            return true;
+                        });
+                        var stop = pool.submit(() -> { gate.await(); return service.stop(concurrent, "call", "secret"); });
+                        start.get(10, java.util.concurrent.TimeUnit.SECONDS); stop.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                        assertEquals("STOPPED", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, concurrent));
+                    }
+                }
+                // Reconstruct services against the same DB: persisted credentials and STOPPED decisions survive.
+                var restarted = new ActivationService(jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), store);
+                assertEquals(stopped, restarted.stop(id, "call", "secret"));
+            }
+        }
+    }
+}
