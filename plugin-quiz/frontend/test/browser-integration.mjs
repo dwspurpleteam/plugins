@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import https from 'node:https';
 import http from 'node:http';
-import {readFileSync, mkdtempSync, rmSync, existsSync} from 'node:fs';
+import {readFileSync, writeFileSync, renameSync, mkdtempSync, rmSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve, extname, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -12,12 +12,15 @@ import {chromium} from 'playwright-core';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
-const [backendPort,activationId] = process.argv.slice(2);
+const [backendPort,activationId,authFile] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../dist/',import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(),'quiz-browser-'));
 const openssl = process.platform === 'win32'
   ? resolve(dirname(execFileSync('where.exe',['git'],{encoding:'utf8'}).trim().split(/\r?\n/)[0]),'../usr/bin/openssl.exe') : 'openssl';
 let server, browser, contexts=[];
+let holdLibrary=null, rejectEvents=false;
+const activeEvents=new Set();
+function authorization(flags){writeFileSync(authFile+'.next',JSON.stringify(flags));renameSync(authFile+'.next',authFile);}
 const diagnostics=[];
 try {
   execFileSync(openssl,['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(scratch,'key.pem'),'-out',join(scratch,'cert.pem'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost'],{stdio:'ignore'});
@@ -30,7 +33,15 @@ try {
   server = https.createServer({key:readFileSync(join(scratch,'key.pem')),cert:readFileSync(join(scratch,'cert.pem'))},(req,res)=>{
     const url = new URL(req.url,'https://localhost');
     if(url.pathname.startsWith('/apps/plugin-quiz/api/')) {
+      if(url.pathname.endsWith('/events')) {
+        if(rejectEvents){res.writeHead(503);res.end();return;}
+        activeEvents.add(res);res.on('close',()=>activeEvents.delete(res));
+      }
       const proxy = http.request({hostname:'localhost',port:backendPort,path:req.url.replace('/apps/plugin-quiz',''),method:req.method,headers:req.headers},incoming=>{
+        if(holdLibrary && req.method==='GET' && url.pathname.endsWith('/library/templates')) {
+          const held=holdLibrary;holdLibrary=null;const chunks=[];
+          incoming.on('data',chunk=>chunks.push(chunk));incoming.on('end',async()=>{held.ready();await held.release;if(!res.destroyed){res.writeHead(incoming.statusCode,incoming.headers);res.end(Buffer.concat(chunks));}});return;
+        }
         if (url.pathname.endsWith('/events')) {
           let buffer='';incoming.on('data',chunk=>{buffer+=chunk.toString();let boundary;
             while((boundary=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);const data=frame.split('\n').filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n');
@@ -69,7 +80,7 @@ try {
     page.on('pageerror',error=>diagnostics.push(error.message));
     page.on('console',message=>{if(message.type()==='error')diagnostics.push(message.text());});
     page.on('requestfailed',request=>diagnostics.push(request.url()+': '+request.failure()?.errorText));
-    page.on('response',async response=>{if(response.url().includes('/state')&&response.status()===200){try{const value=await response.json();if(!validators[actor](value))contractError=JSON.stringify(validators[actor].errors);}catch{}}});
+    page.on('response',async response=>{if(response.url().includes('/state')&&response.status()===200){try{const value=await response.json();const validate=validators[value.role];if(!validate || !validate(value))contractError=JSON.stringify(validate?.errors ?? 'Unknown server role');}catch{}}});
     await page.goto(origin+'/host?actor='+actor);
   }
   const m=contexts[0].pages()[0].frameLocator('iframe'), p=contexts[1].pages()[0].frameLocator('iframe');
@@ -124,6 +135,11 @@ try {
   assert.equal(update.questions[0].id,original.definition.questions[1].id);
   assert.deepEqual(update.questions[0].options.map(o=>o.id),original.definition.questions[1].options.slice(1).map(o=>o.id));
   await m.getByRole('button',{name:'К панели',exact:true}).click();
+  const exported=contexts[0].pages()[0].waitForEvent('download');
+  await template.getByRole('button',{name:'Экспорт',exact:true}).click();
+  const portableFile=JSON.parse(readFileSync(await (await exported).path(),'utf8'));
+  assert.equal(portableFile.questions.length,1);assert.equal(portableFile.questions[0].text,'Retained timed question');
+  assert.deepEqual(portableFile.questions[0].correct,[0]);assert.equal(portableFile.questions[0].id,undefined);
   await template.getByRole('button',{name:'Использовать',exact:true}).click();
   await m.getByRole('button',{name:'Запустить викторину',exact:true}).click();
   await p.getByRole('heading',{name:'Retained timed question',exact:true}).waitFor();
@@ -132,6 +148,27 @@ try {
   await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
   await p.getByText('1. Retained timed question',{exact:true}).click();
   await p.getByText('Время ответа истекло.',{exact:true}).waitFor();
+  // Hold a privileged library response across a real backend role change, then release it.
+  await m.getByRole('button',{name:'К панели',exact:true}).click();
+  let release,ready;const held=new Promise(resolve=>ready=resolve);holdLibrary={ready,release:new Promise(resolve=>release=resolve)};
+  await m.getByRole('button',{name:'Обновить библиотеку',exact:true}).click();await held;
+  authorization({demote:true});
+  await m.locator('.chip b').filter({hasText:'Участник'}).waitFor();release();
+  assert.equal(await m.getByRole('heading',{name:'Библиотека комнаты',exact:true}).count(),0);
+  assert.equal(await m.getByRole('heading',{name:'Browser template · READY',exact:true}).count(),0);
+  authorization({demote:true,revoked:true});
+  await m.getByRole('heading',{name:/Подключение к звонку/}).waitFor();
+  assert.equal(await m.locator('.metrics').count(),0);assert.equal(await m.getByRole('button',{name:'Использовать',exact:true}).count(),0);
+  authorization({});
+  await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
+  // Drop both streams and refuse reconnects. Safety polling must still carry a new timed run.
+  rejectEvents=true;for(const response of activeEvents)response.destroy();
+  await m.getByRole('button',{name:'К панели',exact:true}).click();
+  await template.getByRole('button',{name:'Использовать',exact:true}).click();
+  await m.getByRole('button',{name:'Запустить викторину',exact:true}).click();
+  await p.getByRole('heading',{name:'Викторина',exact:true}).waitFor();
+  await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
+  await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
   assert.equal(contractError,null,contractError);
   console.log('PASS: independent opaque sandbox browsers + published SDK + real REST/SSE/PostgreSQL; Meet remains a test fixture');
 } catch(error) {

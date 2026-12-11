@@ -25,6 +25,7 @@ import ru.itmo.plugins.quiz.web.EventController;
 
 @Tag("postgres")
 class StreamPostgresTest {
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path browserFiles;
     @Configuration(proxyBeanMethods=false) @EnableAutoConfiguration
     @Import({SecurityConfiguration.class, EventController.class, NotificationHub.class, ru.itmo.plugins.quiz.configuration.AuthoringConfiguration.class, ru.itmo.plugins.quiz.web.AuthoringController.class, ru.itmo.plugins.quiz.web.RuntimeController.class, ru.itmo.plugins.quiz.web.QueryController.class, ru.itmo.plugins.quiz.web.ApiErrors.class})
     static class Fixture {
@@ -102,14 +103,20 @@ class StreamPostgresTest {
                     VALUES (?,'quiz','call','room','ACTIVE','CONNECTED','1','local',?,?,?,?,'key')
                     """, activation, new byte[32], new byte[32], new byte[32], new byte[12]);
                 var meet = context.getBean(MeetContextClient.class);
+                var authFile=browserFiles.resolve("auth.json");java.nio.file.Files.writeString(authFile,"{}");
                 for (String actor : List.of("moderator","speaker")) {
                     var principal = new LaunchPrincipal(activation,"call","room",actor,"quiz","device-"+actor,actor,
                             "moderator".equals(actor) ? List.of("quiz:read","quiz:answer","quiz:manage") : List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(240),true);
-                    doReturn(principal).when(meet).verify(("moderator".equals(actor) ? "a" : "b").repeat(43),activation);
+                    doAnswer(invocation->{
+                        var flags=tools.jackson.databind.json.JsonMapper.builder().build().readTree(java.nio.file.Files.readString(authFile));
+                        if("moderator".equals(actor) && flags.path("revoked").asBoolean())throw new MeetContextClient.VerificationFailure(401);
+                        if("moderator".equals(actor) && flags.path("demote").asBoolean())return new LaunchPrincipal(activation,"call","room",actor,"quiz","device-"+actor,"speaker",List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(120),true);
+                        return principal;
+                    }).when(meet).verify(("moderator".equals(actor) ? "a" : "b").repeat(43),activation);
                     jdbc.update("INSERT INTO activation_member VALUES (?, ?, ?, ?, true, clock_timestamp())",activation,actor,"device-"+actor,actor);
                 }
                 jdbc.update("UPDATE activation SET roster_version=1,roster_observed_at=clock_timestamp() WHERE id=?",activation);
-                var process = new ProcessBuilder("node","../frontend/test/browser-integration.mjs",Integer.toString(port),activation.toString()).redirectErrorStream(true).start();
+                var process = new ProcessBuilder("node","../frontend/test/browser-integration.mjs",Integer.toString(port),activation.toString(),authFile.toString()).redirectErrorStream(true).start();
                 String output;
                 try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
                     var logs = pool.submit(() -> new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
@@ -118,7 +125,7 @@ class StreamPostgresTest {
                 } finally { process.destroyForcibly(); }
                 assertEquals(0,process.exitValue(),output); System.out.println(output);
                 assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM answer",Integer.class));
-                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM quiz WHERE state='COMPLETED'",Integer.class));
+                assertEquals(3,jdbc.queryForObject("SELECT count(*) FROM quiz WHERE state='COMPLETED'",Integer.class));
                 assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM quiz_template",Integer.class));
             }
         }

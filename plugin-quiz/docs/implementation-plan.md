@@ -209,7 +209,7 @@ E1/E2 можно частично вести параллельно после �
 
 Цель: корректно переживать restart/outages и не копить ресурсы. Зависимости:E8.
 
-- [ ] Startup: singleton fence, Flyway, load nonterminal activation/quiz, decrypt activation credentials, восстановить SDK subscriptions вне transactions, catch-up deadlines и reconcile current call/activation в Meet. onConnected всегда инициирует полный roster из-за отсутствия replay; stale dependency→degraded, не новая пустая Quiz.
+- [x] Startup: singleton fence, Flyway, load nonterminal activation/quiz, decrypt activation credentials, восстановить SDK subscriptions вне transactions, catch-up deadlines и reconcile current call/activation в Meet. onConnected всегда инициирует полный roster из-за отсутствия replay; stale dependency→degraded, не новая пустая Quiz.
 - [x] Проверить SDK terminal failure/retry exhaustion, закрытие/повторное создание client с bounded backoff, отсутствие двойных subscriptions/control retry; закрыть Subscription/PluginClient на call end/stop/shutdown. При недоступном encryption key — явный blocked recovery без потери PG truth; проверить key rotation и restore backup с отдельным key provisioning.
 - [x] Confirmed call/activation ended→STOPPED/CANCELLED: атомарно закрыть OPEN с причиной, зафиксировать cohort, снять deadlines, увеличить версии; answers/receipts сохраняются на retention, unknown host state не означает cancel. Переиспользовать существующие Meet/Manager deactivate и Quiz receiver E2; добавить recovery tests повторов/late activate/STOPPED tombstone и остановки во время SDK startup. Не реализовывать новый stop endpoint платформы.
 - [x] Выход moderator не останавливает таймер, другой current moderator может продолжить; MANUAL остаётся ждать, UI объясняет это.
@@ -356,3 +356,7 @@ E7 local acceptance checkpoint: real HTTPS sandbox browser fixture + real REST/S
 E8 implementation/local verification: TimeSource samples PostgreSQL after row locks; shared catch-up covers commands/answers/queries/roster/250ms worker. Controlled-time PostgreSQL tests cover exact deadlines, waiting answers, overdue periods, GLOBAL closed, manual pause, duplicate/concurrent worker and manual close. Full check+bootJar and21 frontend tests PASS. Timed real-platform browser acceptance remains part of E10/E11.
 
 E9 saved implementation slice: independent lifecycle/retention with PostgreSQL tests, bounded recovery through callback DB failures, key/SDK diagnostic state, START guard, quotas/rate limits, metrics and operations runbook. Local check+bootJar PASS and final timer503 replay regression PASS. Infrastructure503 is not stored as a permanent receipt; a retry with the same requestId can succeed after recovery. Process-kill/backup restore and deployed resilience/load gates remain open.
+
+E11 additional evidence: expanded browser role downgrade/revocation/delayed library/polling fallback and
+portable export PASS. Actual300 stream hint readers/privacy PASS; populated V4->V5 migration retained
+answer/selection/encrypted credential bytes/keyId. Full platform and full-chain load gates remain OPEN.

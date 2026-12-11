@@ -26,6 +26,7 @@ class LoadPostgresTest {
     final JsonMapper json=JsonMapper.builder().build();
     record Actor(UUID activation,String grant,String subject) { }
     record Run(UUID quiz,UUID question,UUID option) { }
+    record Stream(Actor actor,InputStream input,BufferedReader reader) { }
 
     @Test void tenCallsThirtySubjectsWithThreeHundredStreamsAndConcurrentReceipts() throws Exception {
         // REQ-020/022/024: keep production Tomcat connection bounds while streams remain connected.
@@ -64,18 +65,27 @@ class LoadPostgresTest {
                     var q=request(http,port,moderator,"/state",null,200).path("currentQuestion");
                     runs.put(activation,new Run(quiz,UUID.fromString(q.path("id").asString()),UUID.fromString(q.path("options").get(0).path("id").asString())));
                 }
-                var streams=new CopyOnWriteArrayList<InputStream>();
+                var streams=new CopyOnWriteArrayList<Stream>();
                 try {
                     // Batch ramp-up models bounded reconnect backoff, then all300 remain open during the burst.
                     for(int begin=0;begin<actors.size();begin+=30) {
-                        var openings=new ArrayList<Future<InputStream>>();
+                        var openings=new ArrayList<Future<Stream>>();
                         for(var actor:actors.subList(begin,begin+30))openings.add(pool.submit(()->{
                             var response=http.send(builder(port,actor,"/events").GET().build(),HttpResponse.BodyHandlers.ofInputStream());
-                            assertEquals(200,response.statusCode());var input=response.body();streams.add(input);String first=new BufferedReader(new InputStreamReader(input)).readLine();assertNotNull(first);return input;
+                            assertEquals(200,response.statusCode());var input=response.body();var stream=new Stream(actor,input,new BufferedReader(new InputStreamReader(input)));streams.add(stream);
+                            assertEquals("sync.required",json.readTree(frame(stream.reader())).path("type").asString());return stream;
                         }));
                         for(var opening:openings)opening.get(15,TimeUnit.SECONDS);
                     }
                     assertEquals(300,context.getBean(NotificationHub.class).activeStreams());
+                    var updates=new ArrayList<Future<?>>();
+                    for(var stream:streams)updates.add(pool.submit(()->{
+                        JsonNode hint;do {hint=json.readTree(frame(stream.reader()));}while(!"state.changed".equals(hint.path("type").asString()));
+                        assertEquals(stream.actor().activation().toString(),hint.path("activationId").asString());
+                        assertFalse(hint.has("optionIds"));assertFalse(hint.has("subjectId"));assertFalse(hint.has("correctOptionIds"));
+                        if(!stream.actor().subject().equals("subject-0")){assertFalse(hint.has("stateVersion"));assertEquals(1,hint.path("viewVersion").path("answerRevision").asInt());}
+                        return null;
+                    }));
                     var gate=new CountDownLatch(1);var latencies=new CopyOnWriteArrayList<Long>();var submissions=new ArrayList<Future<?>>();
                     long beforeVerifications=verifications.get();
                     for(var actor:actors)submissions.add(pool.submit(()->{
@@ -84,6 +94,7 @@ class LoadPostgresTest {
                         assertEquals(ack,request(http,port,actor,"/answers",payload,200));return null;
                     }));
                     gate.countDown();for(var submission:submissions)submission.get(30,TimeUnit.SECONDS);
+                    for(var update:updates)update.get(10,TimeUnit.SECONDS);
                     assertEquals(300,jdbc.queryForObject("SELECT count(*) FROM answer",Integer.class));
                     assertEquals(300,jdbc.queryForObject("SELECT count(*) FROM answer_selection",Integer.class));
                     assertEquals(300,jdbc.queryForObject("SELECT count(*) FROM question_participant",Integer.class));
@@ -99,9 +110,14 @@ class LoadPostgresTest {
                             "submitAckMillis",Map.of("p50",latencies.get(149),"p95",latencies.get(284),"p99",latencies.get(296),"max",latencies.getLast()),
                             "authorizationCalls",verifications.get(),"java",System.getProperty("java.version"),"processors",Runtime.getRuntime().availableProcessors());
                     Files.createDirectories(Path.of("build/reports/quiz"));Files.writeString(Path.of("build/reports/quiz/load-fixture.json"),json.writeValueAsString(evidence));System.out.println(json.writeValueAsString(evidence));
-                } finally {for(var stream:streams)stream.close();pool.shutdownNow();http.shutdownNow();}
+                } finally {for(var stream:streams)stream.input().close();pool.shutdownNow();http.shutdownNow();}
             }
         }
+    }
+    String frame(BufferedReader reader) throws IOException {
+        var data=new StringBuilder();String line;
+        while((line=reader.readLine())!=null){if(line.isEmpty() && !data.isEmpty())return data.toString();if(line.startsWith("data:"))data.append(line.substring(5));}
+        throw new EOFException("Stream closed before expected event");
     }
     HttpRequest.Builder builder(int port,Actor actor,String path){return HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1/activations/"+actor.activation()+path)).timeout(Duration.ofSeconds(12)).header("Authorization","Bearer "+actor.grant()).header("Origin","null");}
     JsonNode request(HttpClient http,int port,Actor actor,String path,Object payload,int status) throws Exception {
