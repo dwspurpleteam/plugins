@@ -73,6 +73,21 @@
       "commit": "22a0ad13d236aaf7d950c8c89f7ee05aea8cd031",
       "deploymentVerified": false,
       "scope": "E2 EXT-03 server only; EXT-01/02 and Quiz Java adapters not implemented"
+    },
+    "meetSecureHost": {
+      "ref": "feature/42/quiz-host-backend",
+      "commit": "a9704ce1b5d0458220cb66f82755331a5257ff22",
+      "runtimeCommit": "bebec0ec61b67f2ad2e42a1701d9ca1675eb2747",
+      "deployed": false
+    },
+    "secureFrontendSdk": {
+      "ref": "feature/42/secure-launch-contract",
+      "runtimeCommit": "b03ba796dfff7c99868fb5fd351963de150e954a",
+      "commit": "27791d0",
+      "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
+      "version": "0.1.0-build.22.1",
+      "sha256": "ed7a4b7a108af50732f3dba3c6dcef6b51ea9d7b5fc7faf2242b5c8766343edf",
+      "consumer": "Meet frontend vendor tarball; Quiz frontend not migrated yet"
     }
   }
 }
