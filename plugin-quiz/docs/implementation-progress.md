@@ -21,7 +21,8 @@
 - Plugins `feature/42/plugin-quiz-backend`: Java LaunchPrincipal/MeetContextClient в работе,
   scoped HTTPS verify/no redirects/no cache/expiry+activation validation и Micrometer.
   Тест standalone client и полный локальный gradlew test PASS. Java-код сохранён в61609a2;
-  полный CI plugins48682737895 запущен (результат проверить перед продолжением).
+  CI plugins48682737895 остановился до компиляции: Maven Central HTTP429 на зависимости;
+  rerun через connector запрещён GitHub403 (нет Actions write). Это внешний gate, не PASS.
   Filter/SecurityFilterChain integration ещё не реализованы,
   endpoints остаются закрытыми. Activation/control/SDK/roster и E3–E7 пока не реализованы.
 - Следующий шаг: подключить Java
@@ -30,6 +31,8 @@
 - Meet CI commit a9704ce1b5d0458220cb66f82755331a5257ff22. Lockfile override закрепляет SDK
   для app и shared-components peer без обращения к недоступной canonical pre-release версии.
 - Gates: private ingress/TLS/реальный стенд всё ещё не проверены; E2 не закрыт.
+  Временный Meet worktree удаляется после push; продолжать из сохранённой ветки, не полагаться
+  на наличие каталога `meet-quiz-e2`. Пользовательская основная копия Meet не изменялась.
 
 Проверяемые ссылки: https://github.com/dwspurpleteam/openvidu-meet/actions/runs/48682327855,
 https://github.com/dwspurpleteam/openvidu-meet/actions/runs/48682327783,
