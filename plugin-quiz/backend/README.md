@@ -1,4 +1,4 @@
-# Quiz runtime — E1
+# Quiz runtime
 
 Java25, Boot4.1.1, Gradle9.8.1 (wrapper checksum), PostgreSQL17.7. No preview features.
 Из этой директории: `./gradlew clean check bootJar` (Windows: `./gradlew.bat`).
@@ -39,10 +39,12 @@ superuser не является образцом production role. Не испо�
 Secrets не входят в typed properties, diagnostics, actuator env или логи; config содержит только пути.
 Не включать HTTP body/debug/config logging. Резервная копия encryption keys хранится отдельно от БД.
 
-`bootRun` поднимает минимальный runtime. Только GET health/liveness/readiness разрешены;
-все static/browser/control операции закрыты до E2, SDK сетевые подписки ещё не создаются.
-Frontend demo сохранён в исходниках и упаковывается в jar, но HTTP его не открывает.
-Полноценная platform integration и выдача bearer отсутствуют в E1 по границе этапа.
+`bootRun` starts the configured runtime; bootJar packages the production UI. Static GET assets support
+Origin:null ES modules, while every business API request requires a freshly verified Meet grant.
+Public /control remains closed. The separate private listener is disabled unless explicitly provisioned.
+Production uses the published secure SDK artifact pinned in frontend/vendor; browser demo is explicit ?demo.
+See [operations](../docs/operations.md) and [implementation progress](../docs/implementation-progress.md)
+for current recovery/retention/configuration, evidence and unresolved platform gates.
 
 Readiness = DB + Flyway validate/no pending migrations + session advisory fence + Boot readiness.
 Fence использует отдельное непулируемое соединение с фиксированным key и bounded socket timeout;

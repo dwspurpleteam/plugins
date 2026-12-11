@@ -18,6 +18,7 @@ public final class MeetContextClient implements AutoCloseable {
     private final QuizProperties.Host host;
     private final HttpClient http;
     private final MeterRegistry metrics;
+    private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(16);
     private final String serviceKey;
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -28,6 +29,7 @@ public final class MeetContextClient implements AutoCloseable {
 
     MeetContextClient(QuizProperties.Host host, MeterRegistry metrics, HttpClient http) {
         this.host = host; this.metrics = metrics; this.http = http;
+        metrics.gauge("quiz.host.verify.inflight",verificationSlots,slots->16-slots.availablePermits());
         try {
             serviceKey = Files.readString(host.serviceKeyFile(), StandardCharsets.UTF_8).strip();
             if (!serviceKey.matches("[A-Za-z0-9_-]{43}")) throw new IllegalArgumentException();
@@ -38,6 +40,7 @@ public final class MeetContextClient implements AutoCloseable {
         if (accessToken == null || !accessToken.matches("[A-Za-z0-9_-]{43}") || activationId == null) {
             throw new VerificationFailure(401);
         }
+        if(!verificationSlots.tryAcquire()){metrics.counter("quiz.host.verify.requests","operation","verify","outcome","overloaded").increment();throw new VerificationFailure(503);}
         var sample = Timer.start(metrics);
         String outcome = "unavailable";
         try {
@@ -65,6 +68,7 @@ public final class MeetContextClient implements AutoCloseable {
         catch (InterruptedException exception) { Thread.currentThread().interrupt(); throw new VerificationFailure(503); }
         catch (Exception exception) { throw new VerificationFailure(503); }
         finally {
+            verificationSlots.release();
             sample.stop(Timer.builder("quiz.host.verify.duration").tag("operation", "verify").tag("outcome", outcome).register(metrics));
             metrics.counter("quiz.host.verify.requests", "operation", "verify", "outcome", outcome).increment();
         }

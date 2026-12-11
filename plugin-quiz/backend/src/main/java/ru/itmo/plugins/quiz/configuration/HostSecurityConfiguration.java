@@ -21,4 +21,6 @@ public class HostSecurityConfiguration {
         registration.setEnabled(false); // The filter belongs only inside Spring Security.
         return registration;
     }
+    @Bean(destroyMethod="close") ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter principalRateLimitFilter(MeterRegistry metrics){return new ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter(metrics);}
+    @Bean FilterRegistrationBean<ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter> rateFilterRegistration(ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter filter){var registration=new FilterRegistrationBean<>(filter);registration.setEnabled(false);return registration;}
 }

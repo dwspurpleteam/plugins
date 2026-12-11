@@ -45,7 +45,7 @@ public final class QuizQueryService {
             return new ModeratorSnapshot(principal.activationId().toString(), principal.callId(), id, now, control, actions,
                     info, safeCurrent, deadline, own, feedback, personal, history.items(), history.page(), reason, "moderator",
                     q == null ? 0 : number(q, "state_version"), c == null ? null : stats(c, current, true),
-                    new Roster(observed, stale), new PlatformStatus((String) activation.get("sdk_status"), stale));
+                    new Roster(observed, stale), new PlatformStatus((String) activation.get("sdk_status"), stale, (String)activation.get("recovery_diagnostic")));
         });
     }
     public HistoryPage history(LaunchPrincipal principal, UUID quiz, Integer before, int limit) {

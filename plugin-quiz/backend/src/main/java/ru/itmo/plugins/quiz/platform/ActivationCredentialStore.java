@@ -15,6 +15,7 @@ import ru.itmo.plugins.quiz.configuration.QuizProperties;
 
 /** Encrypted values only go to PostgreSQL; keys come exclusively from configured secret files. */
 public final class ActivationCredentialStore implements AutoCloseable {
+    public static final class Unavailable extends IllegalStateException { private Unavailable(){super("Activation credential unavailable");} }
     public static final class Encrypted {
         private final String keyId;
         private final byte[] nonce;
@@ -66,6 +67,6 @@ public final class ActivationCredentialStore implements AutoCloseable {
             return cipher.doFinal(input);
         } catch (Exception exception) { throw unavailable(); }
     }
-    private static IllegalStateException unavailable() { return new IllegalStateException("Activation credential unavailable"); }
+    private static Unavailable unavailable() { return new Unavailable(); }
     @Override public synchronized void close() { keys.values().forEach(key -> Arrays.fill(key, (byte) 0)); keys.clear(); }
 }

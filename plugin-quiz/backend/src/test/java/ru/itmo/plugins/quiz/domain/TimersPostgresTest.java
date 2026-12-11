@@ -36,7 +36,11 @@ class TimersPostgresTest {
                 var commands=new QuizCommandService(jdbc,receipts,author,timers);var answers=new AnswerService(jdbc,receipts,author,timers);var queries=new QuizQueryService(jdbc,tx,timers);
                 jdbc.update("INSERT INTO activation_member VALUES (?,'subject','device','moderator',true,?)",activation,java.sql.Timestamp.from(start));
                 jdbc.update("UPDATE activation SET roster_version=10,roster_observed_at=? WHERE id=?",java.sql.Timestamp.from(start),activation);
-                UUID quiz=create(author,principal,"QUESTION");commands.command(principal,command(quiz,"START",0));
+                UUID quiz=create(author,principal,"QUESTION");var starting=command(quiz,"START",0);
+                jdbc.update("UPDATE activation SET sdk_status='DEGRADED' WHERE id=?",activation);
+                assertEquals(503,assertThrows(QuizFailure.class,()->commands.command(principal,starting)).status());
+                assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM command_receipt WHERE request_id=?",Integer.class,UUID.fromString((String)starting.get("requestId"))));
+                jdbc.update("UPDATE activation SET sdk_status='CONNECTED' WHERE id=?",activation);commands.command(principal,starting);
                 UUID first=current(jdbc,quiz);UUID option=option(jdbc,first);var accepted=answer(quiz,first,option,0);
                 clock.set(start.plusSeconds(10).minusNanos(1000));assertEquals(1,answers.answer(principal,accepted).get("answerRevision"));
                 clock.set(start.plusSeconds(10));var late=answer(quiz,first,option,1);

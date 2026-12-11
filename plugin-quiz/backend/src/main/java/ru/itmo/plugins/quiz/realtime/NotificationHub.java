@@ -60,6 +60,7 @@ public final class NotificationHub implements SmartLifecycle {
     }
     private void tick() {
         if (!running) return;
+        if (!fence.isRunning()) { stop(); return; }
         Instant now = Instant.now();
         for (var s : sessions.values()) {
             if (!fence.isRunning() || !now.isBefore(s.principal.expiresAt()) || !now.isBefore(s.verified.plusSeconds(15))) { s.close(); continue; }

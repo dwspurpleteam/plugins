@@ -23,6 +23,8 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
         final CompletableFuture<Void> ready = new CompletableFuture<>();
         SdkCallEventSource source;
         int failures;
+        volatile boolean retryNeeded;
+        String failureCode="SDK_FAILURE";
         Entry(ActivationService.State state) { this.state = state; }
     }
     private final Map<UUID, Entry> entries = new HashMap<>();
@@ -34,6 +36,10 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
     private ScheduledExecutorService monitor;
     private ThreadPoolExecutor callbacks;
     private volatile boolean running;
+    private io.micrometer.core.instrument.MeterRegistry metrics;
+    public void metrics(io.micrometer.core.instrument.MeterRegistry metrics){this.metrics=metrics;metrics.gauge("quiz.sdk.subscriptions",this,registry->registry.size());}
+    private synchronized int size(){return entries.size();}
+    private void count(String outcome){if(metrics!=null)metrics.counter("quiz.sdk.attempts","outcome",outcome).increment();}
 
     public ActivationSubscriptionRegistry(ActivationService service, SingletonFence fence, QuizProperties.StreamApi settings,
             Consumer<UUID> reconcile) {
@@ -47,6 +53,7 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
     @Override public synchronized void start() {
         if (running) return;
         if (!fence.isRunning()) throw new IllegalStateException("Runtime fence unavailable");
+        service.markRecovering();
         running = true;
         callbacks = new ThreadPoolExecutor(2, 2, 0, TimeUnit.MILLISECONDS, new java.util.concurrent.ArrayBlockingQueue<>(100),
                 Thread.ofPlatform().daemon().name("quiz-sdk-callback-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
@@ -61,6 +68,7 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
                 }
                 for (var state : recoverable) {
                     ensureStarted(state);
+                    synchronized(this){var entry=entries.get(state.id());if(entry!=null && entry.retryNeeded){entry.retryNeeded=false;terminal(entry);}}
                     requestReconcile(state.id());
                 }
             } catch (RuntimeException unavailable) { /* Retry bounded persisted recovery on the next tick, no secret diagnostics. */ }
@@ -71,16 +79,18 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
         var existing = entries.get(state.id());
         if (existing != null && existing.state.generation() == state.generation()) return existing.ready;
         closeEntry(state.id());
+        if(entries.size()>=ActivationService.MAX_ACTIVE_ACTIVATIONS){service.recoveryFailed(state.id(),state.generation(),"ACTIVATION_CAPACITY");return CompletableFuture.failedFuture(unavailable());}
         var entry = new Entry(state); entries.put(state.id(), entry);
         connect(entry);
         return entry.ready;
     }
     private void connect(Entry entry) {
+        count("connecting");
         try {
             entry.source = open.apply(entry.state, new EventListener() {
                 @Override public void onConnected() { enqueue(() -> {
                     if (current(entry) && service.connected(entry.state.id(), entry.state.generation())) {
-                        entry.ready.complete(null); requestReconcile(entry.state.id());
+                        count("connected");entry.ready.complete(null); requestReconcile(entry.state.id());
                     }
                 }, entry); }
                 @Override public void onDisconnected(StreamFailure failure) { enqueue(() -> {
@@ -92,16 +102,19 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
                 }
             });
             entry.source.completion().whenComplete((end, failure) -> terminal(entry));
-        } catch (RuntimeException unavailable) { terminal(entry); }
+        } catch (RuntimeException unavailable) { if(unavailable instanceof ActivationCredentialStore.Unavailable)entry.failureCode="CREDENTIAL_UNAVAILABLE";terminal(entry); }
     }
     private void terminal(Entry entry) {
         enqueue(() -> {
             synchronized (this) {
                 if (!current(entry)) return;
-                service.disconnected(entry.state.id(), entry.state.generation());
+                try{service.recoveryFailed(entry.state.id(),entry.state.generation(),entry.failures>=5?"RETRY_EXHAUSTED":entry.failureCode);}
+                catch(RuntimeException databaseUnavailable){/* Keep bounded retry/close work alive through a DB outage. */}
                 entry.ready.completeExceptionally(unavailable());
                 if (entry.source != null) { var old = entry.source; entry.source = null; old.close(); }
-                if (++entry.failures > 5) return;
+                count("failed");
+                if (++entry.failures > 5) {count("exhausted");return;}
+                count("retry");
                 // Replace entry so late callbacks from the old attempt cannot update the new attempt.
                 var replacement = new Entry(entry.state); replacement.failures = entry.failures;
                 entries.put(entry.state.id(), replacement);
@@ -122,8 +135,8 @@ public final class ActivationSubscriptionRegistry implements SmartLifecycle, Aut
         if (!running) return;
         try { callbacks.execute(() -> {
             try { if (current(entry)) callback.run(); }
-            catch (RuntimeException failure) { entry.ready.completeExceptionally(unavailable()); }
-        }); } catch (java.util.concurrent.RejectedExecutionException full) { entry.ready.completeExceptionally(unavailable()); }
+            catch (RuntimeException failure) { entry.retryNeeded=true;entry.ready.completeExceptionally(unavailable()); }
+        }); } catch (java.util.concurrent.RejectedExecutionException full) { entry.retryNeeded=true;entry.ready.completeExceptionally(unavailable()); }
     }
     private synchronized boolean current(Entry entry) { return running && fence.isRunning() && entries.get(entry.state.id()) == entry; }
     public synchronized void closeEntry(UUID id) {

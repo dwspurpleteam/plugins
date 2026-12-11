@@ -21,7 +21,7 @@ public final class DeadlineWorker implements SmartLifecycle {
         executor.scheduleWithFixedDelay(this::sweep,0,250,TimeUnit.MILLISECONDS);
     }
     public void sweep() {
-        if(!running || !fence.isRunning())return;
+        if(!running)return;if(!fence.isRunning()){stop();return;}
         try {
             var now=java.sql.Timestamp.from(timers.now());
             var due=jdbc.queryForList("""

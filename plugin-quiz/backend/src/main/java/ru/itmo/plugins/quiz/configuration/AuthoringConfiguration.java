@@ -8,7 +8,7 @@ import ru.itmo.plugins.quiz.application.*;
 
 @Configuration(proxyBeanMethods = false)
 public class AuthoringConfiguration {
-    @Bean CommandReceiptStore commandReceipts(JdbcTemplate jdbc, TransactionTemplate transactions, org.springframework.context.ApplicationEventPublisher publisher) { return new CommandReceiptStore(jdbc, transactions, publisher::publishEvent); }
+    @Bean CommandReceiptStore commandReceipts(JdbcTemplate jdbc, TransactionTemplate transactions, org.springframework.context.ApplicationEventPublisher publisher,io.micrometer.core.instrument.MeterRegistry metrics) { var store=new CommandReceiptStore(jdbc, transactions, publisher::publishEvent);store.metrics(metrics);return store; }
     @Bean QuizAuthoringService quizAuthoring(JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) { return new QuizAuthoringService(jdbc, transactions, receipts); }
     @Bean TemplateService templateService(JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) { return new TemplateService(jdbc, transactions, receipts); }
     @Bean QuizTime quizTime(JdbcTemplate jdbc) { return QuizTime.postgres(jdbc); }

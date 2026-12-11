@@ -18,6 +18,7 @@ import ru.itmo.plugins.quiz.runtime.SingletonFence;
 public final class RequestBoundaryFilter extends OncePerRequestFilter {
     public static final long BODY_LIMIT = 16L * 1024 * 1024;
     public static final class BodyLimitExceeded extends IOException { }
+    private final java.util.concurrent.Semaphore largeBodies=new java.util.concurrent.Semaphore(4);
     private final SingletonFence fence;
     public RequestBoundaryFilter(SingletonFence fence) { this.fence = fence; }
 
@@ -40,6 +41,9 @@ public final class RequestBoundaryFilter extends OncePerRequestFilter {
             if (request.getContentLengthLong() > BODY_LIMIT) {
                 Problems.write(response, 413, "PAYLOAD_TOO_LARGE", requestId); return;
             }
+            boolean large=("POST".equals(request.getMethod()) || "PUT".equals(request.getMethod()))
+                    && (request.getContentLengthLong()<0 || request.getContentLengthLong()>1048576);
+            if(large && !largeBodies.tryAcquire()){Problems.write(response,503,"BODY_CAPACITY",requestId);return;}
             var bounded = new jakarta.servlet.http.HttpServletRequestWrapper(request) {
                 private jakarta.servlet.ServletInputStream input;
                 @Override public jakarta.servlet.ServletInputStream getInputStream() throws IOException {
@@ -66,7 +70,7 @@ public final class RequestBoundaryFilter extends OncePerRequestFilter {
                     return new java.io.BufferedReader(new java.io.InputStreamReader(getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
                 }
             };
-            chain.doFilter(bounded, response);
+            try{chain.doFilter(bounded, response);}finally{if(large)largeBodies.release();}
         }
     }
 }

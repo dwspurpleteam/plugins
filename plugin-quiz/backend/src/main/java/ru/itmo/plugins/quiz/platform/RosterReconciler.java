@@ -36,7 +36,7 @@ public final class RosterReconciler {
                 UPDATE activation SET status='STOPPED',sdk_status='STOPPED',stopped_at=clock_timestamp(),
                     call_end_confirmed_at=COALESCE(call_end_confirmed_at,?),generation=generation+1
                 WHERE id=? AND generation=? AND status <> 'STOPPED'
-                """, java.sql.Timestamp.from(lifecycle.endedAt() == null ? lifecycle.observedAt() : lifecycle.endedAt()), activationId, generation);
+                """, java.sql.Timestamp.from(lifecycle.endedAt() == null ? timers.now() : lifecycle.endedAt()), activationId, generation);
             });
             return;
         }

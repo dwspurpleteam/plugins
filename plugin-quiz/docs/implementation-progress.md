@@ -40,3 +40,7 @@ E0/E1/EXT-03 remain accepted. E2-E7 code is implemented; platform gates below re
 - Temporary meet-quiz-e7 registration removed by git, residual files remain. Recursive cleanup was rejected
   by automatic tool policy; do not bypass restrictions or touch the original Meet checkout.
 - No production deployment. Continue through E11 under current user authorization.
+
+E8 saved1493ddbd8e176305601cf535548b6c3e8c26b777; CI48734326067 PASS. E9 in progress: V5 diagnostics, durable STOPPED/null-room lifecycle observer and24h cleanup implemented; actual PostgreSQL retention test PASS (caught/fixed selection-option FK deletion order). SDK callback DB-failure recovery, limits and metric gauges added. Full local check+bootJar PASS before final transient-503 receipt regression; final timer transient503 receipt/recovery test PASS. Operations runbook added; process-kill/restore exercise and full platform load remain unverified.
+
+Next: process restart/restore and remaining E9 validation, then E10 Docker/manifest/deployer isolation, E11 platform/load acceptance. Existing acceptance gates are still open; do not mark E9 fully accepted from fixtures alone.

@@ -13,13 +13,17 @@ import tools.jackson.databind.json.JsonMapper;
 /** Durable command decisions only. SDK connection and resource closure must happen after commit. */
 public final class ActivationService {
     public record State(UUID id, String callId, String status, long generation) { }
+    public static final int MAX_ACTIVE_ACTIVATIONS=32;
+    private final int activeCapacity;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final ActivationCredentialStore credentials;
     private java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications = ignored -> {};
     public void notifications(java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> publisher) { notifications = publisher; }
-    public ActivationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials) {
-        this.jdbc = jdbc; this.transactions = transactions; this.credentials = credentials;
+    public ActivationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials) {this(jdbc,transactions,credentials,MAX_ACTIVE_ACTIVATIONS);}
+    public ActivationService(JdbcTemplate jdbc,TransactionTemplate transactions,ActivationCredentialStore credentials,int activeCapacity) {
+        if(activeCapacity<1 || activeCapacity>MAX_ACTIVE_ACTIVATIONS)throw new IllegalArgumentException("Invalid activation capacity");
+        this.jdbc=jdbc;this.transactions=transactions;this.credentials=credentials;this.activeCapacity=activeCapacity;
     }
     public State prepare(UUID id, String callId, String version, String registry, String secret, Map<String, Object> initialContext) {
         require(id, callId, secret); bounded(version); bounded(registry);
@@ -29,6 +33,10 @@ public final class ActivationService {
                 java.util.List.of(id.toString(), callId, version, registry, canonical(initialContext))));
         var encrypted = credentials.encrypt(id, callId, secret);
         return transactions.execute(status -> {
+            jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)",Object.class,0x5155495A00000002L);
+            if(jdbc.queryForObject("SELECT count(*) FROM activation WHERE id=?",Integer.class,id)==0
+                    && jdbc.queryForObject("SELECT count(*) FROM activation WHERE status<>'STOPPED'",Integer.class)>=activeCapacity)
+                throw new IllegalStateException("Activation capacity reached");
             jdbc.update("""
                 INSERT INTO activation(id,plugin_id,call_id,plugin_version,registry_id,immutable_control_hash,
                     secret_fingerprint,status,sdk_status,generation,activation_secret_ciphertext,secret_nonce,secret_key_id)
@@ -64,9 +72,16 @@ public final class ActivationService {
     }
     public boolean connected(UUID id, long generation) {
         return jdbc.update("""
-            UPDATE activation SET status='ACTIVE',sdk_status='CONNECTED'
+            UPDATE activation SET status='ACTIVE',sdk_status='CONNECTED',recovery_diagnostic=NULL
             WHERE id=? AND generation=? AND status <> 'STOPPED'
             """, id, generation) == 1;
+    }
+    public void markRecovering() {
+        jdbc.update("UPDATE activation SET sdk_status='CONNECTING',recovery_diagnostic='RECOVERING',sdk_retry_count=0 WHERE status<>'STOPPED'");
+    }
+    public void recoveryFailed(UUID id,long generation,String code) {
+        if(!java.util.Set.of("SDK_FAILURE","CREDENTIAL_UNAVAILABLE","RETRY_EXHAUSTED","ACTIVATION_CAPACITY").contains(code))throw new IllegalArgumentException("Invalid recovery diagnostic");
+        jdbc.update("UPDATE activation SET sdk_status='DEGRADED',recovery_diagnostic=?,sdk_retry_count=sdk_retry_count+1 WHERE id=? AND generation=? AND status<>'STOPPED'",code,id,generation);
     }
     public void disconnected(UUID id, long generation) {
         jdbc.update("UPDATE activation SET sdk_status='DEGRADED' WHERE id=? AND generation=? AND status <> 'STOPPED'", id, generation);

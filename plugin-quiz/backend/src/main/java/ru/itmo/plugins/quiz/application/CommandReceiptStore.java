@@ -17,6 +17,8 @@ public final class CommandReceiptStore {
         public static Outcome success(Map<String, Object> result) { return new Outcome(200, "OK", result); }
         public static Outcome rejected(String code) { return new Outcome(409, code, Map.of()); }
     }
+    private io.micrometer.core.instrument.MeterRegistry metrics;
+    public void metrics(io.micrometer.core.instrument.MeterRegistry metrics){this.metrics=metrics;}
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications;
@@ -25,9 +27,14 @@ public final class CommandReceiptStore {
     public CommandReceiptStore(JdbcTemplate jdbc, TransactionTemplate transactions, java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications) {
         this.jdbc = jdbc; this.transactions = transactions; this.notifications = notifications;
     }
-    public Map<String, Object> execute(LaunchPrincipal principal, UUID request, String kind, Map<String, Object> payload, Supplier<Outcome> work) {
+    public Map<String,Object> execute(LaunchPrincipal principal,UUID request,String kind,Map<String,Object> payload,Supplier<Outcome> work) {
+        long started=System.nanoTime();try{return executeStored(principal,request,kind,payload,work);}
+        finally{if(metrics!=null)metrics.timer("quiz.command.duration","operation",kind.split(":",2)[0]).record(System.nanoTime()-started,java.util.concurrent.TimeUnit.NANOSECONDS);}
+    }
+    private Map<String, Object> executeStored(LaunchPrincipal principal, UUID request, String kind, Map<String, Object> payload, Supplier<Outcome> work) {
         if (request == null) throw new QuizFailure(422, "REQUEST_ID_REQUIRED");
         byte[] hash = hash(Map.of("kind", kind, "payload", payload));
+        var replayed=new java.util.concurrent.atomic.AtomicBoolean();
         Outcome outcome = transactions.execute(status -> {
             lock(principal);
             var receipts = jdbc.queryForList("SELECT kind,payload_hash,http_status,outcome_code,result_json::text FROM command_receipt WHERE activation_id=? AND subject_id=? AND request_id=?",
@@ -35,11 +42,12 @@ public final class CommandReceiptStore {
             if (!receipts.isEmpty()) {
                 var previous = receipts.getFirst();
                 if (!kind.equals(previous.get("kind")) || !MessageDigest.isEqual(hash, (byte[]) previous.get("payload_hash"))) return Outcome.rejected("REQUEST_ID_REUSED");
+                replayed.set(true);
                 return new Outcome(((Number) previous.get("http_status")).intValue(), (String) previous.get("outcome_code"),
                         json.readValue((String) previous.get("result_json"), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}));
             }
             Outcome result = work.get();
-            jdbc.update("""
+            if(result.status()<500)jdbc.update("""
                 INSERT INTO command_receipt(activation_id,subject_id,request_id,kind,payload_hash,outcome_code,http_status,result_json)
                 VALUES (?,?,?,?,?,?,?,?::jsonb)
                 """, principal.activationId(), principal.subjectId(), request, kind, hash, result.code(), result.status(), json.writeValueAsString(result.result()));
@@ -48,11 +56,14 @@ public final class CommandReceiptStore {
                             kind.contains("TEMPLATE"), false));
             return result;
         });
+        if(metrics!=null)metrics.counter("quiz.command.outcomes","operation",kind.split(":",2)[0],"outcome",outcome.status()>=400?"rejected":replayed.get()?"duplicate":"accepted").increment();
         if (outcome.status() >= 400) throw new QuizFailure(outcome.status(), outcome.code());
         return json.readValue(json.writeValueAsString(outcome.result()), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     }
     public void lock(LaunchPrincipal principal) {
+        long started=System.nanoTime();
         var rows = jdbc.queryForList("SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE", principal.activationId());
+        if(metrics!=null)metrics.timer("quiz.db.activation.lock.duration").record(System.nanoTime()-started,java.util.concurrent.TimeUnit.NANOSECONDS);
         if (rows.size() != 1) throw new QuizFailure(404, "ACTIVATION_NOT_FOUND");
         var row = rows.getFirst();
         if (!principal.expiresAt().isAfter(java.time.Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");

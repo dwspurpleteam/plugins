@@ -27,5 +27,5 @@ public final class QuizViews {
     public record Page(boolean hasMore, Integer nextBeforeOrdinal) {}
     public record HistoryPage(List<HistoryItem> items, Page page) {}
     public record Roster(String observedAt, boolean stale) {}
-    public record PlatformStatus(String sdkStatus, boolean reconcilePending) {}
+    public record PlatformStatus(String sdkStatus, boolean reconcilePending, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String diagnosticCode) {}
 }

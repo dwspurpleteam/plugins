@@ -31,6 +31,8 @@ public final class QuizCommandService {
             var now = decision.time();
             if ("START".equals(type)) {
                 if (!"READY".equals(row.get("state"))) return CommandReceiptStore.Outcome.rejected("QUIZ_NOT_READY");
+                if(!"CONNECTED".equals(jdbc.queryForObject("SELECT sdk_status FROM activation WHERE id=?",String.class,principal.activationId())))
+                    return new CommandReceiptStore.Outcome(503,"SDK_UNAVAILABLE",Map.of());
                 new DefinitionParser().requireReady(quizzes.load(row));
                 UUID first = jdbc.queryForObject("SELECT id FROM question WHERE quiz_id=? ORDER BY ordinal LIMIT 1", UUID.class, quiz);
                 jdbc.update("UPDATE quiz SET state='RUNNING',started_at=?,quiz_deadline=? WHERE id=?", java.sql.Timestamp.from(now),

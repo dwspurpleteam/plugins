@@ -16,9 +16,9 @@ import ru.itmo.plugins.quiz.web.Problems;
 @Configuration(proxyBeanMethods = false)
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain security(HttpSecurity http, ObjectProvider<LaunchAuthenticationFilter> filters) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, ObjectProvider<LaunchAuthenticationFilter> filters, ObjectProvider<ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter> limits) throws Exception {
         var filter = filters.getIfAvailable();
-        if (filter != null) http.addFilterBefore(filter, AnonymousAuthenticationFilter.class);
+        if (filter != null) {http.addFilterBefore(filter, AnonymousAuthenticationFilter.class);var limiter=limits.getIfAvailable();if(limiter!=null)http.addFilterAfter(limiter,LaunchAuthenticationFilter.class); }
         var cors = new CorsConfiguration();
         cors.setAllowedOrigins(java.util.List.of("null"));
         cors.setAllowCredentials(false);

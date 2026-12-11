@@ -39,4 +39,20 @@ class ActivationSubscriptionRegistryTest {
             assertTrue(registry.ensureStarted(state).isCompletedExceptionally());
         }
     }
+    @Test void databaseCallbackFailureClosesOldStreamAndRecoversWithoutDuplicateSubscription() throws Exception {
+        var service=mock(ActivationService.class);var fence=mock(SingletonFence.class);when(fence.isRunning()).thenReturn(true);
+        var state=new ActivationService.State(UUID.randomUUID(),"call","STARTING",1);when(service.recoverable()).thenReturn(List.of(state));
+        when(service.connected(state.id(),1)).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("fixture DB outage")).thenReturn(true);
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("fixture DB outage")).doNothing().when(service).recoveryFailed(eq(state.id()),eq(1L),anyString());
+        var listeners=new java.util.concurrent.CopyOnWriteArrayList<EventListener>();var streams=new java.util.concurrent.CopyOnWriteArrayList<SdkCallEventSource>();
+        try(var registry=new ActivationSubscriptionRegistry(service,fence,id->{},(current,listener)->{
+            var stream=mock(SdkCallEventSource.class);when(stream.completion()).thenReturn(new CompletableFuture<>());listeners.add(listener);streams.add(stream);return stream;
+        })) {
+            registry.start();registry.ensureStarted(state);listeners.getFirst().onConnected();
+            org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(7)).until(()->listeners.size()==2);
+            verify(streams.getFirst()).close();listeners.get(1).onConnected();registry.ensureStarted(state).get(3,TimeUnit.SECONDS);
+            assertEquals(2,streams.size());verify(service,times(2)).connected(state.id(),1);
+        }
+        verify(streams.get(1)).close();
+    }
 }
