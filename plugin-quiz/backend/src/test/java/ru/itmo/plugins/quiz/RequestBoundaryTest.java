@@ -11,6 +11,21 @@ import ru.itmo.plugins.quiz.runtime.SingletonFence;
 import ru.itmo.plugins.quiz.web.RequestBoundaryFilter;
 
 class RequestBoundaryTest {
+    @Test void bodyBudgetCoversContentLengthAndChunkedStreams() throws Exception {
+        var fence = org.mockito.Mockito.mock(SingletonFence.class); org.mockito.Mockito.when(fence.isRunning()).thenReturn(true);
+        var filter = new RequestBoundaryFilter(fence);
+        var request = new MockHttpServletRequest("POST", "/api/v1/activations/test/quizzes");
+        request.setContent(new byte[(int) RequestBoundaryFilter.BODY_LIMIT + 1]);
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request, response, (req, res) -> { throw new AssertionError("Oversize request reached controller"); });
+        assertThat(response.getStatus()).isEqualTo(413);
+        var unknownLength = new jakarta.servlet.http.HttpServletRequestWrapper(request) {
+            @Override public long getContentLengthLong() { return -1; }
+            @Override public int getContentLength() { return -1; }
+        };
+        assertThatThrownBy(() -> filter.doFilter(unknownLength, new MockHttpServletResponse(),
+                (req, res) -> req.getInputStream().readAllBytes())).isInstanceOf(RequestBoundaryFilter.BodyLimitExceeded.class);
+    }
     @Test void unownedFenceRejectsTrafficWithSafeCorrelationAndNoStore() throws Exception {
         var fence = new SingletonFence(new DataSourceProperties(), null);
         var filter = new RequestBoundaryFilter(fence);

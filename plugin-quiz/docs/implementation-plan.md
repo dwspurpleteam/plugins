@@ -344,3 +344,7 @@ Figma дополнения, не приписываемые PDF: single/multiple
 Блокеры продуктового/архитектурного выбора закрыты в DEC-01–DEC-18. Не возвращаться к вопросам PostgreSQL/реплик, прав moderators, identified reconnect, reveal/grading, deadline catch-up, room library и retention без нового изменения требований заказчиком. Прогресс E0/E1 отражён выше; реальные host/secure SDK изменения, сеть и оставшиеся integration checks ещё предстоят.
 
 Дополнения заказчика покрываются так: общая room library —E3/E7/E9/E10; moderator answer —E5/E6/E7; identified cross-device subject —E2/E5/E7; opaque Meet auth без Manager diff —E2/EXT-01/02/03/05; шаблон до удаления и независимый run24h —E3/E9; нагрузка10×30 и limits —E1/E3/E11. В MVP библиотека и безопасная авторизация обязательны, timers/recovery завершаются E8/E9 до полной приёмки.
+
+### Autonomous implementation checkpoint
+
+See `implementation-progress.md` for current cross-repository pins and evidence. Java security, activation persistence, actual SDK subscriptions/roster and private control listener are implemented. The listener remains disabled until private ingress is provisioned. E3-E5 backend slices (authoring/library/manual commands/answers) pass local unit and actual PostgreSQL tests, including concurrency. E2 platform/network acceptance and remote Java CI remain pending; E6/E7 are in progress. Original stage acceptance checkboxes remain open until their complete criteria are verified.

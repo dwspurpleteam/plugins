@@ -36,6 +36,13 @@ public class SecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/quizzes/*/export",
+                                "/api/v1/activations/*/library/templates", "/api/v1/activations/*/library/templates/*", "/api/v1/activations/*/library/templates/*/export").hasAuthority("quiz:manage")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/quizzes", "/api/v1/activations/*/quizzes/*/ready", "/api/v1/activations/*/quiz/validate",
+                                "/api/v1/activations/*/library/templates", "/api/v1/activations/*/library/templates/*/delete").hasAuthority("quiz:manage")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/library/templates/*").hasAuthority("quiz:manage")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/commands").hasAuthority("quiz:manage")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/answers").hasAuthority("quiz:answer")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> Problems.write(response,

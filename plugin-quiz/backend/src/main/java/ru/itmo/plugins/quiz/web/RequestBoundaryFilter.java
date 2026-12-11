@@ -16,6 +16,8 @@ import ru.itmo.plugins.quiz.runtime.SingletonFence;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public final class RequestBoundaryFilter extends OncePerRequestFilter {
+    public static final long BODY_LIMIT = 16L * 1024 * 1024;
+    public static final class BodyLimitExceeded extends IOException { }
     private final SingletonFence fence;
     public RequestBoundaryFilter(SingletonFence fence) { this.fence = fence; }
 
@@ -35,7 +37,35 @@ public final class RequestBoundaryFilter extends OncePerRequestFilter {
                 Problems.write(response, 503, "RUNTIME_UNAVAILABLE", requestId);
                 return;
             }
-            chain.doFilter(request, response);
+            if (request.getContentLengthLong() > BODY_LIMIT) {
+                Problems.write(response, 413, "PAYLOAD_TOO_LARGE", requestId); return;
+            }
+            var bounded = new jakarta.servlet.http.HttpServletRequestWrapper(request) {
+                private jakarta.servlet.ServletInputStream input;
+                @Override public jakarta.servlet.ServletInputStream getInputStream() throws IOException {
+                    if (input == null) {
+                        var original = super.getInputStream();
+                        input = new jakarta.servlet.ServletInputStream() {
+                            long count;
+                            @Override public int read() throws IOException {
+                                int value = original.read(); if (value >= 0 && ++count > BODY_LIMIT) throw new BodyLimitExceeded(); return value;
+                            }
+                            @Override public int read(byte[] bytes, int offset, int length) throws IOException {
+                                int size = original.read(bytes, offset, (int) Math.min(length, BODY_LIMIT - count + 1));
+                                if (size > 0 && (count += size) > BODY_LIMIT) throw new BodyLimitExceeded(); return size;
+                            }
+                            @Override public boolean isFinished() { return original.isFinished(); }
+                            @Override public boolean isReady() { return original.isReady(); }
+                            @Override public void setReadListener(jakarta.servlet.ReadListener listener) { original.setReadListener(listener); }
+                        };
+                    }
+                    return input;
+                }
+                @Override public java.io.BufferedReader getReader() throws IOException {
+                    return new java.io.BufferedReader(new java.io.InputStreamReader(getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                }
+            };
+            chain.doFilter(bounded, response);
         }
     }
 }

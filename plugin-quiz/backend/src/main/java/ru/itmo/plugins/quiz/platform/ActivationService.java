@@ -49,6 +49,7 @@ public final class ActivationService {
                 """, id, callId, fingerprint);
             var row = lock(id); checkCommon(row, callId, fingerprint);
             if (!"STOPPED".equals(row.get("status"))) {
+                cancelQuizzes(jdbc, id, "ACTIVATION_STOPPED");
                 jdbc.update("""
                     UPDATE activation SET status='STOPPED',sdk_status='STOPPED',generation=generation+1,
                         stopped_at=clock_timestamp() WHERE id=?
@@ -87,6 +88,18 @@ public final class ActivationService {
                     (row.get("room_id") != null && !principal.roomId().equals(row.get("room_id")))) throw new Conflict("ACTIVATION_BINDING_CONFLICT");
             if (row.get("room_id") == null) jdbc.update("UPDATE activation SET room_id=? WHERE id=?", principal.roomId(), principal.activationId());
         });
+    }
+    public static void cancelQuizzes(JdbcTemplate jdbc, UUID activation, String reason) {
+        var now = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class);
+        jdbc.update("""
+            UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=?
+            WHERE state='OPEN' AND quiz_id IN (SELECT id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING'))
+            """, now, reason, activation);
+        jdbc.update("""
+            UPDATE quiz SET state='CANCELLED',completed_at=?,quiz_deadline=NULL,end_reason=?,
+                control_version=control_version+1,state_version=state_version+1
+            WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING')
+            """, now, reason, activation);
     }
     private Map<String, Object> lock(UUID id) { return jdbc.queryForMap("SELECT * FROM activation WHERE id=? FOR UPDATE", id); }
     private static void checkCommon(Map<String, Object> row, String callId, byte[] fingerprint) {

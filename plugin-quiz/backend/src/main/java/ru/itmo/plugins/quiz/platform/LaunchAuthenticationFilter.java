@@ -29,7 +29,7 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
         var binding = PATH.matcher(request.getRequestURI());
         String header = request.getHeader("Authorization");
         String requestId = (String) request.getAttribute("correlationId");
-        if (requestId == null) requestId = UUID.randomUUID().toString();
+        if (requestId == null) { requestId = UUID.randomUUID().toString(); request.setAttribute("correlationId", requestId); }
         response.setHeader("Cache-Control", "no-store");
         if (!binding.matches() || header == null || !header.matches("Bearer [A-Za-z0-9_-]{43}")
                 || java.util.Collections.list(request.getHeaders("Authorization")).size() != 1) {

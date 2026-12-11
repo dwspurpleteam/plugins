@@ -24,11 +24,16 @@ public final class RosterReconciler {
         var lifecycle = meet.lifecycle(call, room);
         if (!fence.isRunning()) return;
         if ("ENDED".equals(lifecycle.state())) {
+            transactions.executeWithoutResult(status -> {
+                var locked = jdbc.queryForMap("SELECT status,generation FROM activation WHERE id=? FOR UPDATE", activationId);
+                if (!fence.isRunning() || "STOPPED".equals(locked.get("status")) || ((Number) locked.get("generation")).longValue() != generation) return;
+                ActivationService.cancelQuizzes(jdbc, activationId, "CALL_ENDED");
             jdbc.update("""
                 UPDATE activation SET status='STOPPED',sdk_status='STOPPED',stopped_at=clock_timestamp(),
                     call_end_confirmed_at=COALESCE(call_end_confirmed_at,?),generation=generation+1
                 WHERE id=? AND generation=? AND status <> 'STOPPED'
                 """, java.sql.Timestamp.from(lifecycle.endedAt() == null ? lifecycle.observedAt() : lifecycle.endedAt()), activationId, generation);
+            });
             return;
         }
         var snapshot = meet.roster(lifecycle.roomId(), call);
@@ -55,6 +60,13 @@ public final class RosterReconciler {
             }
             jdbc.update("UPDATE activation SET room_id=?,roster_version=?,roster_observed_at=? WHERE id=?",
                     snapshot.roomId(), snapshot.version(), java.sql.Timestamp.from(snapshot.capturedAt()), activationId);
+            jdbc.update("""
+                INSERT INTO question_participant(question_id,subject_id)
+                SELECT question.id,member.subject_id FROM question JOIN quiz ON quiz.id=question.quiz_id
+                JOIN activation_member member ON member.activation_id=quiz.activation_id
+                WHERE quiz.activation_id=? AND quiz.state='RUNNING' AND question.state='OPEN' AND member.present=true
+                ON CONFLICT DO NOTHING
+                """, activationId);
         });
     }
 }

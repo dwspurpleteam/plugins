@@ -11,6 +11,27 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class ApiErrors extends ResponseEntityExceptionHandler {
+    @Override protected ResponseEntity<Object> handleHttpMessageNotReadable(org.springframework.http.converter.HttpMessageNotReadableException exception,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof RequestBoundaryFilter.BodyLimitExceeded) return createResponseEntity(null, headers, HttpStatusCode.valueOf(413), request);
+            cause = cause.getCause();
+        }
+        return createResponseEntity(null, headers, HttpStatusCode.valueOf(400), request);
+    }
+    @ExceptionHandler(ru.itmo.plugins.quiz.application.QuizFailure.class)
+    ResponseEntity<Object> domain(ru.itmo.plugins.quiz.application.QuizFailure failure, WebRequest request) {
+        var problem = ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(failure.status()), "Request cannot be served");
+        problem.setProperty("code", failure.getMessage());
+        problem.setProperty("requestId", request.getAttribute("correlationId", WebRequest.SCOPE_REQUEST));
+        problem.setProperty("retryable", failure.status() == 503);
+        return ResponseEntity.status(failure.status()).header("Cache-Control", "no-store").body(problem);
+    }
+    @ExceptionHandler(ru.itmo.plugins.quiz.domain.DefinitionParser.InvalidDefinition.class)
+    ResponseEntity<Object> definition(ru.itmo.plugins.quiz.domain.DefinitionParser.InvalidDefinition failure, WebRequest request) {
+        return domain(new ru.itmo.plugins.quiz.application.QuizFailure(422, "INVALID_DEFINITION"), request);
+    }
     @Override protected ResponseEntity<Object> createResponseEntity(Object body, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
         var problem = ProblemDetail.forStatusAndDetail(status, "Request cannot be served");
