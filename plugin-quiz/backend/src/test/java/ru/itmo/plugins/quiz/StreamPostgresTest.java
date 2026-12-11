@@ -26,7 +26,7 @@ import ru.itmo.plugins.quiz.web.EventController;
 @Tag("postgres")
 class StreamPostgresTest {
     @Configuration(proxyBeanMethods=false) @EnableAutoConfiguration
-    @Import({SecurityConfiguration.class, EventController.class, NotificationHub.class})
+    @Import({SecurityConfiguration.class, EventController.class, NotificationHub.class, ru.itmo.plugins.quiz.configuration.AuthoringConfiguration.class, ru.itmo.plugins.quiz.web.AuthoringController.class, ru.itmo.plugins.quiz.web.RuntimeController.class, ru.itmo.plugins.quiz.web.QueryController.class, ru.itmo.plugins.quiz.web.ApiErrors.class})
     static class Fixture {
         @Bean MeetContextClient meet() { return mock(MeetContextClient.class); }
         @Bean ActivationService activations() { return mock(ActivationService.class); }
@@ -84,6 +84,39 @@ class StreamPostgresTest {
                     assertEquals("",pool.submit(() -> frame(reader)).get(3,TimeUnit.SECONDS));
                 }
                 assertEquals(0,hub.activeStreams());
+            }
+        }
+    }
+    @Test void sandboxBrowsersUseRealSdkRestPostgresAndSse() throws Exception {
+        try (var postgres = new PostgreSQLContainer("postgres:17.7-alpine")) {
+            postgres.start(); var app = new SpringApplication(Fixture.class);
+            try (var context = app.run("--server.port=0", "--spring.datasource.url="+postgres.getJdbcUrl(),
+                    "--spring.datasource.username="+postgres.getUsername(), "--spring.datasource.password="+postgres.getPassword(),
+                    "--spring.flyway.user="+postgres.getUsername(), "--spring.flyway.password="+postgres.getPassword(),
+                    "--management.endpoint.health.group.readiness.include=db")) {
+                int port = ((WebServerApplicationContext)context).getWebServer().getPort();
+                UUID activation = UUID.randomUUID(); var jdbc = context.getBean(JdbcTemplate.class);
+                jdbc.update("""
+                    INSERT INTO activation(id,plugin_id,call_id,room_id,status,sdk_status,plugin_version,registry_id,
+                    immutable_control_hash,secret_fingerprint,activation_secret_ciphertext,secret_nonce,secret_key_id)
+                    VALUES (?,'quiz','call','room','ACTIVE','CONNECTED','1','local',?,?,?,?,'key')
+                    """, activation, new byte[32], new byte[32], new byte[32], new byte[12]);
+                var meet = context.getBean(MeetContextClient.class);
+                for (String actor : List.of("moderator","speaker")) {
+                    var principal = new LaunchPrincipal(activation,"call","room",actor,"quiz","device-"+actor,actor,
+                            "moderator".equals(actor) ? List.of("quiz:read","quiz:answer","quiz:manage") : List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(240),true);
+                    doReturn(principal).when(meet).verify(("moderator".equals(actor) ? "a" : "b").repeat(43),activation);
+                }
+                var process = new ProcessBuilder("node","../frontend/test/browser-integration.mjs",Integer.toString(port),activation.toString()).redirectErrorStream(true).start();
+                String output;
+                try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                    var logs = pool.submit(() -> new String(process.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+                    if (!process.waitFor(120,TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Browser integration timed out"); }
+                    output = logs.get(5,TimeUnit.SECONDS);
+                } finally { process.destroyForcibly(); }
+                assertEquals(0,process.exitValue(),output); System.out.println(output);
+                assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM answer",Integer.class));
+                assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM quiz",String.class));
             }
         }
     }

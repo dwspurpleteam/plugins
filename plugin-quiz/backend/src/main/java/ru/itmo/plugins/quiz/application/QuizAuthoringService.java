@@ -92,7 +92,7 @@ public final class QuizAuthoringService {
     }
     public Map<String, Object> export(LaunchPrincipal principal, UUID id) {
         CommandReceiptStore.require(principal, "quiz:manage");
-        return transactions.execute(status -> { receipts.lock(principal); return parser.export(load(quiz(principal, id, false))); });
+        return transactions.execute(status -> { receipts.lock(principal); var row = quiz(principal, id, false); if ("DRAFT".equals(row.get("state"))) throw new QuizFailure(409, "NOT_READY"); return parser.export(load(row)); });
     }
     public Map<String, Object> validate(LaunchPrincipal principal, Map<String, Object> input) {
         CommandReceiptStore.require(principal, "quiz:manage"); fields(input, Set.of("definition"));

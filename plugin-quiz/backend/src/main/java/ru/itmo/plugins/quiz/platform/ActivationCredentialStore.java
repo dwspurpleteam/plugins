@@ -40,6 +40,7 @@ public final class ActivationCredentialStore implements AutoCloseable {
             }
         } catch (Exception exception) { close(); throw unavailable(); }
     }
+    public String activeKeyId() { return activeKey; }
     public synchronized Encrypted encrypt(UUID activationId, String callId, String secret) {
         if (secret == null || secret.isEmpty() || secret.length() > 4096) throw unavailable();
         byte[] nonce = new byte[12]; random.nextBytes(nonce);

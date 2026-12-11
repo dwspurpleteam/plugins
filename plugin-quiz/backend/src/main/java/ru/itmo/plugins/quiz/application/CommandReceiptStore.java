@@ -30,7 +30,6 @@ public final class CommandReceiptStore {
         byte[] hash = hash(Map.of("kind", kind, "payload", payload));
         Outcome outcome = transactions.execute(status -> {
             lock(principal);
-            if (!principal.expiresAt().isAfter(java.time.Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");
             var receipts = jdbc.queryForList("SELECT kind,payload_hash,http_status,outcome_code,result_json::text FROM command_receipt WHERE activation_id=? AND subject_id=? AND request_id=?",
                     principal.activationId(), principal.subjectId(), request);
             if (!receipts.isEmpty()) {
@@ -56,6 +55,7 @@ public final class CommandReceiptStore {
         var rows = jdbc.queryForList("SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE", principal.activationId());
         if (rows.size() != 1) throw new QuizFailure(404, "ACTIVATION_NOT_FOUND");
         var row = rows.getFirst();
+        if (!principal.expiresAt().isAfter(java.time.Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");
         if (!"ACTIVE".equals(row.get("status")) || !principal.callId().equals(row.get("call_id")) || !principal.roomId().equals(row.get("room_id"))) {
             throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
         }

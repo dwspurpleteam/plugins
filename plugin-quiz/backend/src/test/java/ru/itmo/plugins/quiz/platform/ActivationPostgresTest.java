@@ -40,6 +40,16 @@ class ActivationPostgresTest {
                 assertThrows(ActivationService.Conflict.class, () -> service.prepare(id, "other", "1", "local", "secret", Map.of()));
                 assertThrows(ActivationService.Conflict.class, () -> service.prepare(id, "call", "2", "local", "secret", Map.of()));
                 assertThrows(ActivationService.Conflict.class, () -> service.stop(id, "call", "wrong-secret"));
+                Path nextKey=temp.resolve("next");byte[] keyBytes=new byte[32];java.util.Arrays.fill(keyBytes,(byte)1);Files.writeString(nextKey,Base64.getEncoder().encodeToString(keyBytes));
+                try(var rotation=new ActivationCredentialStore(new QuizProperties.Encryption("next",Map.of("primary",key,"next",nextKey)))) {
+                    var rotated=new ActivationService(jdbc,new TransactionTemplate(new DataSourceTransactionManager(data)),rotation);
+                    assertEquals("secret",rotated.credential(id,first.generation()));
+                    assertEquals("next",jdbc.queryForObject("SELECT secret_key_id FROM activation WHERE id=?",String.class,id));
+                    assertFalse(java.util.Arrays.equals(nonce,jdbc.queryForObject("SELECT secret_nonce FROM activation WHERE id=?",byte[].class,id)));
+                }
+                try(var nextOnly=new ActivationCredentialStore(new QuizProperties.Encryption("next",Map.of("next",nextKey)))) {
+                    assertEquals("secret",new ActivationService(jdbc,new TransactionTemplate(new DataSourceTransactionManager(data)),nextOnly).credential(id,first.generation()));
+                }
                 assertTrue(service.connected(id, first.generation()));
                 var stopped = service.stop(id, "call", "secret");
                 assertEquals(stopped, service.stop(id, "call", "secret"));

@@ -5,6 +5,15 @@ export class ApiFailure extends Error {
   readonly code: string;
   constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
 }
+export class ResponseScope {
+  private epoch = 0;
+  invalidate():void { this.epoch++; }
+  async run<T>(work:()=>Promise<T>):Promise<T> {
+    const epoch=this.epoch; const value=await work();
+    if (epoch!==this.epoch) throw new ApiFailure(409,'STALE_RESPONSE');
+    return value;
+  }
+}
 export interface OwnAnswer { questionId: string; optionIds: string[]; revision: number; acceptedAt: string }
 export interface Feedback { status: string; correctOptionIds: string[] }
 export interface SafeQuestion { id: string; ordinal: number; text: string; choiceType: 'SINGLE' | 'MULTIPLE'; options: { id: string; text: string }[]; state: 'OPEN' | 'CLOSED'; openedAt: string; deadline: string | null; closeReason: string | null }
@@ -51,6 +60,7 @@ export class QuizApi {
   private context: SecureLaunchContext | null = null; private refreshing: Promise<SecureLaunchContext> | null = null;
   private controllers = new Set<AbortController>(); private closed = false;
   onContextChange: () => void = () => {};
+  onAccessDenied: () => void = () => {};
   constructor(sdk: PluginSdk, trustedHostOrigin: string) { this.sdk = sdk; this.origin = trustedHostOrigin; }
   async launch(force = false): Promise<SecureLaunchContext> {
     if (this.closed) throw new ApiFailure(503, 'SESSION_CLOSED');
@@ -81,6 +91,7 @@ export class QuizApi {
           headers: {Authorization:'Bearer '+context.accessToken, ...(serialized ? {'Content-Type':'application/json'} : {})}});
         if (response.status === 401 && attempt === 0) { await this.launch(true); continue; }
         if (!response.ok) {
+          if ([401,403].includes(response.status)) { this.context=null; this.onAccessDenied(); }
           const problem = await response.json().catch(() => ({}));
           throw new ApiFailure(response.status, typeof problem.code === 'string' && /^[A-Z_]{1,100}$/.test(problem.code) ? problem.code : 'REQUEST_FAILED');
         }
@@ -98,7 +109,10 @@ export class QuizApi {
     const expiry = setTimeout(abort, Math.max(1, Date.parse(context.expiresAt)-Date.now()-10000));
     try {
       const response = await fetch(this.url(context,'/events'), {signal:controller.signal, credentials:'omit', cache:'no-store', redirect:'error', headers:{Authorization:'Bearer '+context.accessToken, Accept:'text/event-stream'}});
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) throw new ApiFailure(response.status,'STREAM_UNAVAILABLE');
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) {
+        if ([401,403].includes(response.status)) { this.context=null; this.onAccessDenied(); }
+        throw new ApiFailure(response.status,'STREAM_UNAVAILABLE');
+      }
       connected(true); reader = response.body.getReader(); const decoder = new TextDecoder(); const parser = new SseParser(); hint();
       for (;;) {
         const part = await reader.read(); if (part.done) break;

@@ -19,11 +19,15 @@ public final class NotificationHub implements SmartLifecycle {
     private final MeetContextClient meet;
     private final JdbcTemplate jdbc;
     private final SingletonFence fence;
+    private final io.micrometer.core.instrument.MeterRegistry metrics;
     private final ConcurrentMap<UUID, Session> sessions = new ConcurrentHashMap<>();
     private ScheduledExecutorService clock;
     private ThreadPoolExecutor sends, checks;
     private volatile boolean running;
-    public NotificationHub(MeetContextClient meet, JdbcTemplate jdbc, SingletonFence fence) { this.meet = meet; this.jdbc = jdbc; this.fence = fence; }
+    public NotificationHub(MeetContextClient meet, JdbcTemplate jdbc, SingletonFence fence, io.micrometer.core.instrument.MeterRegistry metrics) {
+        this.meet = meet; this.jdbc = jdbc; this.fence = fence; this.metrics = metrics;
+        metrics.gauge("quiz.streams.active", sessions, Map::size);
+    }
     @Override public synchronized void start() {
         if (running) return;
         sends = pool("quiz-sse-send", 8, 128); checks = pool("quiz-sse-auth", 8, 512);
@@ -37,7 +41,7 @@ public final class NotificationHub implements SmartLifecycle {
     public synchronized SseEmitter open(LaunchPrincipal principal, String grant) {
         if (!running || !fence.isRunning()) throw new QuizFailure(503, "RUNTIME_UNAVAILABLE");
         if (sessions.size() >= 512 || sessions.values().stream().filter(s -> s.principal.activationId().equals(principal.activationId()) && s.principal.subjectId().equals(principal.subjectId())).count() >= 4)
-            throw new QuizFailure(429, "STREAM_LIMIT");
+            { metrics.counter("quiz.streams.rejected", "reason", "limit").increment(); throw new QuizFailure(429, "STREAM_LIMIT"); }
         long remaining = Duration.between(Instant.now(), principal.expiresAt()).toMillis();
         if (remaining <= 0) throw new QuizFailure(401, "GRANT_EXPIRED");
         var session = new Session(principal, grant, new SseEmitter(remaining));
@@ -76,7 +80,7 @@ public final class NotificationHub implements SmartLifecycle {
                     || !fresh.participantIdentity().equals(p.participantIdentity()) || !fresh.role().equals(p.role())
                     || !Set.copyOf(fresh.permissions()).equals(Set.copyOf(p.permissions()))) { s.close(); return; }
             if (!s.closed.get()) s.verified = Instant.now();
-        } catch (RuntimeException unavailableOrRevoked) { s.close(); }
+        } catch (RuntimeException unavailableOrRevoked) { metrics.counter("quiz.streams.verification", "outcome", "failed").increment(); s.close(); }
         finally { s.checking.set(false); }
     }
     private void flush(Session s) {
@@ -102,7 +106,7 @@ public final class NotificationHub implements SmartLifecycle {
             else data.put("viewVersion", Map.of("controlVersion", control, "answerRevision", row.get("revision")));
             data.put("reason", ending ? "ACTIVATION_STOPPED" : initial ? "SYNC" : changed ? "CONTROL_CHANGED" : "HEARTBEAT");
             if (s.closed.get()) return;
-            s.emitter.send(SseEmitter.event().name(type).id(eventId).data(data)); s.lastSend = Instant.now();
+            s.emitter.send(SseEmitter.event().name(type).id(eventId).data(data)); s.lastSend = Instant.now(); metrics.counter("quiz.streams.events", "type", type).increment();
             if (ending) s.close();
         } catch (Exception failure) { s.close(); }
         finally { s.sending.set(false); }

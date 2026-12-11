@@ -160,6 +160,25 @@ class AuthoringPostgresTest {
                 assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM question WHERE quiz_id=? AND state='NOT_OPENED'", Integer.class, restricted));
                 assertEquals("QUIZ_FINISHED", jdbc.queryForObject("SELECT close_reason FROM question WHERE id=?", String.class, restrictedQuestion));
 
+                for (int attempt=0; attempt<10; attempt++) {
+                    UUID racing = UUID.fromString((String) service.create(principal, Map.of("requestId", UUID.randomUUID().toString(), "format", "authoring-v1", "saveAs", "READY", "definition", complete())).get("quizId"));
+                    commands.command(principal, Map.of("requestId", UUID.randomUUID().toString(), "quizId", racing.toString(), "type", "START", "expectedControlVersion", 0));
+                    UUID rq = jdbc.queryForObject("SELECT current_question_id FROM quiz WHERE id=?",UUID.class,racing);
+                    UUID ro = jdbc.queryForObject("SELECT id FROM question_option WHERE question_id=? ORDER BY ordinal LIMIT 1",UUID.class,rq);
+                    var raceAnswer = Map.<String,Object>of("requestId",UUID.randomUUID().toString(),"quizId",racing.toString(),"questionId",rq.toString(),"optionIds",List.of(ro.toString()),"expectedAnswerRevision",0);
+                    try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                        var gate=new java.util.concurrent.CyclicBarrier(2);
+                        var submitted=pool.submit(() -> {gate.await();try {answers.answer(principal,raceAnswer);return "OK";}catch(QuizFailure failure){return failure.getMessage();}});
+                        var closed=pool.submit(() -> {gate.await();return commands.command(principal,Map.of("requestId",UUID.randomUUID().toString(),"quizId",racing.toString(),"type","CLOSE_QUESTION","expectedControlVersion",1));});
+                        String decision=submitted.get(5,java.util.concurrent.TimeUnit.SECONDS);closed.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                        assertTrue(List.of("OK","QUESTION_CLOSED").contains(decision));
+                        assertEquals("OK".equals(decision)?1:0,jdbc.queryForObject("SELECT count(*) FROM answer WHERE question_id=?",Integer.class,rq));
+                        assertEquals("OK".equals(decision)?3L:2L,jdbc.queryForObject("SELECT state_version FROM quiz WHERE id=?",Long.class,racing));
+                        if("OK".equals(decision))assertEquals(1,answers.answer(principal,raceAnswer).get("answerRevision"));
+                        else assertEquals(decision,assertThrows(QuizFailure.class,()->answers.answer(principal,raceAnswer)).getMessage());
+                    }
+                    commands.command(principal,Map.of("requestId",UUID.randomUUID().toString(),"quizId",racing.toString(),"type","FINISH","expectedControlVersion",2));
+                }
                 // Retry from a newly constructed service on the same DB returns the original receipt.
                 var restarted = new QuizAuthoringService(jdbc, tx, new CommandReceiptStore(jdbc, tx));
                 assertEquals(created, restarted.create(principal, create));

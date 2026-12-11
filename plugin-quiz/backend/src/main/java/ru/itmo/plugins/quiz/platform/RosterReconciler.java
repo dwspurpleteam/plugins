@@ -63,6 +63,7 @@ public final class RosterReconciler {
             }
             jdbc.update("UPDATE activation SET room_id=?,roster_version=?,roster_observed_at=? WHERE id=?",
                     snapshot.roomId(), snapshot.version(), java.sql.Timestamp.from(snapshot.capturedAt()), activationId);
+            jdbc.queryForList("SELECT id FROM quiz WHERE activation_id=? AND state='RUNNING' FOR UPDATE", activationId);
             int admitted = jdbc.update("""
                 INSERT INTO question_participant(question_id,subject_id)
                 SELECT question.id,member.subject_id FROM question JOIN quiz ON quiz.id=question.quiz_id

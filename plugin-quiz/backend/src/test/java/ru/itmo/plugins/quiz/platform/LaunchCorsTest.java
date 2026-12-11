@@ -29,6 +29,12 @@ class LaunchCorsTest {
                     .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
             mvc.perform(get(path).header("Origin", "null").requestAttr("correlationId", "test"))
                     .andExpect(status().isUnauthorized());
+            mvc.perform(get("/assets/test.js").header("Origin", "null"))
+                    .andExpect(status().isNotFound()).andExpect(header().string("Access-Control-Allow-Origin", "null"));
+            mvc.perform(get("/assets/test.js").header("Origin", "https://evil.example"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/assets/test.js").header("Origin", "null").requestAttr("correlationId", "test"))
+                    .andExpect(status().isUnauthorized());
             mvc.perform(post("/control").header("Origin", "null").requestAttr("correlationId", "test"))
                     .andExpect(status().isUnauthorized()).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
         }

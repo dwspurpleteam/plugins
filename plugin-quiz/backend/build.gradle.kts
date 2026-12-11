@@ -84,6 +84,9 @@ tasks.test {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 val postgresTest = tasks.register<Test>("postgresTest") {
+    dependsOn(frontendBuild) // Browser integration exercises the packaged UI through an opaque sandbox.
+    inputs.file(frontendDir.file("test/browser-integration.mjs"))
+    inputs.dir(frontendDir.dir("dist"))
     description = "Requires Docker; verifies real PostgreSQL migrations, fencing and runtime."
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath

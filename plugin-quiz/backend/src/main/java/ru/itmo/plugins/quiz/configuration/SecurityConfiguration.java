@@ -27,7 +27,7 @@ public class SecurityConfiguration {
         cors.setExposedHeaders(java.util.List.of("X-Correlation-ID"));
         cors.setMaxAge(300L);
         CorsConfigurationSource source = request -> request.getRequestURI().matches(
-                "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?") ? cors : null;
+                "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?|/|/index\\.html|/web-platforms\\.json|/assets/[A-Za-z0-9_.-]+") ? cors : null;
         http.cors(config -> config.configurationSource(source));
         return http
                 .csrf(csrf -> csrf.disable()) // No cookie/session authentication; Bearer-only requests, never cookie/session credentials.
@@ -37,6 +37,7 @@ public class SecurityConfiguration {
                         .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC
                                 && Boolean.TRUE.equals(request.getAttribute("quizStreamAuthorized"))
                                 && request.getRequestURI().matches("/api/v1/activations/[0-9a-fA-F-]{36}/events")).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/*", "/web-platforms.json").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/quizzes/*/export",

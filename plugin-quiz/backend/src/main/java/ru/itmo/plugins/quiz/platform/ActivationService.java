@@ -75,8 +75,21 @@ public final class ActivationService {
         var rows = jdbc.queryForList("SELECT * FROM activation WHERE id=? AND generation=? AND status <> 'STOPPED'", id, generation);
         if (rows.size() != 1) throw new Conflict("ACTIVATION_STOPPED");
         var row = rows.getFirst();
-        return credentials.decrypt(id, (String) row.get("call_id"), new ActivationCredentialStore.Encrypted(
+        String plaintext = credentials.decrypt(id, (String) row.get("call_id"), new ActivationCredentialStore.Encrypted(
                 (String) row.get("secret_key_id"), (byte[]) row.get("secret_nonce"), (byte[]) row.get("activation_secret_ciphertext")));
+        if (!credentials.activeKeyId().equals(row.get("secret_key_id"))) {
+            // Rotation on bounded startup/recovery work; crypto only, no SDK/HTTP under the lock.
+            transactions.executeWithoutResult(status -> {
+                var current = lock(id);
+                if ("STOPPED".equals(current.get("status")) || ((Number) current.get("generation")).longValue() != generation) throw new Conflict("ACTIVATION_STOPPED");
+                if (!credentials.activeKeyId().equals(current.get("secret_key_id"))) {
+                    var rotated = credentials.encrypt(id, (String) current.get("call_id"), plaintext);
+                    jdbc.update("UPDATE activation SET secret_key_id=?,secret_nonce=?,activation_secret_ciphertext=? WHERE id=?",
+                            rotated.keyId(),rotated.nonce(),rotated.ciphertext(),id);
+                }
+            });
+        }
+        return plaintext;
     }
     public java.util.List<State> recoverable() {
         return jdbc.query("SELECT id,call_id,status,generation FROM activation WHERE status <> 'STOPPED' ORDER BY created_at",
@@ -93,6 +106,7 @@ public final class ActivationService {
         });
     }
     public static void cancelQuizzes(JdbcTemplate jdbc, UUID activation, String reason) {
+        jdbc.queryForList("SELECT id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING') ORDER BY id FOR UPDATE", activation);
         var now = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class);
         jdbc.update("""
             UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=?

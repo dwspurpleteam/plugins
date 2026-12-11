@@ -73,7 +73,7 @@ public final class TemplateService {
     }
     public Map<String, Object> export(LaunchPrincipal principal, UUID id) {
         CommandReceiptStore.require(principal, "quiz:manage");
-        return transactions.execute(status -> { receipts.lock(principal); return parser.export(definition(row(principal, id, false))); });
+        return transactions.execute(status -> { receipts.lock(principal); var row = row(principal, id, false); if ("DRAFT".equals(row.get("state"))) throw new QuizFailure(409, "NOT_READY"); return parser.export(definition(row)); });
     }
     public Map<String, Object> list(LaunchPrincipal principal, String cursor, int limit) {
         CommandReceiptStore.require(principal, "quiz:manage");

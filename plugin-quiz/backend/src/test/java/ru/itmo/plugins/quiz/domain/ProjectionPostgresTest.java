@@ -72,6 +72,36 @@ class ProjectionPostgresTest {
                     assertEquals(404, assertThrows(QuizFailure.class, () -> queries.results(participant, quiz, UUID.randomUUID())).status());
                     assertEquals(accepted.get("answerRevision"), answers.answer(participant, Map.of("requestId", accepted.get("requestId"), "quizId", quiz.toString(), "questionId", question, "optionIds", List.of(option), "expectedAnswerRevision", 0)).get("answerRevision"));
                 }
+                var graded = Map.of("text","Graded","choiceType","SINGLE","options",List.of(Map.of("text","A","correct",true),Map.of("text","B")));
+                var ungraded = Map.of("text","Ungraded","choiceType","SINGLE","options",List.of(Map.of("text","X"),Map.of("text","Y")));
+                var historyDefinition=Map.of("title","History","questions",List.of(graded,ungraded,graded,graded,graded,graded,graded),"rules",Map.of("timerMode","MANUAL","allowChange",true,"revealPolicy","AFTER_QUESTION"));
+                UUID historyQuiz=UUID.fromString((String)author.create(moderator,Map.of("requestId",id(),"format","authoring-v1","saveAs","READY","definition",historyDefinition)).get("quizId"));
+                commands.command(moderator,command(historyQuiz,"START",0));
+                for(int index=0;index<7;index++) {
+                    var current=(ParticipantSnapshot)queries.state(participant,historyQuiz);
+                    if(index<2) {
+                        var input=Map.<String,Object>of("requestId",id(),"quizId",historyQuiz.toString(),"questionId",current.currentQuestion().id(),"optionIds",List.of(current.currentQuestion().options().getFirst().id()),"expectedAnswerRevision",0);
+                        var foreign=new HashMap<>(input);foreign.put("requestId",id());foreign.put("optionIds",List.of(UUID.randomUUID().toString()));
+                        assertEquals(422,assertThrows(QuizFailure.class,()->answers.answer(participant,foreign)).status());
+                        answers.answer(participant,input);
+                    }
+                    commands.command(moderator,command(historyQuiz,"CLOSE_QUESTION",1+index*2));
+                    if(index==5) {
+                        var page=(ParticipantSnapshot)queries.state(participant,historyQuiz);assertEquals(5,page.feedbackHistory().size());assertTrue(page.historyPage().hasMore());assertEquals(2,page.historyPage().nextBeforeOrdinal());
+                        assertEquals(1,queries.history(participant,historyQuiz,2,20).items().size());
+                    }
+                    if(index<6)commands.command(moderator,command(historyQuiz,"NEXT_QUESTION",2+index*2));
+                }
+                commands.command(moderator,command(historyQuiz,"FINISH",14));
+                @SuppressWarnings("unchecked")var personal=(Map<String,Object>)queries.results(participant,historyQuiz,null);
+                assertEquals(6L,personal.get("denominator"));assertEquals(17,personal.get("percentage"));assertEquals(1L,personal.get("ungradedCount"));assertEquals(5L,personal.get("unansweredCount"));
+                UUID noKey=jdbc.queryForObject("SELECT id FROM question WHERE quiz_id=? AND ordinal=1",UUID.class,historyQuiz);
+                @SuppressWarnings("unchecked")var modResults=(Map<String,Object>)queries.results(moderator,historyQuiz,noKey);
+                @SuppressWarnings("unchecked")var questionStats=(Map<String,Object>)((Map<?,?>)modResults.get("questionDetail")).get("stats");assertNull(questionStats.get("correctCount"));assertEquals(1L,questionStats.get("ungradedCount"));
+                UUID cancelled=UUID.fromString((String)author.create(moderator,Map.of("requestId",id(),"format","authoring-v1","saveAs","READY","definition",historyDefinition)).get("quizId"));
+                commands.command(moderator,command(cancelled,"START",0));commands.command(moderator,command(cancelled,"CLOSE_QUESTION",1));commands.command(moderator,command(cancelled,"NEXT_QUESTION",2));
+                tx.executeWithoutResult(status -> {jdbc.queryForMap("SELECT id FROM activation WHERE id=? FOR UPDATE",activation);ActivationService.cancelQuizzes(jdbc,activation,"ACTIVATION_STOPPED");});
+                var cancelledView=(ParticipantSnapshot)queries.state(participant,cancelled);assertNull(cancelledView.feedback());assertNotNull(cancelledView.feedbackHistory().get(1).feedback());assertNull(cancelledView.feedbackHistory().getFirst().feedback());assertEquals(Map.of("hidden",true),cancelledView.personalResult());
                 assertEquals(404, assertThrows(QuizFailure.class, () -> queries.state(participant, UUID.randomUUID())).status());
                 assertEquals(422, assertThrows(QuizFailure.class, () -> queries.history(participant, UUID.randomUUID(), null, 21)).status());
             }

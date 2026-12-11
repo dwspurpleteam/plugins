@@ -26,7 +26,7 @@ public class AuthoringController {
     @PostMapping("/quizzes/{quizId}/ready")
     Map<String, Object> ready(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID quizId, @RequestBody Map<String, Object> body) { return quizzes.ready(principal, quizId, body); }
     @GetMapping("/quizzes/{quizId}/export")
-    Map<String, Object> export(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID quizId) { return quizzes.export(principal, quizId); }
+    Map<String, Object> export(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID quizId, jakarta.servlet.http.HttpServletResponse response) { response.setHeader("Content-Disposition", "attachment; filename=\"quiz.json\"; filename*=UTF-8''quiz.json"); return quizzes.export(principal, quizId); }
     @PostMapping("/quiz/validate")
     Map<String, Object> validate(@AuthenticationPrincipal LaunchPrincipal principal, @RequestBody Map<String, Object> body) { return quizzes.validate(principal, body); }
     @GetMapping("/library/templates")
@@ -40,5 +40,5 @@ public class AuthoringController {
     @PostMapping("/library/templates/{templateId}/delete")
     Map<String, Object> deleteTemplate(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID templateId, @RequestBody Map<String, Object> body) { return templates.delete(principal, templateId, body); }
     @GetMapping("/library/templates/{templateId}/export")
-    Map<String, Object> exportTemplate(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID templateId) { return templates.export(principal, templateId); }
+    Map<String, Object> exportTemplate(@AuthenticationPrincipal LaunchPrincipal principal, @PathVariable UUID templateId, jakarta.servlet.http.HttpServletResponse response) { response.setHeader("Content-Disposition", "attachment; filename=\"quiz.json\"; filename*=UTF-8''quiz.json"); return templates.export(principal, templateId); }
 }

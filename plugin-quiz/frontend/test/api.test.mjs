@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {QuizApi,SseParser,newerSnapshot} from '../src/api.ts';
+import {QuizApi,ResponseScope,SseParser,newerSnapshot} from '../src/api.ts';
+
+test('role quiz and session invalidation rejects previously authorized delayed data',async()=>{
+ const scope=new ResponseScope();let finish;
+ const pending=scope.run(()=>new Promise(resolve=>finish=resolve));
+ scope.invalidate();finish({definition:'privileged'});await assert.rejects(pending,/STALE_RESPONSE/);
+ assert.deepEqual(await scope.run(async()=>({fresh:true})),{fresh:true});
+});
 
 const launch = token => ({schemaVersion:1,activationId:'799f032c-0260-4b80-b9ad-7b05ab39a2cb',roomId:'room',runtimeCallId:'call',subjectId:'own',permissions:['quiz:read'],apiBaseUrl:'/apps/plugin-quiz/api/v1',accessToken:token.repeat(43),expiresAt:new Date(Date.now()+120000).toISOString(),launchParams:{call:{id:'call'},user:{id:'own',displayName:'A',isGuest:false},session:{id:'device'}}});
 const sdk = values => ({getLaunchContext:async()=>values.length>1 ? values.shift() : values[0],getLaunchParams:async()=>({}),destroy(){this.destroyed=true;}});
@@ -32,6 +39,11 @@ test('technical retry reuses serialized mutation while unsafe API bases never re
  const bad=new QuizApi(sdk([{...launch('a'),apiBaseUrl:'https://evil.example'}]),'https://meet.example');
  await assert.rejects(bad.request('/state'),/INVALID_API_BASE/);assert.equal(calls.length,2);bad.destroy();
  } finally {api.destroy();globalThis.fetch=original;}
+});
+test('a current permission denial invalidates previously displayed privileged state immediately',async()=>{
+ const original=globalThis.fetch; const api=new QuizApi(sdk([launch('a')]),'https://meet.example');let revoked=0;
+ api.onAccessDenied=()=>revoked++;globalThis.fetch=async()=>Response.json({code:'ACCESS_DENIED'},{status:403});
+ try{await assert.rejects(api.request('/library/templates'),/ACCESS_DENIED/);assert.equal(revoked,1);}finally{api.destroy();globalThis.fetch=original;}
 });
 test('destroy aborts pending requests and prevents late grant completion from reopening a session',async()=>{
  const original=globalThis.fetch; const bridge=sdk([launch('a')]); const api=new QuizApi(bridge,'https://meet.example'); let started;

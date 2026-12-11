@@ -21,13 +21,13 @@ class SecurityBoundaryTest {
     @Import(SecurityConfiguration.class)
     static class Config { }
 
-    @Test void noBrowserOrControlOperationIsOpenedBeforeRealMeetIntegration() throws Exception {
+    @Test void businessControlAndActuatorRemainClosedWithoutTrustedAuthentication() throws Exception {
         try (var context = new AnnotationConfigWebApplicationContext()) {
             context.setServletContext(new MockServletContext());
             context.register(Config.class);
             context.refresh();
             var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
-            for (String path : new String[]{"/", "/assets/example.js", "/api/v1/activations/a/state", "/control", "/actuator/env"}) {
+            for (String path : new String[]{"/api/v1/activations/a/state", "/control", "/actuator/env"}) {
                 mvc.perform(get(path).header("Origin", "null").requestAttr("correlationId", "test-request"))
                         .andExpect(status().isUnauthorized())
                         .andExpect(content().contentType("application/problem+json"))

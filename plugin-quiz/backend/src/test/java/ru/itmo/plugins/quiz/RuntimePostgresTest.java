@@ -59,7 +59,7 @@ class RuntimePostgresTest {
                     assertThat(health.headers().firstValue("X-Correlation-ID")).isPresent();
                     assertThatThrownBy(() -> SpringApplication.run(PluginQuizApplication.class, args))
                             .hasRootCauseMessage("Another Quiz backend owns the singleton fence");
-                    for (String path : new String[]{"/control", "/api/v1/activations/anything/state", "/actuator/env", "/"}) {
+                    for (String path : new String[]{"/control", "/api/v1/activations/anything/state", "/actuator/env"}) {
                         var denied = get(http, port, path);
                         assertThat(denied.statusCode()).isIn(401, 403);
                         assertThat(denied.body()).contains("requestId", "AUTHENTICATION_REQUIRED");

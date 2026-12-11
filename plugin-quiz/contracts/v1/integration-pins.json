@@ -76,7 +76,7 @@
     },
     "meetSecureHost": {
       "ref": "feature/42/quiz-host-backend",
-      "commit": "29a29866",
+      "commit": "29a298666bdbba0b4aa4b745d0486ac10e336421",
       "runtimeCommit": "bebec0ec61b67f2ad2e42a1701d9ca1675eb2747",
       "deployed": false
     },

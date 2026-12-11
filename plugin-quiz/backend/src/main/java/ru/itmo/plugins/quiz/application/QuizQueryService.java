@@ -70,6 +70,7 @@ public final class QuizQueryService {
         });
     }
     private Map<String, Object> activation(LaunchPrincipal principal) {
+        if (!principal.expiresAt().isAfter(Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");
         var rows = jdbc.queryForList("SELECT * FROM activation WHERE id=? AND call_id=? AND room_id=? AND status='ACTIVE'", principal.activationId(), principal.callId(), principal.roomId());
         if (rows.size() != 1) throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH"); return rows.getFirst();
     }
@@ -139,7 +140,7 @@ public final class QuizQueryService {
         for (String column : List.of("expected_count", "answered_count", "correct_count", "partial_count", "incorrect_count", "ungraded_count")) {
             String[] words = column.split("_"); String name = words[0] + Character.toUpperCase(words[1].charAt(0)) + words[1].substring(1);
             long value = rows.stream().mapToLong(r -> number(r, column)).sum();
-            result.put(name, question != null && c.key(question).isEmpty() && Set.of("correct_count", "partial_count", "incorrect_count").contains(column) ? null : value);
+            result.put(name, (question != null ? c.key(question).isEmpty() : c.questions.stream().allMatch(q -> c.key(q).isEmpty())) && Set.of("correct_count", "partial_count", "incorrect_count").contains(column) ? null : value);
         }
         result.put("pendingCount", ((Number) result.get("expectedCount")).longValue() - ((Number) result.get("answeredCount")).longValue());
         if (detail) {

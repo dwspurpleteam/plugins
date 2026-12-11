@@ -1,0 +1,111 @@
+// Test-only HTTPS Meet bridge + proxy. The Java test supplies real REST/SSE/JDBC services;
+// Meet verification is a fixture. This does not claim a deployed platform E2E.
+import assert from 'node:assert/strict';
+import https from 'node:https';
+import http from 'node:http';
+import {readFileSync, mkdtempSync, rmSync, existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve, extname, dirname} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright-core';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+const [backendPort,activationId] = process.argv.slice(2);
+const root = fileURLToPath(new URL('../dist/',import.meta.url));
+const scratch = mkdtempSync(join(tmpdir(),'quiz-browser-'));
+const openssl = process.platform === 'win32'
+  ? resolve(dirname(execFileSync('where.exe',['git'],{encoding:'utf8'}).trim().split(/\r?\n/)[0]),'../usr/bin/openssl.exe') : 'openssl';
+let server, browser, contexts=[];
+const diagnostics=[];
+try {
+  execFileSync(openssl,['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(scratch,'key.pem'),'-out',join(scratch,'cert.pem'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=DNS:localhost'],{stdio:'ignore'});
+  const ajv = new Ajv2020({strict:false,allErrors:true}); addFormats(ajv);
+  const api = JSON.parse(readFileSync(new URL('../../contracts/v1/browser.openapi.json',import.meta.url),'utf8'));
+  ajv.addSchema(api,'urn:quiz:browser');
+  const validators = {speaker:ajv.compile({$ref:'urn:quiz:browser#/components/schemas/ParticipantSnapshot'}),moderator:ajv.compile({$ref:'urn:quiz:browser#/components/schemas/ModeratorSnapshot'})};
+  const eventValidator = ajv.compile(JSON.parse(readFileSync(new URL('../../contracts/v1/events.schema.json',import.meta.url),'utf8')));
+  let contractError = null;
+  server = https.createServer({key:readFileSync(join(scratch,'key.pem')),cert:readFileSync(join(scratch,'cert.pem'))},(req,res)=>{
+    const url = new URL(req.url,'https://localhost');
+    if(url.pathname.startsWith('/apps/plugin-quiz/api/')) {
+      const proxy = http.request({hostname:'localhost',port:backendPort,path:req.url.replace('/apps/plugin-quiz',''),method:req.method,headers:req.headers},incoming=>{
+        if (url.pathname.endsWith('/events')) {
+          let buffer='';incoming.on('data',chunk=>{buffer+=chunk.toString();let boundary;
+            while((boundary=buffer.indexOf('\n\n'))>=0){const frame=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);const data=frame.split('\n').filter(line=>line.startsWith('data:')).map(line=>line.slice(5)).join('\n');
+              if(data)try{if(!eventValidator(JSON.parse(data)))contractError=JSON.stringify(eventValidator.errors);}catch{contractError='Invalid SSE JSON';}}
+          });
+        }
+        res.writeHead(incoming.statusCode,incoming.headers); incoming.pipe(res);
+      });
+      proxy.on('error',()=>{if(!res.headersSent)res.writeHead(503);res.end();});req.pipe(proxy);res.on('close',()=>proxy.destroy());return;
+    }
+    if(url.pathname === '/host') {
+      const actor = url.searchParams.get('actor') === 'moderator' ? 'moderator' : 'speaker';
+      const context = {schemaVersion:1,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
+        permissions:actor==='moderator'?['quiz:read','quiz:answer','quiz:manage']:['quiz:read','quiz:answer'],apiBaseUrl:'/apps/plugin-quiz/api/v1',
+        accessToken:(actor==='moderator'?'a':'b').repeat(43),expiresAt:new Date(Date.now()+180000).toISOString(),
+        launchParams:{call:{id:'call',name:'Test call'},user:{id:actor,displayName:actor,isGuest:false},session:{id:'device-'+actor}}};
+      res.setHeader('content-type','text/html');res.end(`<iframe title="quiz" sandbox="allow-scripts allow-downloads" src="/apps/plugin-quiz/?activationId=${activationId}"></iframe><script>
+        const frame=document.querySelector('iframe');const context=${JSON.stringify(context)};
+        addEventListener('message',e=>{if(e.source!==frame.contentWindow||e.origin!=='null')return;
+          if(e.data?.type==='PluginGetLaunchParams')e.source.postMessage({type:'PluginGetLaunchParamsResult',requestId:e.data.requestId,data:context.launchParams},'*');
+          if(e.data?.type==='PluginGetLaunchContext'&&e.data.activationId===context.activationId&&e.ports.length===1){const p=e.ports[0];p.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:1,requestId:e.data.requestId,nonce:e.data.nonce,data:context});p.close();}
+        });</script>`);return;
+    }
+    const name = url.pathname === '/apps/plugin-quiz/' ? 'index.html' : url.pathname.replace('/apps/plugin-quiz/','');
+    const path = resolve(root,name);
+    if(!path.startsWith(resolve(root)+ (process.platform === 'win32'?'\\':'/')) || !existsSync(path)){res.writeHead(404);res.end();return;}
+    res.setHeader('Access-Control-Allow-Origin','null');
+    res.setHeader('content-type',extname(path)==='.js'?'text/javascript':extname(path)==='.css'?'text/css':'text/html');res.end(readFileSync(path));
+  });
+  await new Promise(resolve=>server.listen(0,'localhost',resolve));
+  const origin='https://localhost:'+server.address().port;
+  browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox']});
+  for(const actor of ['moderator','speaker']) {
+    const context=await browser.newContext({ignoreHTTPSErrors:true,acceptDownloads:true});contexts.push(context);
+    const page=await context.newPage();
+    page.on('pageerror',error=>diagnostics.push(error.message));
+    page.on('console',message=>{if(message.type()==='error')diagnostics.push(message.text());});
+    page.on('requestfailed',request=>diagnostics.push(request.url()+': '+request.failure()?.errorText));
+    page.on('response',async response=>{if(response.url().includes('/state')&&response.status()===200){try{const value=await response.json();if(!validators[actor](value))contractError=JSON.stringify(validators[actor].errors);}catch{}}});
+    await page.goto(origin+'/host?actor='+actor);
+  }
+  const m=contexts[0].pages()[0].frameLocator('iframe'), p=contexts[1].pages()[0].frameLocator('iframe');
+  await m.getByRole('button',{name:'Создать вручную',exact:true}).click();
+  await m.getByLabel('Название викторины').fill('Browser quiz');
+  await m.getByRole('button',{name:'Добавить вопрос',exact:true}).click();
+  await m.getByLabel('Вопрос 1',{exact:true}).fill('A real question');
+  await m.getByLabel('Вариант 1',{exact:true}).fill('Correct answer');await m.getByLabel('Вариант 2',{exact:true}).fill('Other answer');
+  await m.getByLabel('Верный вариант 1',{exact:true}).check();
+  await m.getByRole('button',{name:'К правилам',exact:true}).click();
+  await m.getByRole('button',{name:'Сохранить викторину',exact:true}).click();
+  await m.getByRole('button',{name:'Запустить викторину',exact:true}).click();
+  await p.getByRole('radio',{name:'Correct answer',exact:true}).check();
+  await p.getByRole('button',{name:'Подтвердить',exact:true}).click();
+  await p.getByText('✓ Ответ принят',{exact:true}).waitFor();
+  const started=Date.now();
+  await m.getByText('1 / 1',{exact:true}).waitFor();
+  console.log('participant commit -> moderator visible <= '+(Date.now()-started)+'ms after participant ACK observed');
+  assert.equal(await p.getByText('Итоговая статистика').count(),0);
+  await m.getByRole('radio',{name:'Correct answer',exact:true}).check();await m.getByRole('button',{name:'Подтвердить',exact:true}).click();
+  await m.getByText('2 / 2',{exact:true}).waitFor();
+  await m.getByRole('button',{name:'Закрыть вопрос',exact:true}).click();
+  await m.getByRole('button',{name:'Завершить викторину',exact:true}).click();
+  await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
+  await m.getByRole('heading',{name:'Итоговая статистика · 100%',exact:true}).waitFor();
+  await contexts[1].pages()[0].reload();
+  await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
+  assert.equal(contractError,null,contractError);
+  console.log('PASS: independent opaque sandbox browsers + published SDK + real REST/SSE/PostgreSQL; Meet remains a test fixture');
+} catch(error) {
+  console.error(diagnostics.join('\n'));
+  for (const context of contexts) for (const page of context.pages()) for (const frame of page.frames()) {
+    if (frame.url().includes('/apps/plugin-quiz/')) console.error('Quiz rendered text:', await frame.locator('body').innerText().catch(()=>'unavailable'));
+  }
+  console.error(error.message);process.exitCode=1;
+} finally {
+  for(const context of contexts)await context.close();await browser?.close();
+  if(server)await new Promise(resolve=>server.close(resolve));rmSync(scratch,{recursive:true,force:true});
+}
