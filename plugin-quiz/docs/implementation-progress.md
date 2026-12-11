@@ -27,7 +27,7 @@ independent E3-E5 backend slices are implemented and locally tested, not a platf
 
 Pending gates: Manager-exclusive private ingress/TLS topology + deployer acceptance;
 real host/browser/Manager/SDK end-to-end integration; persisted credential rotation exercise;
-remote Java CI previously hit Maven Central HTTP429; connector rerun403 (no Actions write).
+Java CI for b89ab44 PASS: https://github.com/dwspurpleteam/plugins/actions/runs/48692356196. Earlier Maven429/rerun403 required no bypass.
 No bypass is used. Remote verification remains pending until a subsequent read-only CI check.
 E2 is not complete. E3-E5 acceptance matrices need further coverage (including answer/close race).
 E6/E7 are not complete; frontend still needs production backend integration.
@@ -36,3 +36,5 @@ Next step: implement repeatable-read role-specific state/results/history, privac
 then after-commit SSE and existing UI integration. Continue through E7, no E8 work/deployment.
 
 E6 query slice: separate participant/moderator records, read-only REPEATABLE READ, safe current question/history pagination, exact/partial/ungraded grading, half-up percentages and compact moderator statistics. Full local test + postgresTest PASS, including role/reveal matrix and no cross-participant version leak. Further cancellation/history/race and real HTTP coverage remains to extend. Added grant expiry guard after acquiring activation lock.
+
+E7 SSE backend: after-commit notifications, own-subject routing, separate per-stream sequence, coalescing100ms, 512 total/4 per subject, bounded send/auth pools, expiry/fence closure and re-verification within15s. Real random-port HTTP streaming + PostgreSQL test PASS (routing, rollback, revoked grant, expiry, fence, cleanup). Full suite rerun in progress. Frontend transport/UI is in progress, not yet accepted.

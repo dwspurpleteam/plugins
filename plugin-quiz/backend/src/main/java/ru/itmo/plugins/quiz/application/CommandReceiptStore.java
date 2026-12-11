@@ -19,8 +19,12 @@ public final class CommandReceiptStore {
     }
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications;
     private final JsonMapper json = JsonMapper.builder().build();
-    public CommandReceiptStore(JdbcTemplate jdbc, TransactionTemplate transactions) { this.jdbc = jdbc; this.transactions = transactions; }
+    public CommandReceiptStore(JdbcTemplate jdbc, TransactionTemplate transactions) { this(jdbc, transactions, ignored -> {}); }
+    public CommandReceiptStore(JdbcTemplate jdbc, TransactionTemplate transactions, java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications) {
+        this.jdbc = jdbc; this.transactions = transactions; this.notifications = notifications;
+    }
     public Map<String, Object> execute(LaunchPrincipal principal, UUID request, String kind, Map<String, Object> payload, Supplier<Outcome> work) {
         if (request == null) throw new QuizFailure(422, "REQUEST_ID_REQUIRED");
         byte[] hash = hash(Map.of("kind", kind, "payload", payload));
@@ -40,6 +44,9 @@ public final class CommandReceiptStore {
                 INSERT INTO command_receipt(activation_id,subject_id,request_id,kind,payload_hash,outcome_code,http_status,result_json)
                 VALUES (?,?,?,?,?,?,?,?::jsonb)
                 """, principal.activationId(), principal.subjectId(), request, kind, hash, result.code(), result.status(), json.writeValueAsString(result.result()));
+            if (result.status() < 400) ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(notifications,
+                    new ru.itmo.plugins.quiz.realtime.MutationNotice(principal.activationId(), kind.startsWith("ANSWER:") ? principal.subjectId() : null,
+                            kind.contains("TEMPLATE"), false));
             return result;
         });
         if (outcome.status() >= 400) throw new QuizFailure(outcome.status(), outcome.code());

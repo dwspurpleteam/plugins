@@ -6,6 +6,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Trusted derived projection only; it never replaces per-request user authorization. */
 public final class RosterReconciler {
+    private java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications = ignored -> {};
+    public void notifications(java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> publisher) { notifications = publisher; }
     private final MeetContextClient meet;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -28,6 +30,7 @@ public final class RosterReconciler {
                 var locked = jdbc.queryForMap("SELECT status,generation FROM activation WHERE id=? FOR UPDATE", activationId);
                 if (!fence.isRunning() || "STOPPED".equals(locked.get("status")) || ((Number) locked.get("generation")).longValue() != generation) return;
                 ActivationService.cancelQuizzes(jdbc, activationId, "CALL_ENDED");
+                ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(notifications, new ru.itmo.plugins.quiz.realtime.MutationNotice(activationId, null, false, true));
             jdbc.update("""
                 UPDATE activation SET status='STOPPED',sdk_status='STOPPED',stopped_at=clock_timestamp(),
                     call_end_confirmed_at=COALESCE(call_end_confirmed_at,?),generation=generation+1
@@ -60,13 +63,15 @@ public final class RosterReconciler {
             }
             jdbc.update("UPDATE activation SET room_id=?,roster_version=?,roster_observed_at=? WHERE id=?",
                     snapshot.roomId(), snapshot.version(), java.sql.Timestamp.from(snapshot.capturedAt()), activationId);
-            jdbc.update("""
+            int admitted = jdbc.update("""
                 INSERT INTO question_participant(question_id,subject_id)
                 SELECT question.id,member.subject_id FROM question JOIN quiz ON quiz.id=question.quiz_id
                 JOIN activation_member member ON member.activation_id=quiz.activation_id
                 WHERE quiz.activation_id=? AND quiz.state='RUNNING' AND question.state='OPEN' AND member.present=true
                 ON CONFLICT DO NOTHING
                 """, activationId);
+            if (admitted > 0) jdbc.update("UPDATE quiz SET state_version=state_version+1 WHERE activation_id=? AND state='RUNNING'", activationId);
+            ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(notifications, new ru.itmo.plugins.quiz.realtime.MutationNotice(activationId, null, true, false));
         });
     }
 }

@@ -14,11 +14,11 @@ public class ActivationConfiguration {
     @Bean(destroyMethod = "close") ActivationCredentialStore activationCredentialStore(QuizProperties properties) {
         return new ActivationCredentialStore(properties.encryption());
     }
-    @Bean ActivationService activationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials) {
-        return new ActivationService(jdbc, transactions, credentials);
+    @Bean ActivationService activationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials, org.springframework.context.ApplicationEventPublisher publisher) {
+        var service = new ActivationService(jdbc, transactions, credentials); service.notifications(publisher::publishEvent); return service;
     }
-    @Bean RosterReconciler rosterReconciler(MeetContextClient meet, JdbcTemplate jdbc, TransactionTemplate transactions, SingletonFence fence) {
-        return new RosterReconciler(meet, jdbc, transactions, fence);
+    @Bean RosterReconciler rosterReconciler(MeetContextClient meet, JdbcTemplate jdbc, TransactionTemplate transactions, SingletonFence fence, org.springframework.context.ApplicationEventPublisher publisher) {
+        var roster = new RosterReconciler(meet, jdbc, transactions, fence); roster.notifications(publisher::publishEvent); return roster;
     }
     @Bean ActivationSubscriptionRegistry activationSubscriptions(ActivationService activations, SingletonFence fence,
             QuizProperties properties, RosterReconciler roster) {

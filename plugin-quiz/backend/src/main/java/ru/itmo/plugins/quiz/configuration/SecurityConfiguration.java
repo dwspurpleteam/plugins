@@ -34,6 +34,9 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())
                 .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC
+                                && Boolean.TRUE.equals(request.getAttribute("quizStreamAuthorized"))
+                                && request.getRequestURI().matches("/api/v1/activations/[0-9a-fA-F-]{36}/events")).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/quizzes/*/export",
@@ -43,7 +46,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/activations/*/quizzes/*/definition", "/api/v1/activations/*/library/templates/*").hasAuthority("quiz:manage")
                         .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/commands").hasAuthority("quiz:manage")
                         .requestMatchers(HttpMethod.POST, "/api/v1/activations/*/answers").hasAuthority("quiz:answer")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/state", "/api/v1/activations/*/quizzes/*/feedback-history", "/api/v1/activations/*/quizzes/*/results").hasAuthority("quiz:read")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/activations/*/state", "/api/v1/activations/*/events", "/api/v1/activations/*/quizzes/*/feedback-history", "/api/v1/activations/*/quizzes/*/results").hasAuthority("quiz:read")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> Problems.write(response,

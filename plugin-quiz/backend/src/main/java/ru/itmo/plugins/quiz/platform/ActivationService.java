@@ -16,6 +16,8 @@ public final class ActivationService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final ActivationCredentialStore credentials;
+    private java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications = ignored -> {};
+    public void notifications(java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> publisher) { notifications = publisher; }
     public ActivationService(JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials) {
         this.jdbc = jdbc; this.transactions = transactions; this.credentials = credentials;
     }
@@ -54,6 +56,7 @@ public final class ActivationService {
                     UPDATE activation SET status='STOPPED',sdk_status='STOPPED',generation=generation+1,
                         stopped_at=clock_timestamp() WHERE id=?
                     """, id);
+                ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(notifications, new ru.itmo.plugins.quiz.realtime.MutationNotice(id, null, false, true));
                 row = lock(id);
             }
             return state(id, row);
