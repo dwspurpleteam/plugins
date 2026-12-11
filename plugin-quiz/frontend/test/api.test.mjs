@@ -72,3 +72,23 @@ test('stream obtains fresh grant, validates activation and cleans up its reader 
  globalThis.fetch=async(url,options)=>{optionsSeen=options;return new Response(source,{headers:{'Content-Type':'text/event-stream'}});};
  let hints=0,connected=[];try{await api.stream(new AbortController().signal,()=>hints++,v=>connected.push(v));assert.equal(hints,2);assert.deepEqual(connected,[true,false]);assert.equal(optionsSeen.signal.aborted,true);assert.equal(optionsSeen.credentials,'omit');assert.equal(source.locked,false);}finally{api.destroy();globalThis.fetch=original;}
 });
+test('role refresh aborts old privileged reads and SSE without retrying stale operations',async()=>{
+ const original=globalThis.fetch, initial=launch('a');
+ const api=new QuizApi(sdk([initial,initial,{...launch('b'),platformRole:'speaker'}]),'https://meet.example');
+ let started=0,ready;const bothStarted=new Promise(resolve=>ready=resolve);let changed=0,source;
+ api.onContextChange=()=>changed++;
+ globalThis.fetch=async(url,options)=>{
+  if(++started===2)ready();
+  if(url.endsWith('/events')) {
+   source=new ReadableStream({start(controller){options.signal.addEventListener('abort',()=>controller.error(options.signal.reason),{once:true});}});
+   return new Response(source,{headers:{'Content-Type':'text/event-stream'}});
+  }
+  return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}));
+ };
+ try {
+  await api.launch();const read=api.request('/library/templates'),stream=api.stream(new AbortController().signal,()=>{},()=>{});
+  const readsDone=assert.rejects(read,/STALE_RESPONSE/),streamDone=assert.rejects(stream,/STALE_RESPONSE/);
+  await bothStarted;await api.launch(true);await Promise.all([readsDone,streamDone]);
+  assert.equal(changed,1);assert.equal(started,2);assert.equal(source.locked,false);
+ }finally{api.destroy();globalThis.fetch=original;}
+});

@@ -71,6 +71,9 @@ export class QuizApi {
   private controllers = new Set<AbortController>(); private closed = false;
   onContextChange: () => void = () => {};
   onAccessDenied: () => void = () => {};
+  private abortConnections(except?: AbortController): void {
+    for (const controller of this.controllers) if (controller !== except) controller.abort(new ApiFailure(409,'STALE_RESPONSE'));
+  }
   constructor(sdk: PluginSdk, trustedHostOrigin: string) { this.sdk = sdk; this.origin = trustedHostOrigin; }
   async launch(force = false): Promise<SecureLaunchContext> {
     if (this.closed) throw new ApiFailure(503, 'SESSION_CLOSED');
@@ -81,9 +84,9 @@ export class QuizApi {
       if (old && (old.activationId !== next.activationId || old.runtimeCallId !== next.runtimeCallId || old.roomId !== next.roomId || old.subjectId !== next.subjectId)) throw new ApiFailure(403, 'CONTEXT_CHANGED');
       if (next.pluginId !== 'quiz' || Date.parse(next.expiresAt) <= Date.now()) throw new ApiFailure(401, 'CONTEXT_EXPIRED');
       this.context = next;
-      if (old && JSON.stringify([old.platformRole,old.platformPermissions,old.identity]) !== JSON.stringify([next.platformRole,next.platformPermissions,next.identity])) this.onContextChange();
+      if (old && JSON.stringify([old.platformRole,old.platformPermissions,old.identity]) !== JSON.stringify([next.platformRole,next.platformPermissions,next.identity])) { this.abortConnections(); this.onContextChange(); }
       return next;
-    }).catch(error => { this.context = null; this.onContextChange(); throw error; }).finally(() => { this.refreshing = null; });
+    }).catch(error => { this.context = null; this.abortConnections(); this.onContextChange(); throw error; }).finally(() => { this.refreshing = null; });
     return this.refreshing;
   }
   private url(context: SecureLaunchContext, path: string): string {
@@ -106,12 +109,15 @@ export class QuizApi {
           headers: {Authorization:'Bearer '+context.accessToken, ...(serialized ? {'Content-Type':'application/json'} : {})}});
         if (response.status === 401 && attempt === 0) { await this.launch(true); continue; }
         if (!response.ok) {
-          if ([401,403].includes(response.status)) { this.context=null; this.onAccessDenied(); }
+          if ([401,403].includes(response.status)) { this.context=null; this.abortConnections(controller); this.onAccessDenied(); }
           const problem = await response.json().catch(() => ({}));
           throw new ApiFailure(response.status, typeof problem.code === 'string' && /^[A-Z_]{1,100}$/.test(problem.code) ? problem.code : 'REQUEST_FAILED',problem.fieldErrors);
         }
-        return await response.json() as T;
+        const value=await response.json() as T;
+        if(controller.signal.reason instanceof ApiFailure)throw controller.signal.reason;
+        return value;
       } catch (error) {
+        if(controller.signal.reason instanceof ApiFailure)throw controller.signal.reason;
         if (signal?.aborted || this.closed || attempt >= 2 || error instanceof ApiFailure && error.status < 500) throw error;
         await new Promise(resolve => setTimeout(resolve, 200*(attempt+1)));
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); this.controllers.delete(controller); }
@@ -125,7 +131,7 @@ export class QuizApi {
     try {
       const response = await fetch(this.url(context,'/events'), {signal:controller.signal, credentials:'omit', cache:'no-store', redirect:'error', headers:{Authorization:'Bearer '+context.accessToken, Accept:'text/event-stream'}});
       if (!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream') || !response.body) {
-        if ([401,403].includes(response.status)) { this.context=null; this.onAccessDenied(); }
+        if ([401,403].includes(response.status)) { this.context=null; this.abortConnections(); this.onAccessDenied(); }
         throw new ApiFailure(response.status,'STREAM_UNAVAILABLE');
       }
       connected(true); reader = response.body.getReader(); const decoder = new TextDecoder(); const parser = new SseParser(); hint();
@@ -134,7 +140,7 @@ export class QuizApi {
         for (const data of parser.feed(decoder.decode(part.value,{stream:true}))) {
           const message = JSON.parse(data);
           if (message.activationId !== context.activationId || message.schemaVersion !== 1) throw new ApiFailure(503,'INVALID_STREAM');
-          if (message.type === 'access.revoked' || message.type === 'activation.ended') { hint(); throw new ApiFailure(403,'ACCESS_REVOKED'); }
+          if (message.type === 'access.revoked' || message.type === 'activation.ended') { this.context=null; this.abortConnections(); this.onAccessDenied(); hint(); throw new ApiFailure(403,'ACCESS_REVOKED'); }
           if (message.type === 'state.changed' || message.type === 'sync.required') hint();
         }
       }

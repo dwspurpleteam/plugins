@@ -24,6 +24,36 @@
   use activationId-based roster/lifecycle, retain V1-V5/business API/domain/Java SDK/timers/SSE/recovery.
 - Deployer config/routes updated locally; app remains disabled. User attendance changes untouched.
 
+## Actual isolated platform checkpoint (2026-12-11, subsequent to the fixture checks)
+
+- Published Meetc7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8, digest
+  sha256:ed7b7b99eacd75d22021e2cf024abcf6f34049f21ac65ae94a5fb1fd71a36bf9.
+  Delivery48845086720 SUCCESS; build/push PASS, deploy explicitly SKIPPED. Scope regression19 PASS.
+  Backend/frontend/unit/webcomponent/host CI PASS; broad integration/E2E still being inspected.
+- Deployer a6b9135b (full exact HEAD recorded in integration pins) pushed; app/public route disabled.
+  Config/proxy/deny/overlay source-image pin updated, separate service key retained; attendance user edits untouched.
+- Real isolated platform is running: published Meet above, actual unchanged Manager612e028, Registrye701781,
+  StreamAPI06fae98, LiveKitf08b8d3, dedicated Redis/Mongo/PG17.7/MinIO/NATS. All credentials temporary;
+  only loopback HTTPS/RTC ports published. No production service contacted or deployed.
+- Actual production Meet UI, actual opaque iframe bridge, SDK build27.1, real membership/activation/verify,
+  Quiz create/start, speaker answer, moderator answer, aggregates and final results PASS in Chrome.
+  Subsequent real same-origin sibling navigation receives no grant; trusted srcdoc restores results PASS.
+  Submit-to-visible observations368/373ms for TWO users, not the10x30 gate.
+- Found real packaged UI defect: Spring default X-Frame-Options:DENY blocked bootstrap before any grant.
+  Fixed in019e85fb38e67e4262597547ac2a90a3572eebf4: restrictive CSP frame-ancestors self replaces DENY for
+  the agreed same-origin topology; default API authorization unchanged. SecurityBoundaryTest+bootJar PASS.
+  Actual browser above uses the locally built fixed jar/image; publication CI48848238208/48848254267 SUCCESS; published image019e85fb digest sha256:5c3bf01b4db5775e1f3f911bb47e3c55ea26018f23f38c06a47f074570bdf9f8.
+- New test-only scripts/platform-smoke.py and frontend/test/platform-integration.mjs reproduce the real
+  stack and browser scenario without platform fixtures. Harness setup fixes: literal YAML spacing, absolute
+  Windows mounts, same-origin Registry route, exact Registry description, bypass system proxy only for loopback
+  test HTTP. TLS/hostname validation in applications remains enabled. No protected upstream source edits.
+- Full-chain10x30 first attempt connected all300 authoritative participants/streams, then stopped BEFORE measurement on a harness Docker-log ENOBUFS (1MiB Node buffer), not an application failure. Collector now uses bounded since-timestamp logs; dataset reused only within the owned isolated environment. Second attempt is running. Full functional/security matrix, performance
+  result, actual role revocation/stop/lifecycle, Attendance smoke and final PR evidence still OPEN.
+
+- Additional review fix: QuizApi now aborts prior requests/SSE on context permission change or denial; stale privileged requests are not retried.28 frontend tests + production build PASS. Full browser regression scheduled after benchmark to avoid resource interference.
+- Attendance existing frontend20 regression tests PASS without source/dependency changes. SDK legacy and Meet legacy bridge tests PASS; actual Attendance application smoke remains open.
+- Meet real-Redis/Mongo integration5 PASS includes second independently provisioned valid service credential against foreign grant/roster/lifecycle, all404 with no foreign data.
+
 ## Remaining concrete tasks
 
 1. Save/push remaining test/deployer changes and inspect branch Meet image publication. Main Meet backend/frontend/integration CI PASS; E2E jobs still running.
