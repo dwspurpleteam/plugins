@@ -78,6 +78,16 @@ public final class ActivationService {
         return jdbc.query("SELECT id,call_id,status,generation FROM activation WHERE status <> 'STOPPED' ORDER BY created_at",
                 (rs, row) -> new State(rs.getObject("id", UUID.class), rs.getString("call_id"), rs.getString("status"), rs.getLong("generation")));
     }
+    public void authorize(LaunchPrincipal principal) {
+        transactions.executeWithoutResult(status -> {
+            var rows = jdbc.queryForList("SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE", principal.activationId());
+            if (rows.size() != 1) throw new Conflict("ACTIVATION_BINDING_CONFLICT");
+            var row = rows.getFirst();
+            if (!"ACTIVE".equals(row.get("status")) || !principal.callId().equals(row.get("call_id")) ||
+                    (row.get("room_id") != null && !principal.roomId().equals(row.get("room_id")))) throw new Conflict("ACTIVATION_BINDING_CONFLICT");
+            if (row.get("room_id") == null) jdbc.update("UPDATE activation SET room_id=? WHERE id=?", principal.roomId(), principal.activationId());
+        });
+    }
     private Map<String, Object> lock(UUID id) { return jdbc.queryForMap("SELECT * FROM activation WHERE id=? FOR UPDATE", id); }
     private static void checkCommon(Map<String, Object> row, String callId, byte[] fingerprint) {
         if (!callId.equals(row.get("call_id")) || !MessageDigest.isEqual(fingerprint, (byte[]) row.get("secret_fingerprint"))) {

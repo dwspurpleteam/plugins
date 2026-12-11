@@ -30,7 +30,8 @@ class LaunchAuthenticationFilterTest {
         var speaker = new LaunchPrincipal(ID, "call", "room", "subject", "quiz", "participant", "speaker",
                 List.of("quiz:read"), Instant.now().plusSeconds(120), true);
         when(client.verify("a".repeat(43), ID)).thenReturn(moderator, speaker);
-        var mvc = MockMvcBuilders.standaloneSetup(new Probe()).addFilters(new LaunchAuthenticationFilter(client)).build();
+        var activations = mock(ActivationService.class);
+        var mvc = MockMvcBuilders.standaloneSetup(new Probe()).addFilters(new LaunchAuthenticationFilter(client, activations)).build();
         mvc.perform(get(PATH).header("Authorization", "Bearer " + "a".repeat(43)))
                 .andExpect(status().isOk()).andExpect(content().string("[\"quiz:read\",\"quiz:manage\"]"));
         mvc.perform(get(PATH).header("Authorization", "Bearer " + "a".repeat(43)).header("role", "moderator"))

@@ -30,8 +30,23 @@
   Все ещё не реализованные endpoints/control закрыты deny-all; endpoint allowlist будет расширяться
   вместе с контроллерами. Есть реальные HTTPS tests (CA/hostname), MockMvc filter/CORS security tests.
   gradlew test/postgresTest прошли для security wiring и V2 migration (до ActivationService tests).
-- В процессе: ActivationService persistence/credential AES-GCM и concurrent PostgreSQL tests.
-  Control HTTP, SDK registry/recovery, roster ещё не подключены. Полный E2 не закрыт.
+- Activation persistence/AES-GCM/V2 сохранены в96411f7. Реальные PostgreSQL tests проверяют
+  idempotency, STOPPED tombstones, startup/stop/callback races (20 параллельных пар), ciphertext/AAD.
+  Security wiring сохранён в55d9d56. No-store, Origin:null API CORS, реальный HTTPS CA/hostname tests.
+- В процессе: production wiring SDK subscriptions/recovery/roster и отдельный private control listener.
+  Listener по умолчанию выключен; public /control остаётся закрытым. Для включения обязательны
+  private bind IP, отдельный порт и actual TCP source allowlist, без доверия forwarded headers.
+  TLS ingress/Manager-exclusive topology/deployer acceptance ещё pending; default закрыт.
+  Registry: настоящий Java SDK, generation guards, bounded callbacks/retries, fence-loss disposal.
+  Roster: complete host snapshots, Mongo versions, conservative dedup subject, no positive ACL cache.
+  Unit/real PostgreSQL проверки расширенного блока PASS: real SDK event/filter/close,
+  registry dedup/late callback/fence loss, control exact legacy payload/source-IP guard,
+  monotonic roster/dedup/outage not ENDED, migrations/runtime restart/least privilege.
+  После этого добавлены дополнительные fence checks до/после control и DB activation binding
+  для browser principal; они войдут в следующий повтор полного набора. E2 не закрыт.
+- В процессе E3: V3 domain schema подготовлена, ещё не проверена и не закоммичена.
+  E2 внешние gates (реальная Manager-exclusive сеть, TLS ingress, полный платформенный E2E)
+  pending; независимую domain/persistence работу продолжаем без открытия public control.
 - Meet CI commit a9704ce1b5d0458220cb66f82755331a5257ff22. Lockfile override закрепляет SDK
   для app и shared-components peer без обращения к недоступной canonical pre-release версии.
 - Gates: private ingress/TLS/реальный стенд всё ещё не проверены; E2 не закрыт.

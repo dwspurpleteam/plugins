@@ -63,6 +63,31 @@ class ActivationPostgresTest {
                         assertEquals("STOPPED", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, concurrent));
                     }
                 }
+                UUID rosterId = UUID.randomUUID(); service.prepare(rosterId, "call", "1", "local", "secret", Map.of());
+                var meet = org.mockito.Mockito.mock(MeetContextClient.class);
+                var fence = org.mockito.Mockito.mock(ru.itmo.plugins.quiz.runtime.SingletonFence.class);
+                org.mockito.Mockito.when(fence.isRunning()).thenReturn(true);
+                var captured = java.time.Instant.now();
+                org.mockito.Mockito.when(meet.lifecycle("call", null)).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
+                org.mockito.Mockito.when(meet.lifecycle("call", "room")).thenReturn(new MeetContextClient.Lifecycle("room", "call", "ACTIVE", captured, null));
+                org.mockito.Mockito.when(meet.roster("room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 10,
+                        List.of(new MeetContextClient.Member("subject", "b", "moderator"), new MeetContextClient.Member("subject", "a", "speaker"))));
+                var reconcile = new RosterReconciler(meet, jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), fence);
+                reconcile.reconcile(rosterId);
+                assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM activation_member WHERE activation_id=?", Integer.class, rosterId));
+                assertEquals("a", jdbc.queryForObject("SELECT participant_identity FROM activation_member WHERE activation_id=?", String.class, rosterId));
+                assertEquals("speaker", jdbc.queryForObject("SELECT member_role FROM activation_member WHERE activation_id=?", String.class, rosterId));
+                org.mockito.Mockito.when(meet.roster("room", "call")).thenReturn(new MeetContextClient.Roster("room", "call", captured, 9, List.of()));
+                reconcile.reconcile(rosterId);
+                assertEquals(10L, jdbc.queryForObject("SELECT roster_version FROM activation WHERE id=?", Long.class, rosterId));
+                assertEquals(true, jdbc.queryForObject("SELECT present FROM activation_member WHERE activation_id=?", Boolean.class, rosterId));
+                org.mockito.Mockito.when(meet.lifecycle("call", "room")).thenThrow(new MeetContextClient.VerificationFailure(503));
+                assertThrows(MeetContextClient.VerificationFailure.class, () -> reconcile.reconcile(rosterId));
+                assertEquals("STARTING", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, rosterId));
+                org.mockito.Mockito.doReturn(new MeetContextClient.Lifecycle("room", "call", "ENDED", captured, null)).when(meet).lifecycle("call", "room");
+                reconcile.reconcile(rosterId);
+                assertEquals("STOPPED", jdbc.queryForObject("SELECT status FROM activation WHERE id=?", String.class, rosterId));
+
                 // Reconstruct services against the same DB: persisted credentials and STOPPED decisions survive.
                 var restarted = new ActivationService(jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), store);
                 assertEquals(stopped, restarted.stop(id, "call", "secret"));

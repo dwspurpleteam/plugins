@@ -72,6 +72,59 @@ public final class MeetContextClient implements AutoCloseable {
 
     @Override public void close() { http.close(); }
 
+    public record Member(String subjectId, String participantIdentity, String role) {
+        public Member {
+            identifier(subjectId); identifier(participantIdentity);
+            if (!java.util.Set.of("speaker", "moderator").contains(role == null ? "" : role)) throw new IllegalArgumentException();
+        }
+    }
+    public record Roster(String roomId, String callId, Instant capturedAt, long version, java.util.List<Member> members) {
+        public Roster {
+            identifier(roomId); identifier(callId);
+            if (capturedAt == null || version < 1 || version > 9007199254740991L || members == null || members.size() > 10000
+                    || members.stream().anyMatch(java.util.Objects::isNull)) throw new IllegalArgumentException();
+            members = java.util.List.copyOf(members);
+        }
+    }
+    public record Lifecycle(String roomId, String callId, String state, Instant observedAt, Instant endedAt) {
+        public Lifecycle {
+            identifier(callId); if (roomId != null) identifier(roomId);
+            if (!java.util.Set.of("ACTIVE", "ENDED").contains(state == null ? "" : state) || observedAt == null
+                    || ("ACTIVE".equals(state) && (roomId == null || endedAt != null))) throw new IllegalArgumentException();
+        }
+    }
+    public Roster roster(String roomId, String callId) {
+        Roster roster = read("/rooms/" + path(roomId) + "/calls/" + path(callId) + "/roster", Roster.class, "roster");
+        if (!roomId.equals(roster.roomId()) || !callId.equals(roster.callId())) throw new VerificationFailure(503);
+        return roster;
+    }
+    public Lifecycle lifecycle(String callId, String roomId) {
+        Lifecycle state = read("/calls/" + path(callId) + "/lifecycle" + (roomId == null ? "" : "?roomId=" + path(roomId)), Lifecycle.class, "lifecycle");
+        if (!callId.equals(state.callId()) || (roomId != null && !roomId.equals(state.roomId()))) throw new VerificationFailure(503);
+        return state;
+    }
+    private <T> T read(String path, Class<T> type, String operation) {
+        var sample = Timer.start(metrics); String outcome = "unavailable";
+        try {
+            var request = HttpRequest.newBuilder(java.net.URI.create(host.baseUrl().toString().replaceAll("/+$", "")
+                    + "/internal-api/v1/plugins/quiz" + path)).timeout(host.requestTimeout())
+                    .header("Accept", "application/json").header("X-Quiz-Service-Key", serviceKey).GET().build();
+            var response = http.send(request, info -> HttpResponse.BodySubscribers.limiting(
+                    HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8), 4 * 1024 * 1024));
+            if (response.statusCode() != 200) throw new VerificationFailure(503);
+            T value = json.readValue(response.body(), type); outcome = "verified"; return value;
+        } catch (InterruptedException exception) { Thread.currentThread().interrupt(); throw new VerificationFailure(503); }
+        catch (Exception exception) { throw new VerificationFailure(503); }
+        finally {
+            sample.stop(Timer.builder("quiz.host." + operation + ".duration").tag("operation", operation).tag("outcome", outcome).register(metrics));
+            metrics.counter("quiz.host." + operation + ".requests", "operation", operation, "outcome", outcome).increment();
+        }
+    }
+    private static String path(String value) { identifier(value); return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20"); }
+    private static void identifier(String value) {
+        if (value == null || value.isEmpty() || value.codePointCount(0, value.length()) > 256) throw new IllegalArgumentException();
+    }
+
     public static final class VerificationFailure extends RuntimeException {
         private final int status;
         public VerificationFailure(int status) { super("Meet verification rejected or unavailable"); this.status = status; }

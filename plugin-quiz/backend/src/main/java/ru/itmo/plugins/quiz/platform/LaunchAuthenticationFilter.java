@@ -17,7 +17,8 @@ import ru.itmo.plugins.quiz.web.Problems;
 public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
     private static final Pattern PATH = Pattern.compile("^/api/v1/activations/([0-9a-fA-F-]{36})(?:/.*)?$");
     private final MeetContextClient meet;
-    public LaunchAuthenticationFilter(MeetContextClient meet) { this.meet = meet; }
+    private final ActivationService activations;
+    public LaunchAuthenticationFilter(MeetContextClient meet, ActivationService activations) { this.meet = meet; this.activations = activations; }
 
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
         return !request.getRequestURI().startsWith("/api/v1/activations/");
@@ -35,7 +36,10 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
             Problems.write(response, 401, "AUTHENTICATION_REQUIRED", requestId); return;
         }
         LaunchPrincipal principal;
-        try { principal = meet.verify(header.substring(7), UUID.fromString(binding.group(1))); }
+        try {
+            principal = meet.verify(header.substring(7), UUID.fromString(binding.group(1)));
+            activations.authorize(principal);
+        }
         catch (MeetContextClient.VerificationFailure failure) {
             String code = switch (failure.status()) {
                 case 401 -> "INVALID_GRANT"; case 403 -> "ACCESS_DENIED";
@@ -44,6 +48,10 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
             Problems.write(response, failure.status(), code, requestId); return;
         } catch (IllegalArgumentException failure) {
             Problems.write(response, 401, "INVALID_GRANT", requestId); return;
+        } catch (ActivationService.Conflict failure) {
+            Problems.write(response, 404, "BINDING_NOT_FOUND", requestId); return;
+        } catch (org.springframework.dao.DataAccessException unavailable) {
+            Problems.write(response, 503, "RUNTIME_UNAVAILABLE", requestId); return;
         }
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null,
