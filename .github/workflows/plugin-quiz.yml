@@ -1,0 +1,65 @@
+name: Quiz backend and manual MVP
+on:
+  push:
+    paths: ['plugin-quiz/**', '.github/workflows/plugin-quiz.yml']
+  pull_request:
+    paths: ['plugin-quiz/**', '.github/workflows/plugin-quiz.yml']
+permissions:
+  contents: read
+  packages: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: plugin-quiz/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Clean build with both real SDKs and PostgreSQL
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash ./gradlew clean check bootJar --no-daemon
+      - name: Check packaging and reproducible archive
+        run: |
+          jar tf build/libs/plugin-quiz.jar | grep -q 'BOOT-INF/classes/static/index.html'
+          jar tf build/libs/plugin-quiz.jar | grep -q 'BOOT-INF/lib/plugin-sdk-1.1.0.jar'
+          sha256sum build/libs/plugin-quiz.jar > build/first.sha256
+          bash ./gradlew bootJar --rerun-tasks --no-daemon
+          sha256sum --check build/first.sha256
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Package verified runtime
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiz-runtime
+          path: plugin-quiz/backend/build/libs/plugin-quiz.jar
+          if-no-files-found: error
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiz-test-reports
+          path: |
+            plugin-quiz/backend/build/test-results/
+            plugin-quiz/backend/build/reports/quiz/
+
+  image:
+    if: github.event_name == 'push'
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    uses: dwspurpleteam/.github/.github/workflows/image.yml@main
+    with:
+      directory: plugin-quiz
+      artifact: quiz-runtime
+      artifact-path: plugin-quiz/backend/build/libs
+      # Empty service intentionally suppresses deployer dispatch; branch artifact publication only.
+      service: ''
+    secrets: inherit

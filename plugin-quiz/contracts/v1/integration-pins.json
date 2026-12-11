@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-11",
+  "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
+  "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
+  "source": "Exact source refs and published immutable artifacts; full deployed platform acceptance remains open",
+  "repositories": {
+    "openvidu-meet": {
+      "ref": "dev",
+      "commit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2"
+    },
+    "frontend-sdk": {
+      "ref": "dev",
+      "commit": "bc56d30759459cf86d1ba6854939bb951ad22c4c"
+    },
+    "plugin-manager-service": {
+      "ref": "dev",
+      "commit": "612e028c43dcb23dad85f1f470306d19565dd0b9"
+    },
+    "plugin-registry": {
+      "ref": "dev",
+      "commit": "e70178151379e010d970d21a882c207998bdad10"
+    },
+    "streamapi": {
+      "ref": "main",
+      "commit": "06fae98daa073fc72dc5202d8d37ba08036f7aaa"
+    },
+    "plugin-sdk-java": {
+      "ref": "main / v1.1.0",
+      "commit": "823626869f944bbc52072401452e7275ca13211e"
+    },
+    "plugins": {
+      "ref": "main",
+      "commit": "8c6a86c7decece64778d5187e125b12b69b4e1b8"
+    },
+    "deployer": {
+      "ref": "main",
+      "commit": "329eae0a284fe53e593b52590453495d023989c1"
+    }
+  },
+  "sdkArtifacts": {
+    "java": {
+      "coordinates": "pluginsdk:plugin-sdk:1.1.0",
+      "repository": "https://maven.pkg.github.com/dwspurpleteam/plugin-sdk-java",
+      "testedJarSha256": "86255e07c9c9676fb27558af2439f58c1c31d4d61d94cfe3420095644809d25a",
+      "localTestSupply": "Authenticated GitHub Packages download into an initially empty Gradle cache; packaged SDK SHA256 verified. Credentials supplied only through process environment from private user Gradle properties.",
+      "protoRevision": "975f319fdc8e4dc3e1c4d6ff40a4950449ef3c6d",
+      "resolvedGrpc": "1.83.1",
+      "resolvedProtobuf": "4.35.1",
+      "resolvedGuava": "33.7.2-jre"
+    },
+    "frontend": {
+      "name": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
+      "version": "0.1.0-build.27.1",
+      "sourceCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
+      "tarball": "frontend/vendor/secure-launch-sdk-0.1.0-build.27.1.tgz",
+      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
+      "secureContextAvailable": true
+    }
+  },
+  "deploymentImages": {
+    "meet": "ghcr.io/dwspurpleteam/meet:c7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8",
+    "manager": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
+    "registry": "ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10",
+    "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
+    "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
+    "postgresql": "postgres:17.7-alpine",
+    "quiz": "ghcr.io/dwspurpleteam/quiz:019e85fb38e67e4262597547ac2a90a3572eebf4"
+  },
+  "implementations": {
+    "meetSecureHost": {
+      "ref": "feature/42/quiz-host-backend",
+      "commit": "c7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8",
+      "runtimeCommit": "c7fe8496e41d3bf11d66d3ed52dbd3d2a4f02af8",
+      "deployed": false,
+      "sourceAclRequired": true
+    },
+    "secureFrontendSdk": {
+      "ref": "feature/42/secure-launch-contract",
+      "runtimeCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
+      "commit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
+      "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
+      "version": "0.1.0-build.27.1",
+      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
+      "consumer": "Meet and Quiz frontend vendor tarballs; same published branch artifact"
+    },
+    "deployerQuiz": {
+      "ref": "feature/42/quiz-deployment",
+      "commit": "a6b9135088787bb7ac554c240866700d7adef475",
+      "enabled": false
+    }
+  },
+  "registryManifestSchema": {
+    "repositoryCommit": "072356e69ea3e3f9afe7d1b2eac244b288435a3f",
+    "path": "src/main/resources/plugin-manifest/1.1.schema.json",
+    "sha256": "6b53c6205c3f21880a68f5cae894c018a366d1be2e3abd42c9d879f47f637a6f"
+  },
+  "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
+  "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
+  "quizImageDigest": "sha256:5c3bf01b4db5775e1f3f911bb47e3c55ea26018f23f38c06a47f074570bdf9f8",
+  "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
+  "meetImageDigest": "sha256:ed7b7b99eacd75d22021e2cf024abcf6f34049f21ac65ae94a5fb1fd71a36bf9"
+}

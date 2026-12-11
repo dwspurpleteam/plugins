@@ -4,3 +4,7 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Локальные файлы Codex на любом уровне репозитория.
+.codex/
+codex/

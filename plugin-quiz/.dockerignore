@@ -1,0 +1,9 @@
+*
+!backend/
+backend/*
+!backend/build/
+backend/build/*
+!backend/build/libs/
+backend/build/libs/*
+!backend/build/libs/plugin-quiz.jar
+!Dockerfile

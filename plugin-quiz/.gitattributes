@@ -1,0 +1,4 @@
+backend/gradlew text eol=lf
+dev/*.sh text eol=lf
+*.tgz binary
+*.jar binary

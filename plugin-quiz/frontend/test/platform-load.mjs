@@ -1,0 +1,117 @@
+// Real 10x30 chain on the isolated platform-smoke topology; no fabricated principals.
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright-core';
+const file=process.argv[2],settings=JSON.parse(readFileSync(file,'utf8')),{origin,apiKey}=settings;
+assert.ok(apiKey,'Supply the isolated Meet API key in the private settings file, never in the command line');
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
+const contexts=[],calls=[],errors=[],ackTimes=[],lags=[];let measuring=false;
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const percentile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.min(values.length-1,Math.floor(values.length*p))];
+const summary=values=>({count:values.length,p50:percentile(values,.5),p95:percentile(values,.95),p99:percentile(values,.99),max:Math.max(...values)});
+try {
+  const setup=await browser.newContext({ignoreHTTPSErrors:true});contexts.push(setup);
+  async function http(path,body,headers={},method=body===undefined?'GET':'POST',throttle=false) {
+    for(let n=0;;n++) {
+      const r=await setup.request.fetch(origin+path,{method,headers, data:body,timeout:15000});
+      if(r.status()===429&&throttle&&n<35){if(n===0)console.log('Waiting for configured token issuance rate limit');await pause(2000);continue;}
+      if(r.status()>=500&&n<2){await pause(200*(n+1));continue;}
+      assert.ok(r.ok(),r.status()+' '+path+' '+(await r.text()).slice(0,200));return r.json();
+    }
+  }
+  console.log('Preparing 10 dedicated calls and 300 actual identified members');
+  for(let c=0;c<10;c++) {
+    const saved=settings.loadDataset?.[c];
+    const room=saved??await http('/meet/api/v1/rooms',{roomName:'Quiz load '+c},{'x-api-key':apiKey});
+    const members=[];
+    for(let i=0;i<30;i++) {
+      const member=saved?.members[i]??await http('/meet/api/v1/rooms/'+room.roomId+'/members',{name:'Load'+c+'-'+i,baseRole:i?'speaker':'moderator'},{'x-api-key':apiKey});
+      if(i) member.token=(await http('/meet/internal-api/v1/rooms/'+room.roomId+'/members/token',{secret:member.memberId,joinMeeting:true,participantName:member.name},{},'POST',true)).token;
+      members.push(member);
+    }
+    calls.push({roomId:room.roomId,members});
+  }
+  settings.loadDataset=calls.map(c=>({roomId:c.roomId,members:c.members.map(({memberId,name})=>({memberId,name}))}));writeFileSync(file,JSON.stringify(settings));
+  console.log('Connecting real LiveKit clients and production Meet moderator windows');
+  for(const call of calls) {
+    const context=await browser.newContext({ignoreHTTPSErrors:true,permissions:['camera','microphone'],viewport:{width:1600,height:1000}});contexts.push(context);
+    const peers=await context.newPage();await peers.goto(origin+'/test.html');call.peers=peers;
+    call.callId=await peers.evaluate(async ({origin,members})=>{
+      window.rooms=[];
+      for(const member of members.slice(1)) {const room=new LivekitClient.Room();await room.connect(origin.replace('https:','wss:')+'/livekit',member.token,{autoSubscribe:false});window.rooms.push(room);}
+      return window.rooms[0].getSid();
+    },{origin,members:call.members});
+    const page=await context.newPage();call.page=page;page.setDefaultTimeout(45000);
+    page.on('response',async r=>{if(r.url().endsWith('/launch-context')&&r.status()===200)call.context=await r.json();});
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(origin+'/meet/room/'+call.roomId+'?secret='+call.members[0].memberId);
+    await page.locator('#participant-name-submit').click();await page.locator('#join-button').click();
+    await page.getByTestId('plugins-button').first().click();
+    const row=page.locator('article.plugin-row').filter({hasText:'Quiz'});await row.waitFor();if(await row.locator('.status-active').count()===0){await row.locator('button').last().click();await row.locator('select').selectOption('0.1.0');await row.locator('button').last().click();}
+    await page.locator('ov-window-shell.local_participant [data-window-action="minimize"]').click();
+    await page.frameLocator('ov-plugin-iframe-window iframe').first().getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
+    call.frame=await (await page.locator('ov-plugin-iframe-window iframe').first().elementHandle()).contentFrame();
+    call.activation=call.context.activationId;call.base='/apps/plugin-quiz/api/v1/activations/'+call.activation;
+    call.members[0].grant=call.context.accessToken;
+    for(const member of call.members.slice(1)) member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token})).accessToken;
+    assert.equal(call.members.length,30);
+    await call.frame.evaluate(()=>{window.observations=[];new MutationObserver(()=>{const t=document.querySelector('.metrics strong')?.textContent??'';const m=t.match(/^(\d+) \/ 30$/);if(m)window.observations.push({count:Number(m[1]),at:Date.now()});}).observe(document.body,{subtree:true,childList:true,characterData:true});});
+    const membership=await http('/meet/api/v1/meetings/'+call.roomId+'/participants',undefined,{'x-api-key':apiKey});assert.equal(membership.participants.length,30);
+    console.log('Ready call '+calls.indexOf(call)+': 30 authoritative LiveKit participants');
+  }
+  console.log('Opening 290 participant SSE + 10 production moderator SSE and safety polling');
+  // Refresh late in setup, without extending platform TTLs or changing token checks.
+  for(const call of calls){call.members[0].grant=call.context.accessToken;for(const member of call.members.slice(1))member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token})).accessToken;}
+  await Promise.all(calls.map(call=>call.peers.evaluate(async ({base,members})=>{
+    window.streamErrors=[];window.streams=[];window.states=0;window.controllers=[];
+    for(const member of members.slice(1)) {
+      let scheduled=false,inflight=false;const controller=new AbortController();window.controllers.push(controller);
+      const state=async()=>{if(inflight)return;inflight=true;try {const r=await fetch(base+'/state',{headers:{Authorization:'Bearer '+member.grant},signal:controller.signal,credentials:'omit',redirect:'error'});if(r.ok()){const j=await r.json();if(j.role!=='speaker'||j.moderatorStats!==undefined||j.currentQuestion?.correctOptionIds!==undefined)window.streamErrors.push('PRIVACY');window.states++;}else if(r.status()<500)window.streamErrors.push('state '+r.status());}catch{}finally{inflight=false;}};
+      const hint=()=>{if(scheduled)return;scheduled=true;setTimeout(()=>{scheduled=false;void state();},50);};
+      let response;
+      for(let attempt=0;;attempt++){response=await fetch(base+'/events',{headers:{Authorization:'Bearer '+member.grant,Accept:'text/event-stream'},signal:controller.signal,credentials:'omit',redirect:'error'});if(response.ok||attempt>=2)break;await new Promise(r=>setTimeout(r,200*(attempt+1)));}
+      if(!response.ok)throw Error('SSE open '+response.status());
+      window.streams.push(response);const reader=response.body.getReader(),decoder=new TextDecoder();
+      void (async()=>{let buffer='';try{for(;;){const part=await reader.read();if(part.done){window.streamErrors.push('SSE CLOSED');break;}buffer+=decoder.decode(part.value,{stream:true});const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop();if(buffer.length>65536)throw Error('frame limit');for(const frame of frames){if(frame.includes('data:'))hint();}}}catch(e){if(!controller.signal.aborted)window.streamErrors.push(e.message);}})();
+      setInterval(()=>void state(),5000);await state();
+    }
+  },{base:origin+call.base,members:call.members})));
+  const started=Date.now();measuring=true;
+  for(let wave=0;wave<3;wave++) {
+    for(const call of calls) {
+      const auth={Authorization:'Bearer '+call.members[0].grant};
+      const quiz=await http(call.base+'/quizzes',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition:{title:'Load wave '+wave,questions:[{text:'Profile10x30',multiple:false,options:['A','B'],correct:[0]}],rules:{mode:'manual',seconds:60,allowChange:true,reveal:'final'}}},auth);
+      call.quiz=quiz.quizId;await http(call.base+'/commands',{requestId:randomUUID(),quizId:call.quiz,type:'START',expectedControlVersion:0},auth);
+      const state=await http(call.base+'/state',undefined,auth);call.question=state.currentQuestion;call.answers=[];
+      await call.frame.waitForFunction(()=>document.querySelector('.metrics strong')?.textContent==='0 / 30');await call.frame.evaluate(()=>{window.observations=[];});
+    }
+    const pending=[];
+    for(const call of calls)for(const member of call.members)pending.push((async()=>{
+      const body={requestId:randomUUID(),quizId:call.quiz,questionId:call.question.id,optionIds:[call.question.options[0].id],expectedAnswerRevision:0};
+      const began=performance.now(),ack=await http(call.base+'/answers',body,{Authorization:'Bearer '+member.grant});ackTimes.push(performance.now()-began);call.answers.push({body,member,ack});assert.equal(ack.answerRevision,1);
+    })());
+    await Promise.all(pending);
+    for(const call of calls) {
+      await call.frame.waitForFunction(()=>document.querySelector('.metrics strong')?.textContent==='30 / 30');
+      const observations=await call.frame.evaluate(()=>window.observations);
+      const commits=call.answers.map(x=>Date.parse(x.ack.acceptedAt)).sort((a,b)=>a-b);
+      for(const [index,accepted] of commits.entries()){const observed=observations.find(o=>o.count>=index+1);assert.ok(observed);lags.push(observed.at-accepted);}
+      for(const {body,member,ack} of call.answers){const replay=await http(call.base+'/answers',body,{Authorization:'Bearer '+member.grant});assert.deepEqual(replay,ack);}
+      const state=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});assert.equal(state.moderatorStats.answeredCount,30);
+      await http(call.base+'/commands',{requestId:randomUUID(),quizId:call.quiz,questionId:call.question.id,type:'CLOSE_QUESTION',expectedControlVersion:state.controlVersion},{Authorization:'Bearer '+call.members[0].grant});
+      const closed=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});
+      await http(call.base+'/commands',{requestId:randomUUID(),quizId:call.quiz,type:'FINISH',expectedControlVersion:closed.controlVersion},{Authorization:'Bearer '+call.members[0].grant});
+    }
+    console.log('Wave '+wave+' verified: 300 ACK + exact replays + production moderator DOM aggregates');await pause(5000);
+  }
+  for(const call of calls)assert.deepEqual(await call.peers.evaluate(()=>window.streamErrors),[]);
+  const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
+  const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
+  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),lagBound:'acceptedAt is sampled inside transaction before commit, so this is a conservative commit-to-DOM bound',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,errors};
+  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
+} catch(error) {
+  writeFileSync(file+'.load-failure',JSON.stringify({result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null,error:String(error.message).slice(0,500)},null,2));
+  throw error;
+} finally {await browser.close();}
