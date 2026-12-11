@@ -54,6 +54,18 @@
 - Attendance existing frontend20 regression tests PASS without source/dependency changes. SDK legacy and Meet legacy bridge tests PASS; actual Attendance application smoke remains open.
 - Meet real-Redis/Mongo integration5 PASS includes second independently provisioned valid service credential against foreign grant/roster/lifecycle, all404 with no foreign data.
 
+- Full-chain10x30 second attempt reached the answer barrier and FAILED healthy availability: only27 ACKs
+  observed before bounded retries exhausted;610 answer503 responses in the inspected interval. Meet proxy
+  had2972 successful verify calls and no503; measured verify p50=158,p95=299,p99=378,max=517ms (38 later403
+  coincide with closing browser membership). Local non-waiting16-slot Quiz semaphore rejected the burst
+  before authority checks. No aggregate latency acceptance can be claimed from this failed run.
+- Minimal correction: retain16 concurrent authority calls, add fair bounded admission wait using the existing
+  host request timeout; timer includes admission. No cache, skipped checks, new queue infrastructure or
+  permission fallback. Existing bounded-overload test and new short-burst17 independent checks test PASS.
+  StreamPostgresTest actual HTTP/SSE/PG + browser regression PASS after frontend cancellation fix (57s run).
+  Retrying benchmark after replacing only the owned Quiz image; previous owned calls stopped through real APIs,
+  their Quiz answers/receipts retained. No shared/user data cleanup.
+
 ## Remaining concrete tasks
 
 1. Save/push remaining test/deployer changes and inspect branch Meet image publication. Main Meet backend/frontend/integration CI PASS; E2E jobs still running.

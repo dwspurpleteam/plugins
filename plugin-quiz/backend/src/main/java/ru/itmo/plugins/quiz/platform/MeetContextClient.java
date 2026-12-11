@@ -18,7 +18,7 @@ public final class MeetContextClient implements AutoCloseable {
     private final QuizProperties.Host host;
     private final HttpClient http;
     private final MeterRegistry metrics;
-    private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(16);
+    private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(16,true);
     private final String serviceKey;
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -40,10 +40,15 @@ public final class MeetContextClient implements AutoCloseable {
         if (accessToken == null || !accessToken.matches("[A-Za-z0-9_-]{43}") || activationId == null) {
             throw new VerificationFailure(401);
         }
-        if(!verificationSlots.tryAcquire()){metrics.counter("quiz.host.verify.requests","operation","verify","outcome","overloaded").increment();throw new VerificationFailure(503);}
         var sample = Timer.start(metrics);
         String outcome = "unavailable";
+        boolean acquired=false;
         try {
+            // A healthy simultaneous audience burst must wait its turn, rather than fail before
+            // any authority request. HTTP worker/connection limits bound callers; the wait is
+            // finite and every admitted request still performs its own current verification.
+            acquired=verificationSlots.tryAcquire(host.requestTimeout().toNanos(),java.util.concurrent.TimeUnit.NANOSECONDS);
+            if(!acquired){outcome="overloaded";throw new VerificationFailure(503);}
             String base = host.baseUrl().toString().replaceAll("/+$", "");
             var request = HttpRequest.newBuilder(java.net.URI.create(base + "/internal-api/v1/plugin-services/activations/" + activationId + "/grants/verify"))
                     .timeout(host.requestTimeout()).header("Content-Type", "application/json")
@@ -72,7 +77,7 @@ public final class MeetContextClient implements AutoCloseable {
         catch (InterruptedException exception) { Thread.currentThread().interrupt(); throw new VerificationFailure(503); }
         catch (Exception exception) { throw new VerificationFailure(503); }
         finally {
-            verificationSlots.release();
+            if(acquired)verificationSlots.release();
             sample.stop(Timer.builder("quiz.host.verify.duration").tag("operation", "verify").tag("outcome", outcome).register(metrics));
             metrics.counter("quiz.host.verify.requests", "operation", "verify", "outcome", outcome).increment();
         }
