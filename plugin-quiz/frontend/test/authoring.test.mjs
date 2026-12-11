@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authoring,portable,validateEditor} from '../src/authoring.ts';
+import {authoring,portable,validateEditor,definitionError} from '../src/authoring.ts';
 import {parseQuiz} from '../src/quiz.ts';
 
 const definition={title:'IDs',questions:[
@@ -26,4 +26,8 @@ test('portable file input cannot import server IDs or internal editor metadata',
   const saved=authoring(quiz);
   assert.equal(saved.questions[0].id,undefined);
   assert.ok(saved.questions[0].options.every(o=>o.id===undefined));
+});
+test('server validation uses known field labels without reflecting arbitrary messages or paths',()=>{
+  assert.equal(definitionError([{path:'seconds',message:'secret'},{path:'options'},{path:'seconds'},{path:'secret-path'}]),'Проверьте определение викторины: время, варианты ответа.');
+  assert.equal(definitionError([{path:'__proto__'}]),'Проверьте определение викторины.');
 });

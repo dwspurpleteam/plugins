@@ -75,3 +75,11 @@ quiz.lifecycle.pending/observations, quiz.retention.removed, quiz.streams.active
 quiz.rate.rejected and built-in Hikari/Tomcat metrics. No subject/call/token is a metric label.
 Actuator remains restricted to health; expose metrics only through a separately protected operator path.
 Do not enable request/HTTP/gRPC body logging. Raw exceptions, grants and activation secrets are not logged.
+
+Audit `quiz_event` records use only fixed event/outcome names, activation/call/quiz/question/request IDs,
+with no subject, selections, correct keys, credentials, payloads or exception text. Lifecycle events
+are emitted only after commit; rolled-back transitions produce none. Control characters in call IDs
+are redacted. Keep these operational logs restricted and configure retention externally.
+Tomcat limits1024 connections/backlog512 accommodate300 SSE plus REST; stream limits512 total/4 per
+subject still apply. Send queue128 defers bounded dirty flags on pressure rather than closing healthy
+streams; authentication expiry/failure still closes. Monitor quiz.streams.deferred for backlog.

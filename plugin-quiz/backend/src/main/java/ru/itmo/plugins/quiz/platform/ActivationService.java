@@ -121,7 +121,7 @@ public final class ActivationService {
         });
     }
     public static void cancelQuizzes(JdbcTemplate jdbc, UUID activation, String reason) {
-        jdbc.queryForList("SELECT id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING') ORDER BY id FOR UPDATE", activation);
+        var cancelled=jdbc.queryForList("SELECT id,current_question_id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING') ORDER BY id FOR UPDATE", activation);
         var now = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class);
         jdbc.update("""
             UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=?
@@ -132,6 +132,7 @@ public final class ActivationService {
                 control_version=control_version+1,state_version=state_version+1
             WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING')
             """, now, reason, activation);
+        for(var quiz:cancelled)ru.itmo.plugins.quiz.application.QuizAudit.afterCommit(jdbc,(UUID)quiz.get("id"),(UUID)quiz.get("current_question_id"),"QUIZ_CANCELLED",reason);
     }
     private Map<String, Object> lock(UUID id) { return jdbc.queryForMap("SELECT * FROM activation WHERE id=? FOR UPDATE", id); }
     private static void checkCommon(Map<String, Object> row, String callId, byte[] fingerprint) {

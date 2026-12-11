@@ -74,3 +74,22 @@ Real Java SDK over TLS, SIGKILL restart9.094s and backup restore12.563s, answer 
 Meet/Registry/StreamAPI peers are fixtures, so full platform gate remains open.25 frontend tests PASS;
 ControlSecurityTest PASS. Published Quizaf0c50d image verified by pull; newer fix image awaits CI.
 Next:300-stream/10x30 real HTTP+PG fixture capacity regression, full checks, requirement evidence matrix.
+
+E11 available local evidence: full check+bootJar PASS (26 Java unit,11 PostgreSQL/integration,
+26 frontend tests, opaque Chrome browser expanded import/library/editor/timer flow).
+10calls x30 subjects with300 SSE and300 answer+300 replay requests passed actual HTTP/PG correctness.
+Found/fixed Tomcat256<300 connection limit (now1024; accept backlog512); found send queue closed121
+healthy streams under burst (now retains bounded dirty flags and defers until next100ms tick).
+Found concurrent servlet recycled response exception during cleanup; close remains idempotent.
+Added missing REQ-025 fixed metadata audit after committed transitions/outcomes; rollback and secret
+redaction unit passed. Added safe server fieldErrors and localized authoring validation labels.
+Measured fixture submit/ACK p50=1648,p95=2550,p99=2902,max=3024ms with audit,
+1530 verifier calls incl reauth, no positive cache. Host Windows/JDK25.0.1, Docker18CPU/16.6GB RAM.
+This is not commit-to-browser or full Quiz->Meet->Redis/Mongo/LiveKit/Manager measurement.
+Full-platform load and stage gates remain open. Raw CI load evidence will be an artifact.
+Manager-compatible image60dfa324 available/CI48743869035 PASS, deployer pin78006113 disabled.
+Next: retain final audit/validation/capacity changes, check CI, expand role/revoke/SSE fallback browser
+checks and finish remaining E11 evidence. Do not mark the entire project accepted.
+
+Final targeted authoring ProblemDetail test PASS (safe field path, no reflected input);
+27 frontend/contract tests PASS. Full unit/PG/check/packaging already passed before these added tests.

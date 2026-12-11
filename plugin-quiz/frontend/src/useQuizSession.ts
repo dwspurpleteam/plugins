@@ -69,5 +69,5 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
     finally { if(api===client.current){await synchronize.current(true);setPending(false);} }
   }
   return {snapshot,error,pending,clockOffset,mutate,refresh:() => synchronize.current(),get:<T>(path:string) => scope.current.run(()=>client.current!.request<T>(path)),
-    validate:(definition:unknown) => scope.current.run(()=>client.current!.request<{valid:boolean;normalizedDefinition?:unknown;warnings:unknown[]}>('/quiz/validate','POST',{definition}))};
+    validate:(definition:unknown) => scope.current.run(()=>client.current!.request<{valid:boolean;normalizedDefinition?:unknown;warnings:unknown[];errors:unknown[]}>('/quiz/validate','POST',{definition}))};
 }

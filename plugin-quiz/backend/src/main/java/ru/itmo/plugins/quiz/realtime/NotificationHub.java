@@ -69,7 +69,10 @@ public final class NotificationHub implements SmartLifecycle {
             }
             if (Duration.between(s.lastSend, now).toSeconds() >= 15) s.heartbeat.set(true);
             if ((s.sync.get() || s.dirty.get() || s.heartbeat.get() || s.ended.get()) && s.sending.compareAndSet(false, true)) {
-                try { sends.execute(() -> flush(s)); } catch (RejectedExecutionException full) { s.close(); }
+                try { sends.execute(() -> flush(s)); } catch (RejectedExecutionException full) {
+                    // Each stream already holds only bounded dirty flags. Retry next tick without growing the queue.
+                    s.sending.set(false); metrics.counter("quiz.streams.deferred").increment();
+                }
             }
         }
     }
@@ -125,6 +128,6 @@ public final class NotificationHub implements SmartLifecycle {
         final AtomicBoolean closed = new AtomicBoolean(), sending = new AtomicBoolean(), checking = new AtomicBoolean(); final AtomicLong sequence = new AtomicLong();
         volatile Instant verified = Instant.now(), lastSend = Instant.now();
         Session(LaunchPrincipal principal, String grant, SseEmitter emitter) { this.principal = principal; this.grant = grant; this.emitter = emitter; }
-        void close() { if (closed.compareAndSet(false, true)) { sessions.remove(id); emitter.complete(); } }
+        void close() { if (closed.compareAndSet(false, true)) { sessions.remove(id); try { emitter.complete(); } catch (IllegalStateException alreadyCompleted) { /* Concurrent servlet completion already recycled the response. */ } } }
     }
 }

@@ -3,7 +3,11 @@ import type { PluginSdk, SecureLaunchContext } from '@dwspurpleteam/plugin-front
 export class ApiFailure extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
+  readonly fieldErrors: readonly {path:string}[];
+  constructor(status: number, code: string, fields?:unknown) {
+    super(code); this.status = status; this.code = code;
+    this.fieldErrors=Array.isArray(fields) ? fields.slice(0,20).flatMap(field=>field && typeof field.path==='string' && /^[a-zA-Z0-9_.\[\]]{1,100}$/.test(field.path) ? [{path:field.path}] : []) : [];
+  }
 }
 export class ResponseScope {
   private epoch = 0;
@@ -99,7 +103,7 @@ export class QuizApi {
         if (!response.ok) {
           if ([401,403].includes(response.status)) { this.context=null; this.onAccessDenied(); }
           const problem = await response.json().catch(() => ({}));
-          throw new ApiFailure(response.status, typeof problem.code === 'string' && /^[A-Z_]{1,100}$/.test(problem.code) ? problem.code : 'REQUEST_FAILED');
+          throw new ApiFailure(response.status, typeof problem.code === 'string' && /^[A-Z_]{1,100}$/.test(problem.code) ? problem.code : 'REQUEST_FAILED',problem.fieldErrors);
         }
         return await response.json() as T;
       } catch (error) {

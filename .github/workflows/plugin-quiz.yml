@@ -45,7 +45,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: quiz-test-reports
-          path: plugin-quiz/backend/build/test-results/
+          path: |
+            plugin-quiz/backend/build/test-results/
+            plugin-quiz/backend/build/reports/quiz/
 
   image:
     if: github.event_name == 'push'

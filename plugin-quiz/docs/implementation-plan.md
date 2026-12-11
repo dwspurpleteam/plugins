@@ -226,10 +226,10 @@ E1/E2 можно частично вести параллельно после �
 
 - [ ] Завершить frontend gaps FE-01–16/CON-01–14: server field errors JSON, authoring draft/ready, actual multiple stats, percentages, time-expired/cancelled, hidden results, reconnect, SDK token refresh и identifier mapping, disabled pending commands, export.
 - [ ] Проверить соответствие всем Figma screen IDs; поправить copy обязательности ключа/момента reveal/Continue/лимитов по E0, не следовать противоречащему mock молча.
-- [ ] Создать Dockerfile non-root Java25, immutable GHCR image и отдельный workflow quiz по образцу `.github/workflows`; tests+jar перед image. Dockerfile/локальная сборка готовы; публикация image CI ожидается.
+- [x] Создать Dockerfile non-root Java25, immutable GHCR image и отдельный workflow quiz по образцу `.github/workflows`; tests+jar перед image. Публикация branch image проверена; deployment автоматически не запускается.
 - [x] Добавить валидный manifest1.1 с frontend/health/private control, frontend/backend sdk-version, media.input/output=[] и непустым `backend.events.available-event-types` строго под SDK filter E2. `backend.actions` не добавлять: sendEvent не нужен. Registry schema1.1 уже поддерживает входящие events и backend.actions; actions не запрашиваются из-за отсутствия необходимости, а не ограничения схемы. Менять Registry не требуется. Validation fixture для versions/events/control URL.
 - [ ] В deployer выделить database/role/secrets/one replica, StreamAPI target/network/TLS, credential encryption master key/keyId; reverse proxy app prefix/static/CORS, SSE no buffering/timeouts и private control network boundary. Закрыть публичные admin/control пути, не кэшировать API.
-- [ ] CI получает реальный frontend SDK утверждённой secure версии и Java SDK1.1.0 из GitHub Packages, фиксирует dependencies, выполняет Java25 checks+SDK adapter/contract tests+frontend tests/build+PG integrations. Testcontainers requires Docker; publish reports без sensitive payload.
+- [x] CI получает реальный frontend SDK утверждённой secure версии и Java SDK1.1.0 из GitHub Packages, фиксирует dependencies, выполняет Java25 checks+SDK adapter/contract tests+frontend tests/build+PG integrations. Testcontainers requires Docker; publish reports без sensitive payload.
 - [ ] Stage smoke через HTTPS: activation create→ACTIVE→iframe launch→quiz→answers→timer→results→reconnect. Browser два пользователя, в том числе server-issued moderator и speaker.
 
 Компоненты: plugin Docker/manifest/workflow, deployer service/NGINX/DB grants, frontend final changes, operational docs. REQ:001–040 по интеграции, все Figma additions. Тесты: schema/manifest, path rewriting, Authorization forwarding, static ES modules with Origin:null, SSE heartbeat through proxy, malicious/unauth callers, packaged JAR startup. Gate: clean stage install без ручного файла SDK/role hacks, endpoints под правильным prefix, no public control bypass. Результат: кандидата можно передавать на полную приёмку; production publish/deploy требует отдельного разрешения будущей задачи.
@@ -251,50 +251,50 @@ E1/E2 можно частично вести параллельно после �
 
 ## 3. Матрица трассировки исходных требований
 
-Тест IDs ниже — будущие наборы: DOMAIN (unit), DB (PostgreSQL), API (HTTP/security), RACE (concurrency), STREAM (real HTTP), HOST (platform contract), E2E (browser), FAULT (recovery/outage), PERF (нагрузка). Каждый конкретный test должен также ссылаться на REQ/AC, а не только на класс реализации.
+Наборы проверок: DOMAIN (unit), DB (PostgreSQL), API (HTTP/security), RACE (concurrency), STREAM (real HTTP), HOST (platform contract), E2E (browser), FAULT (recovery/outage), PERF (нагрузка). Ниже указаны фактические suites и незакрытая platform acceptance. Последние результаты и commits — в implementation-progress.md.
 
-| REQ / AC | Архитектурное покрытие | Этапы | Проверка |
-|---|---|---|---|
-| 001 | Quiz authoring/binding | E2–E3,E10 | API create + E2E manual |
-| 002 | Question/options/optional key validation | E3,E6 | DOMAIN/DB/API input |
-| 003 | Participant safe projection/iframe | E2,E6–E7 | API raw payload + E2E two users |
-| 004 | Host subject→Answer | E2,E5 | HOST stable ID + DB ownership |
-| 005 | allowChange/last accepted/revision | E3,E5 | DOMAIN/RACE replace |
-| 006 | START/CLOSE/NEXT/FINISH | E4,E7 | DOMAIN matrix + E2E |
-| 007 | MANUAL/GLOBAL/QUESTION | E3,E8 | DOMAIN mode config |
-| 008 | GLOBAL deadline/end | E8 | RACE deadline + DB final counts |
-| 009 | QUESTION auto-next/last end | E8 | DOMAIN/FAULT no browser |
-| 010 | Early FINISH | E4,E8 | RACE finish/answer |
-| 011 | expected/answered/pending/distribution | E5–E7 | DB/E2E/PERF |
-| 012 | accepted-only aggregates/replace/reject | E5–E7 | DB/RACE rejection unchanged |
-| 013 | Moderator per-question/final summary | E6,E10 | API/E2E no-key/early finish |
-| 014 | AFTER_QUESTION/AFTER_QUIZ/NEVER | E3,E6,E10 | API payload privacy matrix |
-| 015 | waiting/open/accepted/expired/completed | E4,E6,E8–E10 | E2E closeReason/history |
-| 016 | Snapshot ownAnswer/retry | E5–E7,E9 | STREAM/FAULT reconnect |
-| 017 | DRAFT/READY/RUNNING/COMPLETED/conditional CANCELLED | E3–E4,E9 | DOMAIN/DB transition invariants |
-| 018 | JSON validate/import | E3,E10 | API invalid/valid + E2E |
-| 019 | UI pre-start authoring | E3,E7,E10 | E2E draft/ready/export |
-| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser |
-| 021 | Delivery duplicate cannot inflate | E5 | DB/RACE receipt |
-| 022 | Common question/timer/versions | E4,E7–E8 | STREAM/E2E multi-user |
-| 023 | Network failure/ACK retained | E5,E7,E9 | FAULT lost ACK/reconnect |
-| 024 | Concurrent participants/calls | E5,E7,E11 | RACE/PERF scoped locks |
-| 025 | Context-aware lifecycle/answer logs | E1,E9 | FAULT log capture by outcome |
-| 026 | Data minimization/no public answer logs | E2,E6,E9 | API/log negative tests |
-| 027 | Chosen persisted restart recovery | E1,E3,E9 | FAULT process crash same PG |
-| 028 | Trusted identity | E2,E5 | HOST/API forged body/header |
-| 029 | Current moderator permissions | E2–E4 | API role downgrade/foreign call |
-| 030 | No foreign answers/admin aggregates | E6–E7 | API payload + STREAM no secrets |
-| 031 | Call/activation isolation | E2,E4–E5,E9 | HOST/RACE multi-call |
-| 032 | Closed/finished/expired answer rejection | E5,E8 | RACE boundary timestamp |
-| 033 | requestId durable dedup | E3,E5 | DB/RACE duplicate/hash mismatch |
-| 034 | Initialization context/permissions | E2,E7 | HOST/iframe bootstrap |
-| 035 | Safe current question/time/own status | E6–E8 | API/E2E snapshot |
-| 036 | quizId/questionId/requestId/selection | E5 | API input allowlist/ownership |
-| 037 | Moderator commands state+rights | E2–E4 | API/RACE stale command |
-| 038 | Aggregate updates event+snapshot | E6–E7 | STREAM/PERF/DB expected count |
-| 039 | Final question/global indicators | E6,E10 | API/E2E final results |
-| 040 | Server-authoritative timer reflected to all | E7–E8 | STREAM/RACE clock skew |
+| REQ / AC | Architecture | Stages | Check | Local evidence | Acceptance |
+|---|---|---|---|---|---|
+| 001 | Quiz authoring/binding | E2–E3,E10 | API create + E2E manual | AuthoringPostgresTest; browser-integration | Local suites; platform gate OPEN |
+| 002 | Question/options/optional key validation | E3,E6 | DOMAIN/DB/API input | DefinitionParserTest; AuthoringPostgresTest | Local suites; platform gate OPEN |
+| 003 | Participant safe projection/iframe | E2,E6–E7 | API raw payload + E2E two users | ProjectionPostgresTest; StreamPostgresTest; browser | Local suites; platform gate OPEN |
+| 004 | Host subject→Answer | E2,E5 | HOST stable ID + DB ownership | LaunchAuthenticationFilterTest; Meet quiz-host integration; AuthoringPostgresTest | Local suites; platform gate OPEN |
+| 005 | allowChange/last accepted/revision | E3,E5 | DOMAIN/RACE replace | AuthoringPostgresTest concurrent revisions | Local suites; platform gate OPEN |
+| 006 | START/CLOSE/NEXT/FINISH | E4,E7 | DOMAIN matrix + E2E | AuthoringPostgresTest; browser | Local suites; platform gate OPEN |
+| 007 | MANUAL/GLOBAL/QUESTION | E3,E8 | DOMAIN mode config | TimersPostgresTest; browser QUESTION | Local suites; platform gate OPEN |
+| 008 | GLOBAL deadline/end | E8 | RACE deadline + DB final counts | TimersPostgresTest GLOBAL closed/boundary | Local suites; platform gate OPEN |
+| 009 | QUESTION auto-next/last end | E8 | DOMAIN/FAULT no browser | TimersPostgresTest downtime/last; browser QUESTION | Local suites; platform gate OPEN |
+| 010 | Early FINISH | E4,E8 | RACE finish/answer | AuthoringPostgresTest early finish; TimersPostgresTest | Local suites; platform gate OPEN |
+| 011 | expected/answered/pending/distribution | E5–E7 | DB/E2E/PERF | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
+| 012 | accepted-only aggregates/replace/reject | E5–E7 | DB/RACE rejection unchanged | AuthoringPostgresTest; ProjectionPostgresTest | Local suites; platform gate OPEN |
+| 013 | Moderator per-question/final summary | E6,E10 | API/E2E no-key/early finish | ProjectionPostgresTest; browser final | Local suites; platform gate OPEN |
+| 014 | AFTER_QUESTION/AFTER_QUIZ/NEVER | E3,E6,E10 | API payload privacy matrix | ProjectionPostgresTest role/reveal matrix | Local suites; platform gate OPEN |
+| 015 | waiting/open/accepted/expired/completed | E4,E6,E8–E10 | E2E closeReason/history | TimersPostgresTest; browser expired history | Local suites; platform gate OPEN |
+| 016 | Snapshot ownAnswer/retry | E5–E7,E9 | STREAM/FAULT reconnect | StreamPostgresTest; API retry tests; network-smoke | Local suites; platform gate OPEN |
+| 017 | DRAFT/READY/RUNNING/COMPLETED/conditional CANCELLED | E3–E4,E9 | DOMAIN/DB transition invariants | AuthoringPostgresTest; LifecycleMaintenancePostgresTest | Local suites; platform gate OPEN |
+| 018 | JSON validate/import | E3,E10 | API invalid/valid + E2E | DefinitionParserTest; contract tests; browser import | Local suites; platform gate OPEN |
+| 019 | UI pre-start authoring | E3,E7,E10 | E2E draft/ready/export | AuthoringPostgresTest; editor ID tests; browser library edit | Local suites; platform gate OPEN |
+| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser | load-test-plan; browser observation (fixture only) | PENDING full-chain load/commit-to-browser target |
+| 021 | Delivery duplicate cannot inflate | E5 | DB/RACE receipt | AuthoringPostgresTest; LoadPostgresTest replay | Local suites; platform gate OPEN |
+| 022 | Common question/timer/versions | E4,E7–E8 | STREAM/E2E multi-user | StreamPostgresTest; TimersPostgresTest; browser | Local suites; platform gate OPEN |
+| 023 | Network failure/ACK retained | E5,E7,E9 | FAULT lost ACK/reconnect | API retry tests; network-smoke SIGKILL/restore | Local suites; platform gate OPEN |
+| 024 | Concurrent participants/calls | E5,E7,E11 | RACE/PERF scoped locks | AuthoringPostgresTest; LoadPostgresTest10x30 | 10x30 HTTP/PG fixture; full-chain gate OPEN |
+| 025 | Context-aware lifecycle/answer logs | E1,E9 | FAULT log capture by outcome | QuizAuditTest; transaction/rollback tests | Local audit/rollback suites PASS; stage gate OPEN |
+| 026 | Data minimization/no public answer logs | E2,E6,E9 | API/log negative tests | QuizAuditTest; projections; network-smoke log scan | Local suites; platform gate OPEN |
+| 027 | Chosen persisted restart recovery | E1,E3,E9 | FAULT process crash same PG | RuntimePostgresTest; network-smoke SIGKILL/restore | Local suites; platform gate OPEN |
+| 028 | Trusted identity | E2,E5 | HOST/API forged body/header | LaunchAuthenticationFilterTest; Meet quiz-host integration | Local suites; platform gate OPEN |
+| 029 | Current moderator permissions | E2–E4 | API role downgrade/foreign call | SecurityBoundaryTest; LaunchAuthenticationFilterTest; AuthoringSecurityTest | Local suites; platform gate OPEN |
+| 030 | No foreign answers/admin aggregates | E6–E7 | API payload + STREAM no secrets | ProjectionPostgresTest; StreamPostgresTest raw API/events | Local suites; platform gate OPEN |
+| 031 | Call/activation isolation | E2,E4–E5,E9 | HOST/RACE multi-call | ActivationPostgresTest; AuthoringPostgresTest; LoadPostgresTest | Local suites; platform gate OPEN |
+| 032 | Closed/finished/expired answer rejection | E5,E8 | RACE boundary timestamp | TimersPostgresTest blocked/exact deadline; AuthoringPostgresTest answer/close | Local suites; platform gate OPEN |
+| 033 | requestId durable dedup | E3,E5 | DB/RACE duplicate/hash mismatch | AuthoringPostgresTest receipts/hash/replay; network-smoke | Local suites; platform gate OPEN |
+| 034 | Initialization context/permissions | E2,E7 | HOST/iframe bootstrap | SDK19 tests; Meet bridge tests; browser fixture | Local suites; platform gate OPEN |
+| 035 | Safe current question/time/own status | E6–E8 | API/E2E snapshot | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
+| 036 | quizId/questionId/requestId/selection | E5 | API input allowlist/ownership | AuthoringSecurityTest; AuthoringPostgresTest | Local suites; platform gate OPEN |
+| 037 | Moderator commands state+rights | E2–E4 | API/RACE stale command | AuthoringPostgresTest moderator race; SecurityBoundaryTest | Local suites; platform gate OPEN |
+| 038 | Aggregate updates event+snapshot | E6–E7 | STREAM/PERF/DB expected count | StreamPostgresTest; browser; LoadPostgresTest | Local suites; platform gate OPEN |
+| 039 | Final question/global indicators | E6,E10 | API/E2E final results | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
+| 040 | Server-authoritative timer reflected to all | E7–E8 | STREAM/RACE clock skew | TimersPostgresTest; countdown unit; browser QUESTION | Local suites; platform gate OPEN |
 
 Figma дополнения, не приписываемые PDF: single/multiple и partial feedback —E3/E5/E6/E10; import field errors и UTF-8/export —E3/E10;4/5/80%/hidden personal final —E6/E10; Continue —E7/E10; «нет малого лимита вопросов»/ресурсные пределы —E0/E1/E11. Host/SDK reproducibility —E1/E2. TECH-01 (Java SDK)→E1/E2/E9/E10/E11, TECH-02 (frontend SDK)→E1/E2/E7/E10/E11; это явные требования заказчика. Методы secure frontend context ещё предстоит добавить, существующий0.1.0 не подменять mock реализацией production.
 
@@ -308,7 +308,7 @@ Figma дополнения, не приписываемые PDF: single/multiple
 - [ ] Новая инфраструктура не появляется без ADR с измеренной необходимостью.
 - [ ] Проведены подходящие изменению checks; успех build/unit не выдаётся за browser/recovery/security acceptance.
 
-После E11 план закрывается фактическими отметками. Отмечены только проверенные задачи E0/E1; E2–E11 остаются открытыми.
+После E11 план закрывается фактическими отметками. Локальные suites не заменяют platform acceptance; незакрытые gates сохраняются в implementation-progress.md.
 
 ## 5. Доработки вне плагина и зависимости поставки
 

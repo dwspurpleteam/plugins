@@ -39,8 +39,8 @@ server:
     threads:
       max: 64
       min-spare: 4
-    max-connections: 256
-    accept-count: 64
+    max-connections: 1024 # Bounded SSE and REST capacity for the10x30 profile.
+    accept-count: 512
     connection-timeout: 5s
   error:
     include-message: never

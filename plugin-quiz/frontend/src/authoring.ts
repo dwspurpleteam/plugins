@@ -19,3 +19,10 @@ export function validateEditor(quiz: Quiz): Quiz {
   const normalized=parseQuiz(quiz);
   return {...normalized,questions:normalized.questions.map((q,i)=>({...q,authoringIds:quiz.questions[i].authoringIds}))};
 }
+
+export function definitionError(fields:unknown):string {
+  const names:Record<string,string>={title:'название',questions:'вопросы',text:'текст вопроса',options:'варианты ответа',correct:'номера правильных вариантов',
+    multiple:'тип ответа',choiceType:'тип ответа',rules:'правила',mode:'режим таймера',timerMode:'режим таймера',seconds:'время',reveal:'показ ответов',revealPolicy:'показ ответов',allowChange:'изменение ответа',file:'размер файла'};
+  const labels=Array.isArray(fields) ? [...new Set(fields.slice(0,20).flatMap(field=>field && typeof field.path==='string' && Object.hasOwn(names,field.path) ? [names[field.path]] : []))] : [];
+  return 'Проверьте определение викторины'+(labels.length ? ': '+labels.join(', ') : '')+'.';
+}

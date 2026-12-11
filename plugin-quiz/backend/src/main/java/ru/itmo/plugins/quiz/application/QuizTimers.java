@@ -82,12 +82,15 @@ public final class QuizTimers {
             INSERT INTO question_participant(question_id,subject_id,admitted_at)
             SELECT ?,subject_id,? FROM activation_member WHERE activation_id=? AND present=true ON CONFLICT DO NOTHING
             """,question,Timestamp.from(opened),activation);
+        QuizAudit.afterCommit(jdbc,quiz,question,"QUESTION_OPENED",historical?"RECOVERY":"OPENED");
     }
     public void close(UUID question,Instant closed,String reason) {
         jdbc.update("UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=? WHERE id=?",Timestamp.from(closed),reason,question);
+        QuizAudit.afterCommit(jdbc,null,question,"QUESTION_CLOSED",reason);
     }
     public void finish(UUID quiz,Instant completed,String reason) {
         jdbc.update("UPDATE quiz SET state='COMPLETED',completed_at=?,quiz_deadline=NULL,end_reason=? WHERE id=?",Timestamp.from(completed),reason,quiz);
+        QuizAudit.afterCommit(jdbc,quiz,null,"QUIZ_COMPLETED",reason);
     }
     private void bump(UUID quiz) { jdbc.update("UPDATE quiz SET control_version=control_version+1,state_version=state_version+1 WHERE id=?",quiz); }
     private static Instant instant(Object value) { return ((Timestamp)value).toInstant(); }

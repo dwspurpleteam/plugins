@@ -5,7 +5,7 @@ import { parseQuiz, type Quiz } from './quiz';
 import { ApiFailure, countdownSeconds, type Snapshot, type SafeQuestion, type Stats, type HistoryItem } from './api';
 import { useQuizSession } from './useQuizSession';
 
-import {authoring, portable, type Definition} from './authoring';
+import {authoring, portable, definitionError, type Definition} from './authoring';
 
 type Template = {templateId: string; title: string; state: string; version: number};
 type Editor = {target: 'create' | 'run' | 'template' | 'new-template'; id?: string; version?: number; definition?: Definition};
@@ -99,7 +99,7 @@ function LiveQuizView({session}: {session:ReturnType<typeof useQuizSession>}) {
     {currentEditor && <><Setup key={currentEditor.target+':'+(currentEditor.id ?? '')} initial={currentEditor.definition ? portable(currentEditor.definition) : undefined}
       pending={blocked} save={quiz => save(quiz,'READY')}
       saveDraft={currentEditor.target === 'run' && s.quiz?.state === 'READY' ? undefined : quiz => save(quiz,'DRAFT')}
-      validateImport={async value => { const result = await session.validate(value); if (!result.valid) throw Error('Сервер отклонил определение викторины. Проверьте вопросы и варианты.');
+      validateImport={async value => { const result = await session.validate(value); if (!result.valid) throw Error(definitionError(result.errors));
         if (result.warnings.length) setLocalError('Неизвестные поля файла пропущены при импорте.'); return parseQuiz(result.normalizedDefinition); }}/><button className="secondary" onClick={() => {chooseEditor(null);setPanel(false);}}>К викторине</button></>}
     {!currentEditor && <Panel title={!s.quiz ? 'Ожидание викторины' : s.quiz.state === 'CANCELLED' ? 'Викторина отменена' : terminal ? 'Викторина завершена' : s.quiz.state === 'RUNNING' ? 'Викторина' : 'Подготовка викторины'}
       name={s.quiz?.title ?? 'Плагин викторины'} badge={moderator ? 'MODERATOR' : 'Участник'} timer={deadline ? Date.parse(deadline)-session.clockOffset : null}>

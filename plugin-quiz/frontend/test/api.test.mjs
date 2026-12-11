@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {QuizApi,ResponseScope,SseParser,newerSnapshot,serverClockOffset,countdownSeconds} from '../src/api.ts';
+import {ApiFailure,QuizApi,ResponseScope,SseParser,newerSnapshot,serverClockOffset,countdownSeconds} from '../src/api.ts';
+
+test('validation failure retains bounded field paths but discards reflected values and messages',()=>{
+ const failure=new ApiFailure(422,'INVALID_DEFINITION',[{path:'options',message:'PRIVATE',value:'PRIVATE'},{path:'<script>'},null]);
+ assert.deepEqual(failure.fieldErrors,[{path:'options'}]);
+ assert.equal(JSON.stringify(failure).includes('PRIVATE'),false);
+ assert.equal(new ApiFailure(422,'INVALID_DEFINITION',Array(100).fill({path:'title'})).fieldErrors.length,20);
+});
 
 test('countdown corrects skew with server time and RTT midpoint without deciding domain transitions',()=>{
  const server='2026-01-01T00:00:00Z',deadline='2026-01-01T00:00:10Z';const now=Date.parse(server)+3600000;

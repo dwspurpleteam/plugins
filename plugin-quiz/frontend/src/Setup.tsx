@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Actions, Panel, RulesForm } from './components';
 import { defaults, parseQuiz, type Question, type Quiz } from './quiz';
 
-import {validateEditor} from './authoring';
+import {definitionError,validateEditor} from './authoring';
+import {ApiFailure} from './api';
 
 const blank = (): Question => ({ text: '', multiple: false, options: ['', ''], correct: [] });
 export function Setup({ save, initial, saveDraft, validateImport, pending = false }: { save: (q: Quiz) => void | Promise<void>; initial?: Quiz; saveDraft?: (q: Quiz) => void | Promise<void>; validateImport?: (value:unknown) => Promise<Quiz>; pending?: boolean }) {
@@ -47,7 +48,7 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
       edit(blank());
       go(more ? 'questions' : 'rules');
     } catch (e) {
-      setError((e as Error).message);
+      setError(e instanceof ApiFailure && e.code==='INVALID_DEFINITION' ? definitionError(e.fieldErrors) : (e as Error).message);
     }
   }
   const titles = {
@@ -231,7 +232,7 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
                 try {
                   await save(validateEditor(quiz));
                 } catch (e) {
-                  setError((e as Error).message);
+                  setError(e instanceof ApiFailure && e.code==='INVALID_DEFINITION' ? definitionError(e.fieldErrors) : (e as Error).message);
                 }
               }}
             >

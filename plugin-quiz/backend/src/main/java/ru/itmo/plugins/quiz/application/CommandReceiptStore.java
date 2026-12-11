@@ -57,6 +57,7 @@ public final class CommandReceiptStore {
             return result;
         });
         if(metrics!=null)metrics.counter("quiz.command.outcomes","operation",kind.split(":",2)[0],"outcome",outcome.status()>=400?"rejected":replayed.get()?"duplicate":"accepted").increment();
+        QuizAudit.outcome(principal,request,kind,payload,outcome.status()>=400?outcome.code():replayed.get()?"DUPLICATE":"ACCEPTED");
         if (outcome.status() >= 400) throw new QuizFailure(outcome.status(), outcome.code());
         return json.readValue(json.writeValueAsString(outcome.result()), new tools.jackson.core.type.TypeReference<Map<String, Object>>() {});
     }

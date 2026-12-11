@@ -32,6 +32,19 @@ class AuthoringSecurityTest {
         @Bean TemplateService templates() { return mock(TemplateService.class); }
         @Bean LaunchAuthenticationFilter filter(MeetContextClient meet, ActivationService activations) { return new LaunchAuthenticationFilter(meet, activations); }
     }
+    @Test void invalidDefinitionReturnsOnlySafeFieldMetadata() throws Exception {
+        try(var context=new AnnotationConfigWebApplicationContext()) {
+            context.setServletContext(new MockServletContext());context.register(Config.class);context.refresh();
+            var mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();UUID activation=UUID.randomUUID();
+            var principal=new LaunchPrincipal(activation,"call","room","subject","quiz","device","moderator",List.of("quiz:read","quiz:manage"),Instant.now().plusSeconds(120),true);
+            when(context.getBean(MeetContextClient.class).verify("a".repeat(43),activation)).thenReturn(principal);
+            when(context.getBean(QuizAuthoringService.class).create(eq(principal),anyMap())).thenThrow(new DefinitionParser.InvalidDefinition("options"));
+            mvc.perform(post("/api/v1/activations/"+activation+"/quizzes").header("Authorization","Bearer "+"a".repeat(43)).contentType("application/json").content("{\"definition\":\"PRIVATE_SENTINEL\"}"))
+                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.fieldErrors[0].path").value("options"))
+                    .andExpect(jsonPath("$.code").value("INVALID_DEFINITION")).andExpect(jsonPath("$.retryable").value(false))
+                    .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("PRIVATE_SENTINEL"))));
+        }
+    }
     @Test void onlyCurrentModeratorCanReadKeysAndUnimplementedEndpointsRemainDenied() throws Exception {
         try (var context = new AnnotationConfigWebApplicationContext()) {
             context.setServletContext(new MockServletContext()); context.register(Config.class); context.refresh();

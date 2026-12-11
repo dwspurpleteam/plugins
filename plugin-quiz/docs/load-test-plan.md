@@ -31,3 +31,15 @@ cache/смена модели auth требуют объективного из�
 
 Результат включает исходные команды/скрипты, длительность/число циклов, error budget и данные
 по обоим концам Quiz→Meet; одно успешное HTTP smoke или unit test не закрывает этот gate.
+
+## Supplementary local evidence (not platform acceptance)
+
+`gradlew postgresTest --tests *LoadPostgresTest` uses actual random-port HTTP, PostgreSQL17.7,
+10calls x30 subjects,300 sustained SSE,300 concurrent answers,300 exact receipt replays and300
+role-specific reads. Meet verification is explicitly a fixture; actual Java SDK/TLS and Manager are
+covered separately by network-smoke. Latest local full-check observation with audit: submit-to-ACK
+p50=1648ms,p95=2550ms,p99=2902ms,max=3024ms;1530 verifier invocations including stream reauth.
+Windows/JDK25.0.1, Docker Desktop18logical CPUs/16.6GB RAM, loopback HTTP and Docker PG; one burst.
+No data loss/duplicate count or stream loss after bounded-queue fixes. This does not measure browser
+aggregate lag, healthy real-host percentiles or CPU/memory over a sustained run. Q-09 remains OPEN.
+Machine-readable artifact: backend/build/reports/quiz/load-fixture.json, also uploaded by CI.

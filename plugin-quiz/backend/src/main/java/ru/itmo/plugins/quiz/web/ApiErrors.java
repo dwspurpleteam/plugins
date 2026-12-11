@@ -30,7 +30,12 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
     }
     @ExceptionHandler(ru.itmo.plugins.quiz.domain.DefinitionParser.InvalidDefinition.class)
     ResponseEntity<Object> definition(ru.itmo.plugins.quiz.domain.DefinitionParser.InvalidDefinition failure, WebRequest request) {
-        return domain(new ru.itmo.plugins.quiz.application.QuizFailure(422, "INVALID_DEFINITION"), request);
+        var problem=ProblemDetail.forStatusAndDetail(HttpStatusCode.valueOf(422),"Request cannot be served");
+        problem.setProperty("code","INVALID_DEFINITION");
+        problem.setProperty("requestId",request.getAttribute("correlationId",WebRequest.SCOPE_REQUEST));
+        problem.setProperty("retryable",false);
+        problem.setProperty("fieldErrors",java.util.List.of(java.util.Map.of("path",failure.field(),"code","INVALID_DEFINITION","message","Invalid definition field")));
+        return ResponseEntity.status(422).header("Cache-Control","no-store").body(problem);
     }
     @Override protected ResponseEntity<Object> createResponseEntity(Object body, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
