@@ -65,7 +65,7 @@
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
     "postgresql": "postgres:17.7-alpine",
-    "quiz": "ghcr.io/dwspurpleteam/quiz:0f8db9a46aac6df7d14203bd17ba6dfffb741167"
+    "quiz": "ghcr.io/dwspurpleteam/quiz:2221eae147bd520f84b179dc9dbd6f44c341e81c"
   },
   "implementations": {
     "meetSecureHost": {
@@ -86,7 +86,7 @@
     },
     "deployerQuiz": {
       "ref": "feature/42/quiz-deployment",
-      "commit": "001e2483e7dc7b9ebdf23d8c375d0834796bfbca",
+      "commit": "909ec80765372198bb89e46be0c2e1410853a3c3",
       "enabled": false
     }
   },
@@ -97,7 +97,7 @@
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
-  "quizImageDigest": "sha256:5195739e05fe9dddc2f6de606a1a3b407fa6cbe3515e3e8b5b438cb18bcf16dc",
+  "quizImageDigest": "sha256:e29d3ce65f2a4ec6a5b7afaf6878c7bfb8b65e2061f5d4e0f1e01158e23ef880",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
   "meetImageDigest": "sha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2"
 }

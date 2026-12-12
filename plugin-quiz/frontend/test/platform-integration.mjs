@@ -2,6 +2,7 @@
 // Settings are generated outside Git by scripts/platform-smoke.py. No host fixture.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
+import {dirname,join} from 'node:path';
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +10,7 @@ import {randomUUID} from 'node:crypto';
 const settings=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const {origin}=settings;let {roomId,users}=settings;
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
-const contexts=[],pages=[],launches=[],diagnostics=[],receipts=[];
+const contexts=[],pages=[],launches=[],diagnostics=[],receipts=[];let recoveryMillis=null,restoreMillis=null;
 try {
   if(process.argv.includes('--fresh')) {
     assert.ok(settings.prefix&&settings.apiKey,'Fresh data only on the owned isolated stage');
@@ -92,7 +93,7 @@ try {
   await m.getByRole('button',{name:'Экспорт JSON',exact:true}).evaluate(button=>button.click());
   assert.equal(JSON.parse(readFileSync(await (await download).path(),'utf8')).title,'Real platform Quiz');
   // MANUAL/AFTER_QUIZ already ran through the UI above; cover the remaining eight combinations.
-  const matrix=['manual','question','total'].flatMap(mode=>['question','final','never'].map(reveal=>[mode,reveal])).filter(([mode,reveal])=>mode!=='manual'||reveal!=='final');
+  const matrix=process.argv.includes('--recovery-only')?[]:['manual','question','total'].flatMap(mode=>['question','final','never'].map(reveal=>[mode,reveal])).filter(([mode,reveal])=>mode!=='manual'||reveal!=='final');
   for(const [mode,reveal] of matrix) {
     const definition={title:'Real '+mode,questions:[{text:'Real timed '+mode,multiple:false,options:['A','B'],correct:[0]},...(mode==='question'?[{text:'Automatic next question',multiple:false,options:['C','D'],correct:[0]}]:[])],rules:{mode,seconds:6,allowChange:true,reveal}};
     const quiz=await api(0,'/quizzes',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition},201);
@@ -123,7 +124,42 @@ try {
     execFileSync('docker',['start',settings.prefix+'-quiz']);execFileSync('docker',['restart',settings.prefix+'-control-tls']);
     for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200)break;}catch{}assert.ok(Date.now()-began<60000,'Actual Quiz recovery deadline');await new Promise(r=>setTimeout(r,500));}
     assert.ok(receipts.length>=2);for(const receipt of receipts)assert.deepEqual(await api(receipt.index,'/answers',receipt.body),receipt.ack);
-    console.log('PASS: actual SIGKILL recovery and exact accepted receipt replay in '+(Date.now()-began)+'ms');
+    recoveryMillis=Date.now()-began;console.log('PASS: actual SIGKILL recovery and exact accepted receipt replay in '+recoveryMillis+'ms');
+  }
+  if(process.argv.includes('--restore')) {
+    assert.match(settings.prefix,/^quiz-platform-[a-f0-9]{8}$/);
+    const prefix=settings.prefix,pg=prefix+'-postgres',quiz=prefix+'-quiz',sidecar=prefix+'-control-tls';
+    const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8',maxBuffer:1024*1024});
+    const image=JSON.parse(docker('inspect',quiz))[0],proxy=JSON.parse(docker('inspect',sidecar))[0];
+    const privateEnv=join(dirname(process.argv[2]),'quiz.env'),env=readFileSync(privateEnv,'utf8');
+    const jdbc=env.match(/^QUIZ_DB_URL=jdbc:(.+)$/m);assert.ok(jdbc);const dbUrl=new URL(jdbc[1]);
+    assert.equal(dbUrl.hostname,'postgres');const original=dbUrl.pathname.slice(1);assert.match(original,/^plugin_quiz(?:_restore_[a-f0-9]{8})?$/);
+    const restored='plugin_quiz_restore_'+randomUUID().replaceAll('-','').slice(0,8),dump='/tmp/'+restored+'.dump';
+    const sql=(db,query)=>docker('exec',pg,'psql','-U','postgres','-d',db,'-At','-v','ON_ERROR_STOP=1','-c',query).trim();
+    const tables=['activation','activation_member','quiz_template','quiz','question','question_option','question_participant','answer','answer_selection','command_receipt'];
+    const fingerprints=db=>Object.fromEntries(tables.map(table=>[table,sql(db,"SELECT count(*),md5(coalesce(string_agg(row_to_json(t)::text,'' ORDER BY row_to_json(t)::text),'')) FROM "+table+' t')]));
+    const template=await api(0,'/library/templates',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition:{title:'Restore library',questions:[{text:'Restored question',multiple:false,options:['A','B'],correct:[0]}],rules:{mode:'total',seconds:3,allowChange:true,reveal:'final'}}},201);
+    const library=await api(0,'/library/templates/'+template.templateId);
+    const began=Date.now();docker('stop',sidecar);docker('stop',quiz);const before=fingerprints(original);
+    // New dedicated restore target in the EXISTING isolated PG. Original Quiz, Manager, Registry
+    // and Attendance data remain untouched; no DROP/clean/shared collection operation is used.
+    docker('exec',pg,'pg_dump','-U','postgres','-Fc','-f',dump,original);docker('exec',pg,'chmod','600',dump);
+    sql('postgres','CREATE DATABASE '+restored+' OWNER quiz_migrator');sql('postgres','REVOKE ALL ON DATABASE '+restored+' FROM PUBLIC');sql('postgres','GRANT CONNECT ON DATABASE '+restored+' TO quiz_app,quiz_migrator');
+    docker('exec',pg,'pg_restore','-U','postgres','--exit-on-error','-d',restored,dump);assert.deepEqual(fingerprints(restored),before);
+    dbUrl.pathname='/'+restored;writeFileSync(privateEnv,env.replace(/^QUIZ_DB_URL=.+$/m,'QUIZ_DB_URL=jdbc:'+dbUrl.href));
+    docker('rm',sidecar);docker('rm',quiz);
+    let args=['create','--name',quiz,'--network',prefix+'-shared','--network-alias','quiz','--ip',image.NetworkSettings.Networks[prefix+'-shared'].IPAddress,'--memory','1g','--env-file',privateEnv];
+    for(const bind of image.HostConfig.Binds)args.push('-v',bind);docker(...args,image.Config.Image);
+    docker('network','connect','--ip','172.30.42.3','--alias','quiz-control.vareonix.cc',prefix+'-control',quiz);docker('network','connect','--ip','172.30.43.3',prefix+'-host',quiz);docker('start',quiz);
+    args=['run','-d','--name',sidecar,'--network','container:'+quiz];for(const bind of proxy.HostConfig.Binds)args.push('-v',bind);docker(...args,'nginx:1.28.2-alpine');docker('exec',prefix+'-quiz-stage.test','nginx','-s','reload');
+    for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200&&(await r.json()).platformStatus.sdkStatus==='CONNECTED')break;}catch{}assert.ok(Date.now()-began<60000,'Full-chain restore recovery deadline');await new Promise(r=>setTimeout(r,500));}
+    assert.deepEqual(await api(0,'/library/templates/'+template.templateId),library);
+    for(const receipt of receipts)assert.deepEqual(await api(receipt.index,'/answers',receipt.body),receipt.ack);
+    const run=await api(0,'/quizzes',{requestId:randomUUID(),templateId:template.templateId,expectedTemplateVersion:library.version,saveAs:'READY'},201);
+    await api(0,'/commands',{requestId:randomUUID(),quizId:run.quizId,type:'START',expectedControlVersion:0});
+    await p.getByRole('heading',{name:'Restored question',exact:true}).waitFor();await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
+    restoreMillis=Date.now()-began;settings.quizDatabase=restored;writeFileSync(process.argv[2],JSON.stringify(settings));
+    console.log('PASS: actual PG backup/restore,10 exact table fingerprints, encrypted activations, receipts/library and real SDK/timer in '+restoreMillis+'ms');
   }
   console.log('PASS: actual JSON export, question/global deadlines, automatic next, replacement/replay, NEVER privacy');
   // Use real platform moderation/revocation, never a browser-supplied role in Quiz.
@@ -142,7 +178,7 @@ try {
   writeFileSync(process.argv[2]+'.service-test',JSON.stringify({activationId:launches[0].activationId,accessToken:launches[0].accessToken,runtimeCallId:launches[0].runtimeCallId}));
   await row.locator('button').last().click();
   await moderator.locator('ov-plugin-iframe-window iframe').waitFor({state:'detached'});
-  writeFileSync(process.argv[2]+'.result',JSON.stringify({result:'PASS',activationId:launches[0].activationId,roomId,runtimeCallId:launches[0].runtimeCallId,submitToVisibleMillis:visibleMillis,diagnostics}));
+  writeFileSync(process.argv[2]+'.result',JSON.stringify({result:'PASS',activationId:launches[0].activationId,roomId,runtimeCallId:launches[0].runtimeCallId,submitToVisibleMillis:visibleMillis,timerRevealCases:matrix.length+1,recoveryMillis,restoreMillis,diagnostics}));
   console.log(JSON.stringify({result:'PASS',scenario:'production Meet UI + secure bridge + real membership/activation/authorization + Quiz create/answers/results + sibling navigation + role downgrade/revocation + deactivation',submitToVisibleMillis:visibleMillis}));
 } catch(error) {
   for(const [i,page] of pages.entries()) {

@@ -1,5 +1,29 @@
 # Continuation checkpoint (2026-12-12)
 
+- Actual10x30 latency gate PASSED on published Quiz2221eae + Meet3f918195,1GiB Quiz cap/70% heap:
+  900 answers +900 exact replays,300 sustained SSE,98.113s/three bursts. Conservative acceptedAt-to-DOM
+  p50/p95/p99/max=347/759/859/899ms (raw uncalibrated max950ms); submit-to-ACK=3705/7032/7891/8196ms.
+  Verify9652 calls, p50/p95/p99/max=242/668/752/844ms;10.72 calls/answer INCLUDING replays/polls/reauth.
+  All outcomes correct, no stream/privacy/browser error, no OOM. Observed RSS572MiB of1GiB during load.
+  IMPORTANT availability detail: proxy recorded1800 successful answer/replay HTTP responses and44 transient
+  503 (4.927–5.101s admission timeout), all successfully retried with original requestIds. Not a zero-retry
+  HTTP availability claim. This is bounded backpressure; no accepted answer lost or authorization skipped.
+- Final actual9 timer/reveal combinations + role/revocation/navigation + SIGKILL9223ms + synthetic probe
+  PASS on2221eae. Additional FULL real-platform PG restore PASS (28007ms incl restart/SDK/new timed run):
+ 10 exact table fingerprints including encrypted activation credentials, answers/selections/receipts/library;
+  actual Manager/Registry/LiveKit/StreamAPI remained running, SDK reconnected, new template-based START/timer
+  completed. Restore used a NEW test DB on the EXISTING PG; original Quiz/Manager/Registry/Attendance data
+  were never dropped. Active test DB is now plugin_quiz_restore_e2f5c5f0; private quiz.env/restore.json updated.
+  Final restored activation STOPPED with call_end_confirmed_at=true; Manager STOPPED, route count0.
+- Own final review found a queue/fence gap: RequestBoundary checked singleton before admission, but a
+  waiting write could resume after detected fence loss. Added checks after wait and after authority/local
+  binding before business handler, reusing the existing SingletonFence; no new fencing architecture.
+  Negative tests cover loss while queued and during authority verification; existing resource bounds remain.
+- Production opt-in demo preview was still selectable standalone. Restricted both preview branches to
+  import.meta.env.DEV; packaged browser regression now asserts ?demo shows the real launch requirement.
+  Local authoring/filter/Load/Stream tests + bootJar PASS for fence fix; frontend/packaged browser check running.
+  Next: publish final fence/demo candidate through normal CI, confirm its actual10x30/profile and final pins.
+
 - Corrected Quiz2221eae147bd520f84b179dc9dbd6f44c341e81c push/PR49020523510/49020530711 SUCCESS;
   full check/reproducible jar/image PASS. Published digestsha256:e29d3ce65f2a4ec6a5b7afaf6878c7bfb8b65e2061f5d4e0f1e01158e23ef880.
   Installed on owned stage, now with deployment-equivalent1GiB memory cap and70% JVM heap (earlier
