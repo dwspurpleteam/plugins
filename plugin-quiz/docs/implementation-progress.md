@@ -1,5 +1,33 @@
 # Continuation checkpoint (2026-12-12)
 
+- Latest saved runtime: Quiz2a6916a786559c67d730fd143c54d39f579fb75a, Meet9f8c7d1a339757b24ce205b39c1942108b8fcb96,
+  SDKc05d5f44 (same27.1 SHA256 in both consumers), deployerd756017039f5de1b81657264bc14e75bde647bc6.
+  Quiz push/PR CI49012653088/49012660563 SUCCESS, full check + reproducible jar + published branch image.
+  Quiz image digestsha256:c580ee497e4f6ae9676cfdef61537a1c543cf3fe76dff72f555fa5087a27c8f7.
+- Repeated full10x30 load with Meet9f8c7d1 + locally built Quiz2a6916a source:
+  all900 ACK +900 exact replays PASS; all300 streams stayed open; no browser/privacy/HTTP errors.
+  ACK p50/p95/p99/max=2890/5721/6158/6267ms; conservative acceptedAt-to-DOM=1994/3795/3982/4929ms.
+  Verify10680 HTTP200, p50/p95/p99/max=293/700/780/890ms;11.87 requests per answer INCLUDING periodic
+  SSE rechecks, state polling and replay verification over110.144s. Healthy availability fixed; AC-020 FAILS.
+  No authorization cache/fallback or weakened expiry introduced. Further profiling on exact published images pending.
+- Published Quiz2a6916a installed on owned stack; actual expanded functional scenario PASS:
+  production Meet/bridge/SDK, creation/answers/results, JSON export, QUESTION and GLOBAL deadlines,
+  automatic next question, answer replacement/exact replay, NEVER privacy, sibling navigation/document proof,
+  role upgrade/downgrade, privileged UI cleanup, membership revocation, actual deactivation.
+  Actual process SIGKILL recovery9669ms; original accepted answers/receipts replay byte-equivalent after restart.
+  Two-user submit-to-visible274ms is supplementary, NOT the10x30 latency gate.
+- Attendance regression PASS with unchanged image8c6a86c and original SDK17.1: actual Manager activation,
+  real StreamAPI join/leave, own identity via legacy getLaunchParams, CSV bytes/download, deactivation.
+  Zero secure bootstrap requests, normal sandbox src URL (no srcdoc). CSV uses DOM button.click():
+  Playwright coordinate click did not trigger the handler; this smoke does not certify that pointer interaction.
+  No Attendance source/dependency/data changes; old owned1.0.1 container retained stopped.
+- Meet9f8c7d1 full Backend Integration49012146311 SUCCESS (including S3/GCS/ABS). Earlier84cc2cf3 S3
+  failure was1/186 tests: recording egress start timeout30s, unrelated to plugin changes. Earlier preparation
+  font/apt failures remain historical. Current broad frontend/WC E2E still running; unit/host/delivery PASS.
+- PR metadata update via GitHub connector rejected403; existing package token cannot access PR write(404).
+  No merge/production deployment. PR metadata must be updated through an authorized write-capable connection;
+  continue source/tests independently. Latest pins/runbook saved; application/public routing still disabled.
+
 - Latest calibrated full-chain run:900 accepted answers +900 exact receipt replays across three waves;
   healthy-stream gate FAILED (SSE closures). ACK p50/p95/p99/max=3315/5786/6302/6420ms;
   conservative acceptedAt-to-production-moderator-DOM=2460/5132/5506/5650ms. This is NOT acceptance.

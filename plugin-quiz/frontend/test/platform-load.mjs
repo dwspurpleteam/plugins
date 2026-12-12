@@ -125,11 +125,11 @@ try {
     }
     console.log('Wave '+wave+' verified: 300 ACK + exact replays + production moderator DOM aggregates');await pause(5000);
   }
-  for(const call of calls)assert.deepEqual(await call.peers.evaluate(()=>window.streamErrors),[]);
+  const streamErrors=await Promise.all(calls.map(call=>call.peers.evaluate(()=>window.streamErrors)));
   const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
   const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
-  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),rawUncalibratedMillis:summary(rawLags),clockIntervals:calls.map(c=>c.clock),lagBound:'acceptedAt precedes commit; clock upper offset bounds serverTime within HTTP request. This is a conservative commit-to-DOM bound.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,errors};
-  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
+  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),rawUncalibratedMillis:summary(rawLags),clockIntervals:calls.map(c=>c.clock),lagBound:'acceptedAt precedes commit; clock upper offset bounds serverTime within HTTP request. This is a conservative commit-to-DOM bound.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,streamErrors,errors};
+  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
 } catch(error) {
   writeFileSync(file+'.load-failure',JSON.stringify({result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null,error:String(error.message).slice(0,500)},null,2));
   throw error;

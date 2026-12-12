@@ -3,12 +3,22 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {chromium} from 'playwright-core';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
 
 const settings=JSON.parse(readFileSync(process.argv[2],'utf8'));
-const {origin,roomId,users}=settings;
+const {origin}=settings;let {roomId,users}=settings;
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
-const contexts=[],pages=[],launches=[],diagnostics=[];
+const contexts=[],pages=[],launches=[],diagnostics=[],receipts=[];
 try {
+  if(process.argv.includes('--fresh')) {
+    assert.ok(settings.prefix&&settings.apiKey,'Fresh data only on the owned isolated stage');
+    const admin=await browser.newContext({ignoreHTTPSErrors:true});
+    const headers={'x-api-key':settings.apiKey};
+    const room=await admin.request.post(origin+'/meet/api/v1/rooms',{headers,data:{roomName:'Quiz functional recovery acceptance'}});assert.equal(room.status(),201);roomId=(await room.json()).roomId;users=[];
+    for(const [name,baseRole] of [['Moderator','moderator'],['Speaker','speaker']]){const r=await admin.request.post(origin+'/meet/api/v1/rooms/'+roomId+'/members',{headers,data:{name,baseRole}});assert.equal(r.status(),201);users.push(await r.json());}
+    await admin.close();
+  }
   for(const [index,user] of users.entries()) {
     const context=await browser.newContext({ignoreHTTPSErrors:true,permissions:['camera','microphone'],viewport:{width:1600,height:1000}});contexts.push(context);
     const page=await context.newPage();pages.push(page);page.setDefaultTimeout(45000);
@@ -17,6 +27,7 @@ try {
     page.on('requestfailed',request=>diagnostics.push(new URL(request.url()).pathname+': '+request.failure()?.errorText));
     page.on('response',async response=>{
       if(response.url().endsWith('/launch-context')&&response.status()===200)launches[index]=await response.json();
+      if(response.url().endsWith('/answers')&&response.status()===200)receipts.push({index,body:response.request().postDataJSON(),ack:await response.json()});
       if(response.status()>=400 && !response.url().includes('favicon'))diagnostics.push(response.status()+' '+new URL(response.url()).pathname);
     });
     await page.goto(origin+'/meet/room/'+encodeURIComponent(roomId)+'?secret='+encodeURIComponent(user.memberId));
@@ -68,6 +79,41 @@ try {
   await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
   assert.equal(await speaker.evaluate(()=>window.attackerGrants),0);
   assert.ok(await speaker.locator('ov-plugin-iframe-window iframe').first().getAttribute('srcdoc'));
+  // Exercise additional business scenarios through real authorization, observing the production UI.
+  const base='/apps/plugin-quiz/api/v1/activations/'+activationId;
+  async function api(index,path,body,status=200) {
+    const response=await contexts[index].request.fetch(origin+base+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+launches[index].accessToken},data:body});
+    assert.equal(response.status(),status,path);return response.json();
+  }
+  const download=moderator.waitForEvent('download');
+  await m.getByRole('button',{name:'Экспорт JSON',exact:true}).evaluate(button=>button.click());
+  assert.equal(JSON.parse(readFileSync(await (await download).path(),'utf8')).title,'Real platform Quiz');
+  for(const [mode,reveal] of [['question','question'],['total','never']]) {
+    const definition={title:'Real '+mode,questions:[{text:'Real timed '+mode,multiple:false,options:['A','B'],correct:[0]},...(mode==='question'?[{text:'Automatic next question',multiple:false,options:['C','D'],correct:[0]}]:[])],rules:{mode,seconds:4,allowChange:true,reveal}};
+    const quiz=await api(0,'/quizzes',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition},201);
+    await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,type:'START',expectedControlVersion:0});
+    await p.getByRole('heading',{name:'Real timed '+mode,exact:true}).waitFor();
+    const state=await api(1,'/state');assert.equal(state.feedback,null);assert.equal(state.moderatorStats,undefined);
+    const body={requestId:randomUUID(),quizId:quiz.quizId,questionId:state.currentQuestion.id,optionIds:[state.currentQuestion.options[0].id],expectedAnswerRevision:0};
+    const ack=await api(1,'/answers',body);assert.deepEqual(await api(1,'/answers',body),ack);
+    const changed={...body,requestId:randomUUID(),optionIds:[state.currentQuestion.options[1].id],expectedAnswerRevision:1};
+    assert.equal((await api(1,'/answers',changed)).answerRevision,2);
+    if(mode==='question')await p.getByRole('heading',{name:'Automatic next question',exact:true}).waitFor();
+    await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
+    const finished=await api(1,'/state');assert.equal(finished.quiz.state,'COMPLETED');
+    if(reveal==='never'){assert.equal(finished.feedback,null);assert.equal(finished.personalResult.hidden,true);assert.ok(finished.feedbackHistory.every(q=>q.feedback===null));}
+    await api(1,'/answers',{...changed,requestId:randomUUID(),expectedAnswerRevision:2},409);
+  }
+  // Optional actual process crash on the OWNED isolated stack, preserving DB and existing credentials.
+  if(settings.prefix) {
+    assert.match(settings.prefix,/^quiz-platform-[a-f0-9]{8}$/);
+    const began=Date.now();execFileSync('docker',['kill','--signal','KILL',settings.prefix+'-quiz']);
+    execFileSync('docker',['start',settings.prefix+'-quiz']);execFileSync('docker',['restart',settings.prefix+'-control-tls']);
+    for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200)break;}catch{}assert.ok(Date.now()-began<60000,'Actual Quiz recovery deadline');await new Promise(r=>setTimeout(r,500));}
+    assert.ok(receipts.length>=2);for(const receipt of receipts)assert.deepEqual(await api(receipt.index,'/answers',receipt.body),receipt.ack);
+    console.log('PASS: actual SIGKILL recovery and exact accepted receipt replay in '+(Date.now()-began)+'ms');
+  }
+  console.log('PASS: actual JSON export, question/global deadlines, automatic next, replacement/replay, NEVER privacy');
   // Use real platform moderation/revocation, never a browser-supplied role in Quiz.
   assert.ok(settings.apiKey,'Isolated test API key required for moderation acceptance');
   const memberPath=origin+'/meet/api/v1/meetings/'+roomId+'/participants/'+encodeURIComponent(users[1].memberId);
