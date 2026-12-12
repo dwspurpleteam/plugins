@@ -82,26 +82,38 @@ try {
   // Exercise additional business scenarios through real authorization, observing the production UI.
   const base='/apps/plugin-quiz/api/v1/activations/'+activationId;
   async function api(index,path,body,status=200) {
-    const response=await contexts[index].request.fetch(origin+base+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+launches[index].accessToken},data:body});
-    assert.equal(response.status(),status,path);return response.json();
+    for(let n=0;;n++) {
+      const response=await contexts[index].request.fetch(origin+base+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+launches[index].accessToken},data:body});
+      if(response.status()===429&&n<3){await new Promise(r=>setTimeout(r,1000));continue;}
+      assert.equal(response.status(),status,path);return response.json();
+    }
   }
   const download=moderator.waitForEvent('download');
   await m.getByRole('button',{name:'Экспорт JSON',exact:true}).evaluate(button=>button.click());
   assert.equal(JSON.parse(readFileSync(await (await download).path(),'utf8')).title,'Real platform Quiz');
-  for(const [mode,reveal] of [['question','question'],['total','never']]) {
-    const definition={title:'Real '+mode,questions:[{text:'Real timed '+mode,multiple:false,options:['A','B'],correct:[0]},...(mode==='question'?[{text:'Automatic next question',multiple:false,options:['C','D'],correct:[0]}]:[])],rules:{mode,seconds:4,allowChange:true,reveal}};
+  // MANUAL/AFTER_QUIZ already ran through the UI above; cover the remaining eight combinations.
+  const matrix=['manual','question','total'].flatMap(mode=>['question','final','never'].map(reveal=>[mode,reveal])).filter(([mode,reveal])=>mode!=='manual'||reveal!=='final');
+  for(const [mode,reveal] of matrix) {
+    const definition={title:'Real '+mode,questions:[{text:'Real timed '+mode,multiple:false,options:['A','B'],correct:[0]},...(mode==='question'?[{text:'Automatic next question',multiple:false,options:['C','D'],correct:[0]}]:[])],rules:{mode,seconds:6,allowChange:true,reveal}};
     const quiz=await api(0,'/quizzes',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition},201);
     await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,type:'START',expectedControlVersion:0});
+    await p.getByRole('heading',{name:'Викторина',exact:true}).waitFor();
     await p.getByRole('heading',{name:'Real timed '+mode,exact:true}).waitFor();
     const state=await api(1,'/state');assert.equal(state.feedback,null);assert.equal(state.moderatorStats,undefined);
     const body={requestId:randomUUID(),quizId:quiz.quizId,questionId:state.currentQuestion.id,optionIds:[state.currentQuestion.options[0].id],expectedAnswerRevision:0};
     const ack=await api(1,'/answers',body);assert.deepEqual(await api(1,'/answers',body),ack);
     const changed={...body,requestId:randomUUID(),optionIds:[state.currentQuestion.options[1].id],expectedAnswerRevision:1};
     assert.equal((await api(1,'/answers',changed)).answerRevision,2);
+    if(mode==='manual') {
+      const state=await api(0,'/state');await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,questionId:body.questionId,type:'CLOSE_QUESTION',expectedControlVersion:state.controlVersion});
+      const closed=await api(1,'/state');assert.equal(closed.feedback!==null,reveal==='question');
+      await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,type:'FINISH',expectedControlVersion:closed.controlVersion});
+    }
     if(mode==='question')await p.getByRole('heading',{name:'Automatic next question',exact:true}).waitFor();
     await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
     const finished=await api(1,'/state');assert.equal(finished.quiz.state,'COMPLETED');
     if(reveal==='never'){assert.equal(finished.feedback,null);assert.equal(finished.personalResult.hidden,true);assert.ok(finished.feedbackHistory.every(q=>q.feedback===null));}
+    else {assert.ok(finished.feedback);assert.equal(finished.personalResult.hidden,false);}
     await api(1,'/answers',{...changed,requestId:randomUUID(),expectedAnswerRevision:2},409);
   }
   // Optional actual process crash on the OWNED isolated stack, preserving DB and existing credentials.

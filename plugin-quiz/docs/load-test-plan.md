@@ -43,3 +43,21 @@ Windows/JDK25.0.1, Docker Desktop18logical CPUs/16.6GB RAM, loopback HTTP and Do
 No data loss/duplicate count or stream loss after bounded-queue fixes. This does not measure browser
 aggregate lag, healthy real-host percentiles or CPU/memory over a sustained run. Q-09 remains OPEN.
 Machine-readable artifact: backend/build/reports/quiz/load-fixture.json, also uploaded by CI.
+
+## Real-platform continuation (12.12.2026)
+
+Actual scripts: `platform-smoke.py`, `platform-integration.mjs`, `platform-extensibility.mjs`,
+`platform-load.mjs`; pass private settings generated outside Git, never tokens on the command line.
+The load client uses actual LiveKit membership, Meet grants/current verification,300 SSE and10 production
+moderator UIs. Three answer waves include900 exact concurrent receipt replays. Clock offset is calibrated
+from serverTime HTTP intervals; acceptedAt precedes commit, giving a conservative commit-to-DOM bound.
+All ACK/receipt/privacy/stream invariants pass; latest clean3f918195/0f8db9a latency still FAILS:
+ACK p50/p95/p99/max=2986/6132/6957/7072ms; DOM=2659/5105/5877/6081ms;
+verify8800 requests over96.680s, p50/p95/p99/max=263/832/1028/1224ms.
+No positive authorization cache is permitted. Profiling confirms blocking authority calls can occupy
+all64 servlet workers ahead of moderator reads. The next candidate uses JDK25 virtual servlet threads,
+existing1024 HTTP/1 connection bound, total64 actual authority calls and at most32 simultaneous WRITE
+verifications with finite5s admission. Reads/SSE keep access to the other authority capacity; every request
+still performs current verification. This is scheduling, never permission or identity inferred from method.
+Current host HTTP/connect timeouts, SSE hard15s verification deadline, role/revocation checks and DB
+decision-after-lock/deadline rules remain. The next actual run must prove this candidate; no PASS asserted.

@@ -18,6 +18,9 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
     private static final Pattern PATH = Pattern.compile("^/api/v1/activations/([0-9a-fA-F-]{36})(?:/.*)?$");
     private final MeetContextClient meet;
     private final ActivationService activations;
+    // Keep at least half the64 authority slots available to reads/SSE during answer bursts.
+    // Admission conveys no permission: every admitted request still verifies current access.
+    private final java.util.concurrent.Semaphore writeVerifications = new java.util.concurrent.Semaphore(32, true);
     public LaunchAuthenticationFilter(MeetContextClient meet, ActivationService activations) { this.meet = meet; this.activations = activations; }
 
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -37,8 +40,18 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
         }
         LaunchPrincipal principal;
         try {
-            principal = meet.verify(header.substring(7), UUID.fromString(binding.group(1)));
+            boolean acquired = false;
+            try {
+                if (!"GET".equals(request.getMethod())) {
+                    acquired = writeVerifications.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
+                    if (!acquired) { Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return; }
+                }
+                principal = meet.verify(header.substring(7), UUID.fromString(binding.group(1)));
+            } finally { if (acquired) writeVerifications.release(); }
             activations.authorize(principal);
+        }
+        catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt(); Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return;
         }
         catch (MeetContextClient.VerificationFailure failure) {
             String code = switch (failure.status()) {

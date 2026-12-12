@@ -18,7 +18,7 @@ public final class MeetContextClient implements AutoCloseable {
     private final QuizProperties.Host host;
     private final HttpClient http;
     private final MeterRegistry metrics;
-    private static final int VERIFICATION_CONCURRENCY=64; // Matches the bounded HTTP worker capacity; includes SSE checks.
+    private static final int VERIFICATION_CONCURRENCY=64; // Bounds all actual authority calls, including SSE checks.
     private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(VERIFICATION_CONCURRENCY,true);
     private final String serviceKey;
     private final JsonMapper json = JsonMapper.builder().build();

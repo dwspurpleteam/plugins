@@ -47,4 +47,30 @@ class LaunchAuthenticationFilterTest {
                     .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("a".repeat(43)))));
         }
     }
+    @Test void anAnswerBurstCannotTakeAllReadVerificationCapacity() throws Exception {
+        var client=mock(MeetContextClient.class);var activations=mock(ActivationService.class);
+        var principal=new LaunchPrincipal(ID,"call","room","subject","quiz","participant","speaker",List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(120),true);
+        var entered=new java.util.concurrent.CountDownLatch(32);var release=new java.util.concurrent.CountDownLatch(1);
+        when(client.verify("a".repeat(43),ID)).thenAnswer(call->{entered.countDown();assertTrue(release.await(4,java.util.concurrent.TimeUnit.SECONDS));return principal;});
+        when(client.verify("b".repeat(43),ID)).thenReturn(principal);
+        var filter=new LaunchAuthenticationFilter(client,activations);
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var writes=new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for(int n=0;n<32;n++)writes.add(pool.submit(()->request(filter,"POST","a")));
+            assertTrue(entered.await(2,java.util.concurrent.TimeUnit.SECONDS));
+            var waiting=pool.submit(()->request(filter,"POST","a"));
+            org.awaitility.Awaitility.await().during(java.time.Duration.ofMillis(100)).atMost(java.time.Duration.ofSeconds(1)).until(()->!waiting.isDone());
+            assertEquals(200,pool.submit(()->request(filter,"GET","b")).get(1,java.util.concurrent.TimeUnit.SECONDS));
+            verify(client,times(32)).verify("a".repeat(43),ID);verify(client).verify("b".repeat(43),ID);
+            release.countDown();for(var write:writes)assertEquals(200,write.get(2,java.util.concurrent.TimeUnit.SECONDS));assertEquals(200,waiting.get(2,java.util.concurrent.TimeUnit.SECONDS));
+            verify(client,times(33)).verify("a".repeat(43),ID);
+        } finally { release.countDown(); }
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+    private static int request(LaunchAuthenticationFilter filter,String method,String token) throws Exception {
+        var request=new org.springframework.mock.web.MockHttpServletRequest(method,PATH);request.addHeader("Authorization","Bearer "+token.repeat(43));
+        var response=new org.springframework.mock.web.MockHttpServletResponse();
+        filter.doFilter(request,response,(req,res)->assertNotNull(SecurityContextHolder.getContext().getAuthentication()));
+        assertNull(SecurityContextHolder.getContext().getAuthentication());return response.getStatus();
+    }
 }

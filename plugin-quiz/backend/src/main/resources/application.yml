@@ -20,6 +20,9 @@ spring:
     validate-on-migrate: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  threads:
+    virtual:
+      enabled: true # Waiting answer requests must not occupy every worker ahead of moderator reads.
   task:
     execution:
       pool:
@@ -36,10 +39,7 @@ server:
   shutdown: graceful
   forward-headers-strategy: none
   tomcat:
-    threads:
-      max: 64
-      min-spare: 4
-    max-connections: 1024 # Bounded SSE and REST capacity for the10x30 profile.
+    max-connections: 1024 # Bounds active HTTP/1 requests/SSE; authority concurrency remains64, writes32.
     accept-count: 512
     connection-timeout: 5s
   error:

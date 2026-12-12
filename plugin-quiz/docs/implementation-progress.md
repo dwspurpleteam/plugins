@@ -1,5 +1,25 @@
 # Continuation checkpoint (2026-12-12)
 
+- Clean published3f918195/0f8db9a10x30 retry:900 ACK +900 receipt replays and all300 SSE PASS;
+  latency FAILS: ACK p50/p95/p99/max=2986/6132/6957/7072ms; DOM=2659/5105/5877/6081ms.
+  Verify8800/96.680s p50/p95/p99/max=263/832/1028/1224ms;9.78 calls/answer including background/replays.
+  In that interval roster124 HTTP200 (p95=1768ms),4 timed-out499; lifecycle143 HTTP200. No false ENDED.
+- Full actual MANUAL/QUESTION/GLOBAL x AFTER_QUESTION/AFTER_QUIZ/NEVER matrix (9 combinations) PASS
+  on these published images, including change/replay/closed rejection and participant payload privacy;
+  export, production UI, navigation, current role downgrade/revocation/deactivation retained. Test respects
+  the existing subject rate limit with bounded429 wait. Actual SIGKILL receipt recovery9344ms PASS.
+- Next concrete latency fix (Quiz only): virtual servlet threads under existing1024 HTTP/1 connection cap;
+  bounded32 simultaneous WRITE verifications, finite5s admission, total authority bound64 unchanged.
+  Reads/SSE can reach authority during an answer burst instead of waiting behind blocked servlet workers.
+  Every request still verifies current access AFTER admission, and DB decisions/deadlines remain unchanged.
+  New concurrent regression proves32 blocked writes cannot block a separately verified read, queued33rd
+  write still verifies once admitted, and SecurityContext is cleaned. Authority/filter + PostgreSQL
+  Stream/browser/Authoring/Timers tests + bootJar PASS (70s); existing CI full checks/publication next.
+- Deployer001e2483e7dc7b9ebdf23d8c375d0834796bfbca pushed with3f918195/0f8db9a published pins, app disabled.
+  Pins must move to the next published Quiz candidate after its actual run. SDK remains unchanged27.1.
+- Automatic approval review rejected optional __pycache__ cleanup with 'blocked by policy'; generated
+  files remain untracked and uncommitted. No alternative deletion attempted; user changes untouched.
+
 - Latest production candidates (published, installed only on isolated stage): Meet3f918195cabedca9ed178c34b5d305edadae1784,
   digestsha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2;
   Quiz0f8db9a46aac6df7d14203bd17ba6dfffb741167,
