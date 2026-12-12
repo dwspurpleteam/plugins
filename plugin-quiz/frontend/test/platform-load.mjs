@@ -7,7 +7,8 @@ import {chromium} from 'playwright-core';
 const file=process.argv[2],settings=JSON.parse(readFileSync(file,'utf8')),{origin,apiKey}=settings;
 assert.ok(apiKey,'Supply the isolated Meet API key in the private settings file, never in the command line');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
-const contexts=[],calls=[],errors=[],ackTimes=[],lags=[];let measuring=false;
+const contexts=[],calls=[],errors=[],ackTimes=[],lags=[],rawLags=[];
+const tokenOwners=new Map();
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const percentile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.min(values.length-1,Math.floor(values.length*p))];
 const summary=values=>({count:values.length,p50:percentile(values,.5),p95:percentile(values,.95),p99:percentile(values,.99),max:Math.max(...values)});
@@ -18,6 +19,13 @@ try {
       const r=await setup.request.fetch(origin+path,{method,headers, data:body,timeout:15000});
       if(r.status()===429&&throttle&&n<35){if(n===0)console.log('Waiting for configured token issuance rate limit');await pause(2000);continue;}
       if(r.status()>=500&&n<2){await pause(200*(n+1));continue;}
+      const owner=tokenOwners.get(headers.Authorization?.slice(7));
+      if(r.status()===401&&owner&&n===0) {
+        const fresh=await http('/meet/internal-api/v1/rooms/'+owner.call.roomId+'/plugin-activations/'+owner.call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+owner.member.token});
+        assert.equal(fresh.pluginId,'quiz');assert.equal(fresh.activationId,owner.call.activation);assert.equal(fresh.runtimeCallId,owner.call.callId);
+        assert.equal(fresh.apiBaseUrl,origin+'/apps/plugin-quiz/api/v1');
+        owner.member.grant=fresh.accessToken;tokenOwners.set(fresh.accessToken,owner);headers={...headers,Authorization:'Bearer '+fresh.accessToken};continue;
+      }
       assert.ok(r.ok(),r.status()+' '+path+' '+(await r.text()).slice(0,200));return r.json();
     }
   }
@@ -44,7 +52,8 @@ try {
       return window.rooms[0].getSid();
     },{origin,members:call.members});
     const page=await context.newPage();call.page=page;page.setDefaultTimeout(45000);
-    page.on('response',async r=>{if(r.url().endsWith('/launch-context')&&r.status()===200)call.context=await r.json();});
+    page.on('request',r=>{const token=r.headers()['x-room-member-token'];if(token?.startsWith('Bearer '))call.members[0].token=token.slice(7);});
+    page.on('response',async r=>{if(r.url().endsWith('/launch-context')&&r.status()===200){call.context=await r.json();call.members[0].grant=call.context.accessToken;tokenOwners.set(call.context.accessToken,{call,member:call.members[0]});}});
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(origin+'/meet/room/'+call.roomId+'?secret='+call.members[0].memberId);
     await page.locator('#participant-name-submit').click();await page.locator('#join-button').click();
@@ -64,6 +73,14 @@ try {
   console.log('Opening 290 participant SSE + 10 production moderator SSE and safety polling');
   // Refresh late in setup, without extending platform TTLs or changing token checks.
   for(const call of calls){call.members[0].grant=call.context.accessToken;for(const member of call.members.slice(1))member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token})).accessToken;}
+  for(const call of calls) {
+    for(const member of call.members)tokenOwners.set(member.grant,{call,member});
+    // serverTime is sampled inside the request. Its offset is bounded by these two
+    // local timestamps; use the upper bound so clock drift never creates a false PASS.
+    call.clock={lower:-Infinity,upper:Infinity};
+    for(let i=0;i<5;i++){const began=Date.now();const state=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});const end=Date.now();call.clock.lower=Math.max(call.clock.lower,Date.parse(state.serverTime)-end);call.clock.upper=Math.min(call.clock.upper,Date.parse(state.serverTime)-began);}
+    assert.ok(call.clock.lower<=call.clock.upper,'Server/browser clock calibration inconsistent');
+  }
   await Promise.all(calls.map(call=>call.peers.evaluate(async ({base,members})=>{
     window.streamErrors=[];window.streams=[];window.states=0;window.controllers=[];
     for(const member of members.slice(1)) {
@@ -78,7 +95,7 @@ try {
       setInterval(()=>void state(),5000);await state();
     }
   },{base:origin+call.base,members:call.members})));
-  const started=Date.now();measuring=true;
+  const started=Date.now();
   for(let wave=0;wave<3;wave++) {
     for(const call of calls) {
       const auth={Authorization:'Bearer '+call.members[0].grant};
@@ -97,8 +114,10 @@ try {
       await call.frame.waitForFunction(()=>document.querySelector('.metrics strong')?.textContent==='30 / 30');
       const observations=await call.frame.evaluate(()=>window.observations);
       const commits=call.answers.map(x=>Date.parse(x.ack.acceptedAt)).sort((a,b)=>a-b);
-      for(const [index,accepted] of commits.entries()){const observed=observations.find(o=>o.count>=index+1);assert.ok(observed);lags.push(observed.at-accepted);}
-      for(const {body,member,ack} of call.answers){const replay=await http(call.base+'/answers',body,{Authorization:'Bearer '+member.grant});assert.deepEqual(replay,ack);}
+      for(const [index,accepted] of commits.entries()){const observed=observations.find(o=>o.count>=index+1);assert.ok(observed);rawLags.push(observed.at-accepted);lags.push(observed.at+call.clock.upper-accepted);}
+    }
+    await Promise.all(calls.flatMap(call=>call.answers.map(async({body,member,ack})=>{const replay=await http(call.base+'/answers',body,{Authorization:'Bearer '+member.grant});assert.deepEqual(replay,ack);})));
+    for(const call of calls) {
       const state=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});assert.equal(state.moderatorStats.answeredCount,30);
       await http(call.base+'/commands',{requestId:randomUUID(),quizId:call.quiz,questionId:call.question.id,type:'CLOSE_QUESTION',expectedControlVersion:state.controlVersion},{Authorization:'Bearer '+call.members[0].grant});
       const closed=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});
@@ -109,7 +128,7 @@ try {
   for(const call of calls)assert.deepEqual(await call.peers.evaluate(()=>window.streamErrors),[]);
   const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
   const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
-  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),lagBound:'acceptedAt is sampled inside transaction before commit, so this is a conservative commit-to-DOM bound',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,errors};
+  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),rawUncalibratedMillis:summary(rawLags),clockIntervals:calls.map(c=>c.clock),lagBound:'acceptedAt precedes commit; clock upper offset bounds serverTime within HTTP request. This is a conservative commit-to-DOM bound.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,errors};
   writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
 } catch(error) {
   writeFileSync(file+'.load-failure',JSON.stringify({result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null,error:String(error.message).slice(0,500)},null,2));

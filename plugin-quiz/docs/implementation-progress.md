@@ -1,3 +1,39 @@
+# Continuation checkpoint (2026-12-12)
+
+- HEADs: Plugins0dc21661ad74d94deac0ce416682922b0bdeedb7, Meet84cc2cf3bf095800bf6039dc7c8b8f221086091e
+  (latest production source remains c7fe8496; later commits add tests/docs), SDKc05d5f44, deployer4117c81.
+- Plugins0dc2166 push/PR CI48852190196/48852204292 SUCCESS, including full check and branch image publication.
+- Meet52c8446 backend/host/frontend/unit and frontend E2E PASS. Two external preparation failures:
+  recordings(S3) job150227381966: Google Fonts inline download failed before tests;
+  WC E2E job150227769556: packages.microsoft.com apt index HTTP403 before tests.
+  Manual rerun rejected403: connector lacks Actions write; existing user token lacks repository admin rights.
+  Meaningful generic provisioning docs updated in84cc2cf3; normal branch/PR workflows are being inspected.
+- Real platform was stopped by host restart. Restarted ONLY owned quiz-platform-9f1b9cc3 containers;
+  state and existing dataset reused. Its one-day test CA/leaf certificates had expired: renewed in the same
+  temporary directory, retained private keys/application secrets/encryption/PG data, rebuilt test truststore,
+  reloaded PG/nginx and restarted the Java clients. Restarted control TLS sidecar AFTER Quiz to rejoin its
+  container network namespace. TLS/hostname validation remains enabled. No production service contacted.
+- Previous completed load continuation persisted600 ACKs/600 DOM observations (two waves), then expired
+  moderator grant caused401 at wave3. Raw uncalibrated observed lag p50=2179,p95=4528,p99=4894,max=5026ms;
+  ACK p50=3926,p95=5684,p99=6006,max=6099ms. This is NOT a passed latency gate. Historical proxy state RTT
+  p95=272ms and verify p95=232ms; further measurement needed before changing production code.
+- Harness now calibrates a conservative server/browser clock-offset interval using existing serverTime;
+  refreshes expired grants through actual Meet with immutable binding checks; uses concurrent exact receipt
+  replays as specified by load-test-plan. No expiry extension, cached authorization or fallback permissions.
+- Real role upgrade/downgrade, privileged UI cleanup, membership revocation, navigation and deactivation
+  PASS on the prior actual stack. Confirmed Manager STOPPED, activation_route row count0, Quiz STOPPED with
+  authoritative call_end_confirmed_at; own lifecycle200 after route removal, foreign service grant404,
+  missing roster scope403, direct shared ingress with valid credential403. Pending harness changes retained.
+- Current stage settings: %TEMP%/quiz-platform-dtiu0k5p/browser.json (contains ephemeral credentials; NEVER
+  commit/upload it). Dedicated load rooms/members already provisioned there. Reuse this dataset.
+- Attendance published image4cf4f8f263c75dc812815afbca4e36a950ba5ca5 pulled (digest
+  sha256:289ced04b613791329df8d206ed63e8d96a09c564165831833d1aec043fd61a9); owned test container created with
+  unchanged application/SDK, test CA and real StreamAPI target. Its actual legacy UI smoke is next.
+- Next: finish calibrated10x30 run; investigate measured bottleneck if still >1s; complete remaining real
+  functional/recovery/Attendance checks, source/pin audit and PR metadata. No merge/production deployment.
+
+Earlier entries below remain historical; their pending/running labels are superseded by this checkpoint.
+
 # Current v2 implementation checkpoint (2026-12-11)
 
 - SDK v2 implemented and published by existing pipeline: c05d5f44d7a03be8b3e7bfe707dcab94a580537e.

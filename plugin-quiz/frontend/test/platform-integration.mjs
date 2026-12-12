@@ -68,8 +68,24 @@ try {
   await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
   assert.equal(await speaker.evaluate(()=>window.attackerGrants),0);
   assert.ok(await speaker.locator('ov-plugin-iframe-window iframe').first().getAttribute('srcdoc'));
+  // Use real platform moderation/revocation, never a browser-supplied role in Quiz.
+  assert.ok(settings.apiKey,'Isolated test API key required for moderation acceptance');
+  const memberPath=origin+'/meet/api/v1/meetings/'+roomId+'/participants/'+encodeURIComponent(users[1].memberId);
+  const adminHeaders={'x-api-key':settings.apiKey};
+  assert.equal((await contexts[0].request.put(memberPath+'/role',{headers:adminHeaders,data:{action:'upgrade'}})).status(),200);
+  await p.locator('.chip b').filter({hasText:'MODERATOR'}).waitFor();
+  await p.getByRole('button',{name:'К панели',exact:true}).click();
+  await p.getByRole('heading',{name:'Библиотека комнаты',exact:true}).waitFor();
+  assert.equal((await contexts[0].request.put(memberPath+'/role',{headers:adminHeaders,data:{action:'downgrade'}})).status(),200);
+  await p.getByRole('heading',{name:'Библиотека комнаты',exact:true}).waitFor({state:'hidden'});
+  assert.equal(await p.locator('.metrics').count(),0);
+  assert.equal((await contexts[0].request.delete(origin+'/meet/api/v1/rooms/'+roomId+'/members/'+encodeURIComponent(users[1].memberId),{headers:adminHeaders})).status(),200);
+  await speaker.locator('ov-plugin-iframe-window iframe').waitFor({state:'detached'});
+  writeFileSync(process.argv[2]+'.service-test',JSON.stringify({activationId:launches[0].activationId,accessToken:launches[0].accessToken,runtimeCallId:launches[0].runtimeCallId}));
+  await row.locator('button').last().click();
+  await moderator.locator('ov-plugin-iframe-window iframe').waitFor({state:'detached'});
   writeFileSync(process.argv[2]+'.result',JSON.stringify({result:'PASS',activationId:launches[0].activationId,roomId,runtimeCallId:launches[0].runtimeCallId,submitToVisibleMillis:visibleMillis,diagnostics}));
-  console.log(JSON.stringify({result:'PASS',scenario:'production Meet UI + opaque srcdoc bridge + SDK + actual LiveKit membership/activation/authorization + Quiz create/answer/moderator participation/results',submitToVisibleMillis:visibleMillis}));
+  console.log(JSON.stringify({result:'PASS',scenario:'production Meet UI + secure bridge + real membership/activation/authorization + Quiz create/answers/results + sibling navigation + role downgrade/revocation + deactivation',submitToVisibleMillis:visibleMillis}));
 } catch(error) {
   for(const [i,page] of pages.entries()) {
     writeFileSync(process.argv[2]+'.page'+i+'.html',await page.content());
