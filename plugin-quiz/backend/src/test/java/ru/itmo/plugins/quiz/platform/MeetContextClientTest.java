@@ -56,13 +56,13 @@ class MeetContextClientTest {
         @SuppressWarnings("unchecked")HttpResponse<String> response=mock(HttpResponse.class);when(response.statusCode()).thenReturn(200);
         UUID activation=UUID.randomUUID();var principal=new LaunchPrincipal(activation,"call","room","subject","quiz","device","speaker",List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(120),true);
         when(response.body()).thenReturn(JsonMapper.builder().build().writeValueAsString(platform(principal)));
-        var entered=new java.util.concurrent.CountDownLatch(16);var release=new java.util.concurrent.CountDownLatch(1);
+        var entered=new java.util.concurrent.CountDownLatch(64);var release=new java.util.concurrent.CountDownLatch(1);
         when(http.send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class))).thenAnswer(call->{entered.countDown();release.await(5,java.util.concurrent.TimeUnit.SECONDS);return response;});
         try(var client=new MeetContextClient(host,metrics,http);var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            var futures=new java.util.ArrayList<java.util.concurrent.Future<LaunchPrincipal>>();for(int n=0;n<16;n++)futures.add(pool.submit(()->client.verify("a".repeat(43),activation)));
+            var futures=new java.util.ArrayList<java.util.concurrent.Future<LaunchPrincipal>>();for(int n=0;n<64;n++)futures.add(pool.submit(()->client.verify("a".repeat(43),activation)));
             assertTrue(entered.await(3,java.util.concurrent.TimeUnit.SECONDS));assertEquals(503,assertThrows(MeetContextClient.VerificationFailure.class,()->client.verify("a".repeat(43),activation)).status());
             release.countDown();for(var future:futures)assertEquals(principal,future.get(3,java.util.concurrent.TimeUnit.SECONDS));
-            client.verify("a".repeat(43),activation);verify(http,times(17)).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));assertEquals(1,metrics.counter("quiz.host.verify.requests","operation","verify","outcome","overloaded").count());
+            client.verify("a".repeat(43),activation);verify(http,times(65)).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));assertEquals(1,metrics.counter("quiz.host.verify.requests","operation","verify","outcome","overloaded").count());
         }finally{release.countDown();metrics.close();}
     }
     @Test void shortHealthyBurstWaitsForAuthorityCapacityAndStillVerifiesEveryCaller() throws Exception {
@@ -71,16 +71,16 @@ class MeetContextClientTest {
         var http=mock(HttpClient.class);@SuppressWarnings("unchecked")HttpResponse<String> response=mock(HttpResponse.class);
         UUID activation=UUID.randomUUID();var principal=new LaunchPrincipal(activation,"call","room","subject","quiz","device","speaker",List.of("quiz:read","quiz:answer"),Instant.now().plusSeconds(120),true);
         when(response.statusCode()).thenReturn(200);when(response.body()).thenReturn(JsonMapper.builder().build().writeValueAsString(platform(principal)));
-        var entered=new java.util.concurrent.CountDownLatch(16);var release=new java.util.concurrent.CountDownLatch(1);
+        var entered=new java.util.concurrent.CountDownLatch(64);var release=new java.util.concurrent.CountDownLatch(1);
         when(http.send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class))).thenAnswer(call->{entered.countDown();assertTrue(release.await(3,java.util.concurrent.TimeUnit.SECONDS));return response;});
         try(var client=new MeetContextClient(host,metrics,http);var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            var futures=new java.util.ArrayList<java.util.concurrent.Future<LaunchPrincipal>>();for(int n=0;n<16;n++)futures.add(pool.submit(()->client.verify("a".repeat(43),activation)));
+            var futures=new java.util.ArrayList<java.util.concurrent.Future<LaunchPrincipal>>();for(int n=0;n<64;n++)futures.add(pool.submit(()->client.verify("a".repeat(43),activation)));
             assertTrue(entered.await(2,java.util.concurrent.TimeUnit.SECONDS));
             var queued=pool.submit(()->client.verify("a".repeat(43),activation));
             org.awaitility.Awaitility.await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(()->!queued.isDone());
             release.countDown();for(var future:futures)assertEquals(principal,future.get(2,java.util.concurrent.TimeUnit.SECONDS));assertEquals(principal,queued.get(2,java.util.concurrent.TimeUnit.SECONDS));
-            verify(http,times(17)).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
-            assertEquals(17,metrics.counter("quiz.host.verify.requests","operation","verify","outcome","verified").count());
+            verify(http,times(65)).send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class));
+            assertEquals(65,metrics.counter("quiz.host.verify.requests","operation","verify","outcome","verified").count());
         }finally{release.countDown();metrics.close();}
     }
     private static MeetContextClient.PlatformPrincipal platform(LaunchPrincipal p) {

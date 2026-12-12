@@ -30,7 +30,7 @@ public final class NotificationHub implements SmartLifecycle {
     }
     @Override public synchronized void start() {
         if (running) return;
-        sends = pool("quiz-sse-send", 8, 128); checks = pool("quiz-sse-auth", 8, 512);
+        sends = pool("quiz-sse-send", 8, 128); checks = pool("quiz-sse-auth", 16, 512);
         clock = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("quiz-sse-clock").factory());
         running = true; clock.scheduleWithFixedDelay(this::tick, 100, 100, TimeUnit.MILLISECONDS);
     }
@@ -64,7 +64,7 @@ public final class NotificationHub implements SmartLifecycle {
         Instant now = Instant.now();
         for (var s : sessions.values()) {
             if (!fence.isRunning() || !now.isBefore(s.principal.expiresAt()) || !now.isBefore(s.verified.plusSeconds(15))) { s.close(); continue; }
-            if (!now.isBefore(s.verified.plusSeconds(10)) && s.checking.compareAndSet(false, true)) {
+            if (!now.isBefore(s.verified.plusSeconds(5)) && s.checking.compareAndSet(false, true)) {
                 try { checks.execute(() -> verify(s)); } catch (RejectedExecutionException full) { s.close(); }
             }
             if (Duration.between(s.lastSend, now).toSeconds() >= 15) s.heartbeat.set(true);

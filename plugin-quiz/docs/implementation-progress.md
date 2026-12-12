@@ -1,5 +1,24 @@
 # Continuation checkpoint (2026-12-12)
 
+- Latest calibrated full-chain run:900 accepted answers +900 exact receipt replays across three waves;
+  healthy-stream gate FAILED (SSE closures). ACK p50/p95/p99/max=3315/5786/6302/6420ms;
+  conservative acceptedAt-to-production-moderator-DOM=2460/5132/5506/5650ms. This is NOT acceptance.
+  Actual verify11389 HTTP200, p50/p95/p99/max=184/325/387/521ms. Eight SSE authority workers starting
+  at10s could not recheck300 streams within the unchanged15s hard deadline under this load.
+- Minimal measured correction: bounded verification concurrency64 (HTTP worker capacity),16 SSE authority
+  workers, start recheck at5s; hard15s deadline/current-authority checks unchanged, no positive cache.
+  Meet9f8c7d1a339757b24ce205b39c1942108b8fcb96 validates identical original/current access bindings once
+  per request using the older issuance time; distinct bindings still checked independently. Both stale
+  issuance-time directions tested. Targeted backend21 + actual Redis/Mongo integration5 PASS; types/lint PASS.
+  Quiz MeetContextClientTest + StreamPostgresTest + bootJar PASS. New real load run pending.
+- Meet9f8c7d1 delivery49012142652 SUCCESS, published digest
+  sha256:1b9754454c4060b51f70332490f863831c9aeabf03e0d775a6895fc289ecbf4b (deploy skipped).
+  Unit/host/backend/frontend checks PASS; broad integration/E2E still running.
+- Attendance smoke uses unchanged published1.0.2 image8c6a86c7decece64778d5187e125b12b69b4e1b8
+  (digest393915a8009896bbd2815672b20b9c672215113c0fd8e7b1628e7d71cc0cfe3f), original SDK17.1.
+  The earlier4cf4 image is1.0.1 without SDK and cannot prove SDK regression. Its owned container/data
+  retained stopped. Actual1.0.2 Manager activation and real StreamAPI join rendered; remaining assertions running.
+
 - HEADs: Plugins0dc21661ad74d94deac0ce416682922b0bdeedb7, Meet84cc2cf3bf095800bf6039dc7c8b8f221086091e
   (latest production source remains c7fe8496; later commits add tests/docs), SDKc05d5f44, deployer4117c81.
 - Plugins0dc2166 push/PR CI48852190196/48852204292 SUCCESS, including full check and branch image publication.

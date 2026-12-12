@@ -18,7 +18,8 @@ public final class MeetContextClient implements AutoCloseable {
     private final QuizProperties.Host host;
     private final HttpClient http;
     private final MeterRegistry metrics;
-    private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(16,true);
+    private static final int VERIFICATION_CONCURRENCY=64; // Matches the bounded HTTP worker capacity; includes SSE checks.
+    private final java.util.concurrent.Semaphore verificationSlots=new java.util.concurrent.Semaphore(VERIFICATION_CONCURRENCY,true);
     private final String serviceKey;
     private final JsonMapper json = JsonMapper.builder().build();
 
@@ -29,7 +30,7 @@ public final class MeetContextClient implements AutoCloseable {
 
     MeetContextClient(QuizProperties.Host host, MeterRegistry metrics, HttpClient http) {
         this.host = host; this.metrics = metrics; this.http = http;
-        metrics.gauge("quiz.host.verify.inflight",verificationSlots,slots->16-slots.availablePermits());
+        metrics.gauge("quiz.host.verify.inflight",verificationSlots,slots->VERIFICATION_CONCURRENCY-slots.availablePermits());
         try {
             serviceKey = Files.readString(host.serviceKeyFile(), StandardCharsets.UTF_8).strip();
             if (!serviceKey.matches("[A-Za-z0-9_-]{43}")) throw new IllegalArgumentException();
