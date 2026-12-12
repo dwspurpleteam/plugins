@@ -1,5 +1,18 @@
 # Continuation checkpoint (2026-12-12)
 
+- Diagnostic repetition on exact published2a6916a/9f8c7d1 images:900 ACK/replays and all300 SSE again
+  correct, latency still FAIL. CPU profiling/thread dumps were active, so its p99/max17s is NOT a clean
+  healthy baseline. Meet CPU sample180s: only8.15s idle; inclusive LiveKit SDK33.9s and Mongo27.5s;
+  a burst thread dump showed58/64 HTTP workers awaiting actual authority,6 admission waiters. No observed
+  DB pool saturation in the sampled dumps. Raw profiles remain outside Git in the owned scratch directory.
+  Temporary Node inspector listened ONLY on container loopback and was closed after sampling.
+- Next minimal correction: remove redundant PRE-membership Room SID RPC from Meet verify, retaining the
+  authoritative POST-membership SID check. A unique LiveKit call SID cannot recur after replacement;
+  a participant read across replacement still fails the final check. Added that race regression.
+  Backend22 tests + actual Redis/Mongo integration5 + production types/lint PASS.
+  Quiz keeps16 SSE workers and hard15s deadline; starts at8s (7s scheduling margin), reducing background
+  authority traffic compared with the diagnostic5s start. No new cache, policy layer or weakened checks.
+
 - Latest saved runtime: Quiz2a6916a786559c67d730fd143c54d39f579fb75a, Meet9f8c7d1a339757b24ce205b39c1942108b8fcb96,
   SDKc05d5f44 (same27.1 SHA256 in both consumers), deployerd756017039f5de1b81657264bc14e75bde647bc6.
   Quiz push/PR CI49012653088/49012660563 SUCCESS, full check + reproducible jar + published branch image.

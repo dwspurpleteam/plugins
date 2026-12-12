@@ -64,7 +64,7 @@ public final class NotificationHub implements SmartLifecycle {
         Instant now = Instant.now();
         for (var s : sessions.values()) {
             if (!fence.isRunning() || !now.isBefore(s.principal.expiresAt()) || !now.isBefore(s.verified.plusSeconds(15))) { s.close(); continue; }
-            if (!now.isBefore(s.verified.plusSeconds(5)) && s.checking.compareAndSet(false, true)) {
+            if (!now.isBefore(s.verified.plusSeconds(8)) && s.checking.compareAndSet(false, true)) {
                 try { checks.execute(() -> verify(s)); } catch (RejectedExecutionException full) { s.close(); }
             }
             if (Duration.between(s.lastSend, now).toSeconds() >= 15) s.heartbeat.set(true);

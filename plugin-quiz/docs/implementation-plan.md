@@ -255,48 +255,49 @@ E1/E2 можно частично вести параллельно после �
 
 | REQ / AC | Architecture | Stages | Check | Local evidence | Acceptance |
 |---|---|---|---|---|---|
-| 001 | Quiz authoring/binding | E2–E3,E10 | API create + E2E manual | AuthoringPostgresTest; browser-integration | Local suites; platform gate OPEN |
-| 002 | Question/options/optional key validation | E3,E6 | DOMAIN/DB/API input | DefinitionParserTest; AuthoringPostgresTest | Local suites; platform gate OPEN |
-| 003 | Participant safe projection/iframe | E2,E6–E7 | API raw payload + E2E two users | ProjectionPostgresTest; StreamPostgresTest; browser | Local suites; platform gate OPEN |
-| 004 | Host subject→Answer | E2,E5 | HOST stable ID + DB ownership | LaunchAuthenticationFilterTest; Meet quiz-host integration; AuthoringPostgresTest | Local suites; platform gate OPEN |
-| 005 | allowChange/last accepted/revision | E3,E5 | DOMAIN/RACE replace | AuthoringPostgresTest concurrent revisions | Local suites; platform gate OPEN |
-| 006 | START/CLOSE/NEXT/FINISH | E4,E7 | DOMAIN matrix + E2E | AuthoringPostgresTest; browser | Local suites; platform gate OPEN |
-| 007 | MANUAL/GLOBAL/QUESTION | E3,E8 | DOMAIN mode config | TimersPostgresTest; browser QUESTION | Local suites; platform gate OPEN |
-| 008 | GLOBAL deadline/end | E8 | RACE deadline + DB final counts | TimersPostgresTest GLOBAL closed/boundary | Local suites; platform gate OPEN |
-| 009 | QUESTION auto-next/last end | E8 | DOMAIN/FAULT no browser | TimersPostgresTest downtime/last; browser QUESTION | Local suites; platform gate OPEN |
-| 010 | Early FINISH | E4,E8 | RACE finish/answer | AuthoringPostgresTest early finish; TimersPostgresTest | Local suites; platform gate OPEN |
-| 011 | expected/answered/pending/distribution | E5–E7 | DB/E2E/PERF | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
-| 012 | accepted-only aggregates/replace/reject | E5–E7 | DB/RACE rejection unchanged | AuthoringPostgresTest; ProjectionPostgresTest | Local suites; platform gate OPEN |
-| 013 | Moderator per-question/final summary | E6,E10 | API/E2E no-key/early finish | ProjectionPostgresTest; browser final | Local suites; platform gate OPEN |
-| 014 | AFTER_QUESTION/AFTER_QUIZ/NEVER | E3,E6,E10 | API payload privacy matrix | ProjectionPostgresTest role/reveal matrix | Local suites; platform gate OPEN |
-| 015 | waiting/open/accepted/expired/completed | E4,E6,E8–E10 | E2E closeReason/history | TimersPostgresTest; browser expired history | Local suites; platform gate OPEN |
-| 016 | Snapshot ownAnswer/retry | E5–E7,E9 | STREAM/FAULT reconnect | StreamPostgresTest; API retry tests; network-smoke | Local suites; platform gate OPEN |
-| 017 | DRAFT/READY/RUNNING/COMPLETED/conditional CANCELLED | E3–E4,E9 | DOMAIN/DB transition invariants | AuthoringPostgresTest; LifecycleMaintenancePostgresTest | Local suites; platform gate OPEN |
-| 018 | JSON validate/import | E3,E10 | API invalid/valid + E2E | DefinitionParserTest; contract tests; browser import | Local suites; platform gate OPEN |
-| 019 | UI pre-start authoring | E3,E7,E10 | E2E draft/ready/export | AuthoringPostgresTest; editor ID tests; browser library edit | Local suites; platform gate OPEN |
-| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser | load-test-plan; browser observation (fixture only) | PENDING full-chain load/commit-to-browser target |
-| 021 | Delivery duplicate cannot inflate | E5 | DB/RACE receipt | AuthoringPostgresTest; LoadPostgresTest replay | Local suites; platform gate OPEN |
-| 022 | Common question/timer/versions | E4,E7–E8 | STREAM/E2E multi-user | StreamPostgresTest; TimersPostgresTest; browser | Local suites; platform gate OPEN |
-| 023 | Network failure/ACK retained | E5,E7,E9 | FAULT lost ACK/reconnect | API retry tests; network-smoke SIGKILL/restore | Local suites; platform gate OPEN |
-| 024 | Concurrent participants/calls | E5,E7,E11 | RACE/PERF scoped locks | AuthoringPostgresTest; LoadPostgresTest10x30 | 10x30 HTTP/PG fixture; full-chain gate OPEN |
-| 025 | Context-aware lifecycle/answer logs | E1,E9 | FAULT log capture by outcome | QuizAuditTest; transaction/rollback tests | Local audit/rollback suites PASS; stage gate OPEN |
-| 026 | Data minimization/no public answer logs | E2,E6,E9 | API/log negative tests | QuizAuditTest; projections; network-smoke log scan | Local suites; platform gate OPEN |
-| 027 | Chosen persisted restart recovery | E1,E3,E9 | FAULT process crash same PG | RuntimePostgresTest; network-smoke SIGKILL/restore | Local suites; platform gate OPEN |
-| 028 | Trusted identity | E2,E5 | HOST/API forged body/header | LaunchAuthenticationFilterTest; Meet quiz-host integration | Local suites; platform gate OPEN |
-| 029 | Current moderator permissions | E2–E4 | API role downgrade/foreign call | SecurityBoundaryTest; LaunchAuthenticationFilterTest; AuthoringSecurityTest | Local suites; platform gate OPEN |
-| 030 | No foreign answers/admin aggregates | E6–E7 | API payload + STREAM no secrets | ProjectionPostgresTest; StreamPostgresTest raw API/events | Local suites; platform gate OPEN |
-| 031 | Call/activation isolation | E2,E4–E5,E9 | HOST/RACE multi-call | ActivationPostgresTest; AuthoringPostgresTest; LoadPostgresTest | Local suites; platform gate OPEN |
-| 032 | Closed/finished/expired answer rejection | E5,E8 | RACE boundary timestamp | TimersPostgresTest blocked/exact deadline; AuthoringPostgresTest answer/close | Local suites; platform gate OPEN |
-| 033 | requestId durable dedup | E3,E5 | DB/RACE duplicate/hash mismatch | AuthoringPostgresTest receipts/hash/replay; network-smoke | Local suites; platform gate OPEN |
-| 034 | Initialization context/permissions | E2,E7 | HOST/iframe bootstrap | SDK19 tests; Meet bridge tests; browser fixture | Local suites; platform gate OPEN |
-| 035 | Safe current question/time/own status | E6–E8 | API/E2E snapshot | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
-| 036 | quizId/questionId/requestId/selection | E5 | API input allowlist/ownership | AuthoringSecurityTest; AuthoringPostgresTest | Local suites; platform gate OPEN |
-| 037 | Moderator commands state+rights | E2–E4 | API/RACE stale command | AuthoringPostgresTest moderator race; SecurityBoundaryTest | Local suites; platform gate OPEN |
-| 038 | Aggregate updates event+snapshot | E6–E7 | STREAM/PERF/DB expected count | StreamPostgresTest; browser; LoadPostgresTest | Local suites; platform gate OPEN |
-| 039 | Final question/global indicators | E6,E10 | API/E2E final results | ProjectionPostgresTest; browser | Local suites; platform gate OPEN |
-| 040 | Server-authoritative timer reflected to all | E7–E8 | STREAM/RACE clock skew | TimersPostgresTest; countdown unit; browser QUESTION | Local suites; platform gate OPEN |
+| 001 | Quiz authoring/binding | E2–E3,E10 | API create + E2E manual | AuthoringPostgresTest; browser-integration | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 002 | Question/options/optional key validation | E3,E6 | DOMAIN/DB/API input | DefinitionParserTest; AuthoringPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 003 | Participant safe projection/iframe | E2,E6–E7 | API raw payload + E2E two users | ProjectionPostgresTest; StreamPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 004 | Host subject→Answer | E2,E5 | HOST stable ID + DB ownership | LaunchAuthenticationFilterTest; Meet quiz-host integration; AuthoringPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 005 | allowChange/last accepted/revision | E3,E5 | DOMAIN/RACE replace | AuthoringPostgresTest concurrent revisions | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 006 | START/CLOSE/NEXT/FINISH | E4,E7 | DOMAIN matrix + E2E | AuthoringPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 007 | MANUAL/GLOBAL/QUESTION | E3,E8 | DOMAIN mode config | TimersPostgresTest; browser QUESTION | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 008 | GLOBAL deadline/end | E8 | RACE deadline + DB final counts | TimersPostgresTest GLOBAL closed/boundary | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 009 | QUESTION auto-next/last end | E8 | DOMAIN/FAULT no browser | TimersPostgresTest downtime/last; browser QUESTION | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 010 | Early FINISH | E4,E8 | RACE finish/answer | AuthoringPostgresTest early finish; TimersPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 011 | expected/answered/pending/distribution | E5–E7 | DB/E2E/PERF | ProjectionPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 012 | accepted-only aggregates/replace/reject | E5–E7 | DB/RACE rejection unchanged | AuthoringPostgresTest; ProjectionPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 013 | Moderator per-question/final summary | E6,E10 | API/E2E no-key/early finish | ProjectionPostgresTest; browser final | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 014 | AFTER_QUESTION/AFTER_QUIZ/NEVER | E3,E6,E10 | API payload privacy matrix | ProjectionPostgresTest role/reveal matrix | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 015 | waiting/open/accepted/expired/completed | E4,E6,E8–E10 | E2E closeReason/history | TimersPostgresTest; browser expired history | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 016 | Snapshot ownAnswer/retry | E5–E7,E9 | STREAM/FAULT reconnect | StreamPostgresTest; API retry tests; network-smoke | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 017 | DRAFT/READY/RUNNING/COMPLETED/conditional CANCELLED | E3–E4,E9 | DOMAIN/DB transition invariants | AuthoringPostgresTest; LifecycleMaintenancePostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 018 | JSON validate/import | E3,E10 | API invalid/valid + E2E | DefinitionParserTest; contract tests; browser import | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 019 | UI pre-start authoring | E3,E7,E10 | E2E draft/ready/export | AuthoringPostgresTest; editor ID tests; browser library edit | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser | load-test-plan; browser observation (fixture only) | FAIL: actual10x30 acceptedAt-to-DOM p95=3795ms,max4929ms; profiling OPEN |
+| 021 | Delivery duplicate cannot inflate | E5 | DB/RACE receipt | AuthoringPostgresTest; LoadPostgresTest replay | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 022 | Common question/timer/versions | E4,E7–E8 | STREAM/E2E multi-user | StreamPostgresTest; TimersPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 023 | Network failure/ACK retained | E5,E7,E9 | FAULT lost ACK/reconnect | API retry tests; network-smoke SIGKILL/restore | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 024 | Concurrent participants/calls | E5,E7,E11 | RACE/PERF scoped locks | AuthoringPostgresTest; LoadPostgresTest10x30 | PASS correctness/isolation: actual10x30,300 stable SSE; AC020 latency fails |
+| 025 | Context-aware lifecycle/answer logs | E1,E9 | FAULT log capture by outcome | QuizAuditTest; transaction/rollback tests | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 026 | Data minimization/no public answer logs | E2,E6,E9 | API/log negative tests | QuizAuditTest; projections; network-smoke log scan | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 027 | Chosen persisted restart recovery | E1,E3,E9 | FAULT process crash same PG | RuntimePostgresTest; network-smoke SIGKILL/restore | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 028 | Trusted identity | E2,E5 | HOST/API forged body/header | LaunchAuthenticationFilterTest; Meet quiz-host integration | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 029 | Current moderator permissions | E2–E4 | API role downgrade/foreign call | SecurityBoundaryTest; LaunchAuthenticationFilterTest; AuthoringSecurityTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 030 | No foreign answers/admin aggregates | E6–E7 | API payload + STREAM no secrets | ProjectionPostgresTest; StreamPostgresTest raw API/events | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 031 | Call/activation isolation | E2,E4–E5,E9 | HOST/RACE multi-call | ActivationPostgresTest; AuthoringPostgresTest; LoadPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 032 | Closed/finished/expired answer rejection | E5,E8 | RACE boundary timestamp | TimersPostgresTest blocked/exact deadline; AuthoringPostgresTest answer/close | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 033 | requestId durable dedup | E3,E5 | DB/RACE duplicate/hash mismatch | AuthoringPostgresTest receipts/hash/replay; network-smoke | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 034 | Initialization context/permissions | E2,E7 | HOST/iframe bootstrap | SDK21 tests; Meet bridge tests; browser fixture | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 035 | Safe current question/time/own status | E6–E8 | API/E2E snapshot | ProjectionPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 036 | quizId/questionId/requestId/selection | E5 | API input allowlist/ownership | AuthoringSecurityTest; AuthoringPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 037 | Moderator commands state+rights | E2–E4 | API/RACE stale command | AuthoringPostgresTest moderator race; SecurityBoundaryTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 038 | Aggregate updates event+snapshot | E6–E7 | STREAM/PERF/DB expected count | StreamPostgresTest; browser; LoadPostgresTest | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 039 | Final question/global indicators | E6,E10 | API/E2E final results | ProjectionPostgresTest; browser | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
+| 040 | Server-authoritative timer reflected to all | E7–E8 | STREAM/RACE clock skew | TimersPostgresTest; countdown unit; browser QUESTION | Layered suites PASS; actual boundary evidence/remaining gates: implementation-progress.md (12.12) |
 
 Figma дополнения, не приписываемые PDF: single/multiple и partial feedback —E3/E5/E6/E10; import field errors и UTF-8/export —E3/E10;4/5/80%/hidden personal final —E6/E10; Continue —E7/E10; «нет малого лимита вопросов»/ресурсные пределы —E0/E1/E11. Host/SDK reproducibility —E1/E2. TECH-01 (Java SDK)→E1/E2/E9/E10/E11, TECH-02 (frontend SDK)→E1/E2/E7/E10/E11; это явные требования заказчика. Методы secure frontend context ещё предстоит добавить, существующий0.1.0 не подменять mock реализацией production.
+
 
 ## 4. Контроль согласованности перед каждым merge
 
