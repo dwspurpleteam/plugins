@@ -205,6 +205,9 @@ try {
   await p.getByRole('heading',{name:'Викторина',exact:true}).waitFor();
   await p.getByRole('heading',{name:'Викторина завершена',exact:true}).waitFor();
   await m.getByRole('heading',{name:'Итоговая статистика · 0%',exact:true}).waitFor();
+  // Production build cannot opt into the development business-state simulator.
+  const standalone=await contexts[1].newPage();await standalone.goto(origin+'/apps/plugin-quiz/?demo');
+  await standalone.getByRole('heading',{name:'Запустите викторину из звонка Meet',exact:true}).waitFor();await standalone.close();
   // Actual browser navigation, redirect and same-origin/different-prefix client checks.
   const navigation=await contexts[1].newPage();await navigation.goto(origin+'/host');
   await navigation.waitForFunction(()=>window.grants>0);

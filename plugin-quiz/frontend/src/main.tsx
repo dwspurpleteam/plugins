@@ -142,8 +142,8 @@ function Embedded() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  new URL(document.baseURI).searchParams.has('demo') && window.parent === window ? <BrowserDemo />
-    : new URL(document.baseURI).searchParams.has('demo-frame') && window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
+  import.meta.env.DEV && new URL(document.baseURI).searchParams.has('demo') && window.parent === window ? <BrowserDemo />
+    : import.meta.env.DEV && new URL(document.baseURI).searchParams.has('demo-frame') && window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
     : <Production />,
 );
 
