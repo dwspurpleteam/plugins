@@ -1,5 +1,24 @@
 # Continuation checkpoint (2026-12-12)
 
+- Latest production candidates (published, installed only on isolated stage): Meet3f918195cabedca9ed178c34b5d305edadae1784,
+  digestsha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2;
+  Quiz0f8db9a46aac6df7d14203bd17ba6dfffb741167,
+  digestsha256:5195739e05fe9dddc2f6de606a1a3b407fa6cbe3515e3e8b5b438cb18bcf16dc.
+  Quiz push/PR49016329577/49016333765 SUCCESS. Meet host/unit/backend integration/delivery SUCCESS,
+  general E2E still running. Last local Quiz authority + PostgreSQL/SSE/browser + bootJar PASS (70s).
+- Minimal synthetic client actual-platform PASS: platform-extensibility.mjs registers probe in existing
+  Registry, uses existing nginx200 health/control responses ONLY (no second production backend), opens it
+  through actual Meet/Manager and published SDK27.1. Different pluginId and same-origin different-prefix,
+  two fresh context grants/refresh, own verify200, cross-plugin verify404 BOTH directions, foreign roster
+  and lifecycle404 using a read-scoped principal, missing roster scope403, own stopped lifecycle200.
+  No platform source edit needed for probe. Source scan of production Meet/frontend SDK: no Quiz dependencies.
+- Known runtime credentials/grants checked against logs of Meet/Quiz/Manager/Registry/StreamAPI/Attendance
+  and all three proxies: zero matches. Package bytes still match SDK SHA256150affbd... in both consumers.
+  Protected component working trees clean; Attendance diff from baseline8c6a86c empty.
+- Running clean10x30 retry on exact3f918195/0f8db9a published images, without profiling/thread dumps.
+  Reused dedicated dataset; previous owned Quiz activations stopped through actual Manager API; no DB deletion.
+  Settings/scratch remain %TEMP%/quiz-platform-dtiu0k5p; load process31961. Profile inspectors closed.
+
 - Diagnostic repetition on exact published2a6916a/9f8c7d1 images:900 ACK/replays and all300 SSE again
   correct, latency still FAIL. CPU profiling/thread dumps were active, so its p99/max17s is NOT a clean
   healthy baseline. Meet CPU sample180s: only8.15s idle; inclusive LiveKit SDK33.9s and Mongo27.5s;

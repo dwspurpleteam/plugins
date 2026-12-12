@@ -126,6 +126,8 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     settingsfile=scratch/'browser.json';settingsfile.write_text(json.dumps(settings));sensitive.extend(x['token'] for x in users)
     phase('real LiveKit membership, Meet activation/grants and Quiz browser assertions')
     result=run('node',root/'frontend/test/platform-integration.mjs',settingsfile);print(redact(result),flush=True)
+    phase('minimal second client, actual host selection and service isolation')
+    result=run('node',root/'frontend/test/platform-extensibility.mjs',settingsfile);print(redact(result),flush=True)
     if args.load:
         phase('real10x30 load gate')
         result=run('node',root/'frontend/test/platform-load.mjs',settingsfile);print(redact(result),flush=True)
