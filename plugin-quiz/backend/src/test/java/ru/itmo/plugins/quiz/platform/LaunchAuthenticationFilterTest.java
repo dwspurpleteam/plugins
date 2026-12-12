@@ -62,7 +62,8 @@ class LaunchAuthenticationFilterTest {
             org.awaitility.Awaitility.await().during(java.time.Duration.ofMillis(100)).atMost(java.time.Duration.ofSeconds(1)).until(()->!waiting.isDone());
             assertEquals(200,pool.submit(()->request(filter,"GET","b")).get(1,java.util.concurrent.TimeUnit.SECONDS));
             verify(client,times(32)).verify("a".repeat(43),ID);verify(client).verify("b".repeat(43),ID);
-            release.countDown();for(var write:writes)assertEquals(200,write.get(2,java.util.concurrent.TimeUnit.SECONDS));assertEquals(200,waiting.get(2,java.util.concurrent.TimeUnit.SECONDS));
+            when(client.verify("a".repeat(43),ID)).thenThrow(new MeetContextClient.VerificationFailure(403));
+            release.countDown();for(var write:writes)assertEquals(200,write.get(2,java.util.concurrent.TimeUnit.SECONDS));assertEquals(403,waiting.get(2,java.util.concurrent.TimeUnit.SECONDS));
             verify(client,times(33)).verify("a".repeat(43),ID);
         } finally { release.countDown(); }
         when(client.verify("c".repeat(43),ID)).thenThrow(new MeetContextClient.VerificationFailure(403));

@@ -12,6 +12,9 @@ const tokenOwners=new Map();
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const percentile=(values,p)=>[...values].sort((a,b)=>a-b)[Math.min(values.length-1,Math.floor(values.length*p))];
 const summary=values=>({count:values.length,p50:percentile(values,.5),p95:percentile(values,.95),p99:percentile(values,.99),max:Math.max(...values)});
+// Reuse only previously issued TEST tokens in the private settings file. This expiry hint grants
+// no access: actual LiveKit and Meet still authenticate/currently authorize every use.
+function reusableToken(token){try{return JSON.parse(Buffer.from(token.split('.')[1],'base64url')).exp*1000>Date.now()+15*60*1000;}catch{return false;}}
 try {
   const setup=await browser.newContext({ignoreHTTPSErrors:true});contexts.push(setup);
   async function http(path,body,headers={},method=body===undefined?'GET':'POST',throttle=false) {
@@ -36,12 +39,12 @@ try {
     const members=[];
     for(let i=0;i<30;i++) {
       const member=saved?.members[i]??await http('/meet/api/v1/rooms/'+room.roomId+'/members',{name:'Load'+c+'-'+i,baseRole:i?'speaker':'moderator'},{'x-api-key':apiKey});
-      if(i) member.token=(await http('/meet/internal-api/v1/rooms/'+room.roomId+'/members/token',{secret:member.memberId,joinMeeting:true,participantName:member.name},{},'POST',true)).token;
+      if(i&&!reusableToken(member.token)) member.token=(await http('/meet/internal-api/v1/rooms/'+room.roomId+'/members/token',{secret:member.memberId,joinMeeting:true,participantName:member.name},{},'POST',true)).token;
       members.push(member);
     }
     calls.push({roomId:room.roomId,members});
   }
-  settings.loadDataset=calls.map(c=>({roomId:c.roomId,members:c.members.map(({memberId,name})=>({memberId,name}))}));writeFileSync(file,JSON.stringify(settings));
+  settings.loadDataset=calls.map(c=>({roomId:c.roomId,members:c.members.map(({memberId,name,token})=>({memberId,name,...(token?{token}:{})}))}));writeFileSync(file,JSON.stringify(settings));
   console.log('Connecting real LiveKit clients and production Meet moderator windows');
   for(const call of calls) {
     const context=await browser.newContext({ignoreHTTPSErrors:true,permissions:['camera','microphone'],viewport:{width:1600,height:1000}});contexts.push(context);

@@ -1,5 +1,19 @@
 # Continuation checkpoint (2026-12-12)
 
+- Corrected Quiz2221eae147bd520f84b179dc9dbd6f44c341e81c push/PR49020523510/49020530711 SUCCESS;
+  full check/reproducible jar/image PASS. Published digestsha256:e29d3ce65f2a4ec6a5b7afaf6878c7bfb8b65e2061f5d4e0f1e01158e23ef880.
+  Installed on owned stage, now with deployment-equivalent1GiB memory cap and70% JVM heap (earlier
+  runs had no per-Quiz memory cap and50% of Docker RAM). Clean actual10x30 process49656 is RUNNING.
+  Existing primary test tokens are reused only from the private scratch JSON when their expiry permits;
+  actual LiveKit/Meet still authenticate/currently authorize every use. No authority result caching.
+- Meet3f918195 ALL required workflows SUCCESS, including backend integration49016330437,
+  frontend E2E49016330507, WC E2E49016330469, host/unit/delivery. Frontend E2E logs:413 passed,
+  3 skipped,2 flaky retry successes (layout settings and screen-share mute, outside plugin integration).
+  Historical prep/recording failures were not hidden or fixed by changing unrelated code.
+- Additional queue security regression PASS locally: a waiting write whose access is revoked during
+  admission receives403 on its actual verification AFTER release. No cached pre-queue authorization;
+  existing already-authorized writes finish, read remains independently verified, Context is cleared.
+
 - New virtual-thread candidate8339b7d36025860382aabd235bdf19cbf8a5c9c6 was NOT published:
   push/PR49019647360/49019653940 failed LoadPostgresTest HTTP status assertion (line125); other suites pass.
   Source review found admission permit released before SQL, allowing instant verifiers to flood the DB pool.
