@@ -13,8 +13,8 @@ public class HostSecurityConfiguration {
     MeetContextClient meetContextClient(QuizProperties properties, MeterRegistry metrics) {
         return new MeetContextClient(properties.host(), metrics);
     }
-    @Bean LaunchAuthenticationFilter launchAuthenticationFilter(MeetContextClient meet, ru.itmo.plugins.quiz.platform.ActivationService activations) {
-        return new LaunchAuthenticationFilter(meet, activations);
+    @Bean LaunchAuthenticationFilter launchAuthenticationFilter(MeetContextClient meet, ru.itmo.plugins.quiz.platform.ActivationService activations, ru.itmo.plugins.quiz.runtime.SingletonFence fence) {
+        return new LaunchAuthenticationFilter(meet, activations, fence);
     }
     @Bean FilterRegistrationBean<LaunchAuthenticationFilter> launchFilterRegistration(LaunchAuthenticationFilter filter) {
         var registration = new FilterRegistrationBean<>(filter);

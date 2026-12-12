@@ -32,7 +32,7 @@ class StreamPostgresTest {
         @Bean MeetContextClient meet() { return mock(MeetContextClient.class); }
         @Bean ActivationService activations() { return mock(ActivationService.class); }
         @Bean SingletonFence fence() { var fence = mock(SingletonFence.class); when(fence.isRunning()).thenReturn(true); doAnswer(call -> { ((Runnable)call.getArgument(0)).run(); return null; }).when(fence).stop(any(Runnable.class)); return fence; }
-        @Bean LaunchAuthenticationFilter filter(MeetContextClient meet, ActivationService activations) { return new LaunchAuthenticationFilter(meet, activations); }
+        @Bean LaunchAuthenticationFilter filter(MeetContextClient meet, ActivationService activations, SingletonFence fence) { return new LaunchAuthenticationFilter(meet, activations, fence); }
         @Bean FilterRegistrationBean<LaunchAuthenticationFilter> registration(LaunchAuthenticationFilter filter) { var registration = new FilterRegistrationBean<>(filter); registration.setEnabled(false); return registration; }
     }
     @Test void actualHttpStreamingPrivateRoutingCommitRollbackExpiryAndFenceCleanup() throws Exception {

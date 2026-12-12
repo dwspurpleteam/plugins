@@ -30,7 +30,7 @@ class AuthoringSecurityTest {
         @Bean ActivationService activations() { return mock(ActivationService.class); }
         @Bean QuizAuthoringService quizzes() { return mock(QuizAuthoringService.class); }
         @Bean TemplateService templates() { return mock(TemplateService.class); }
-        @Bean LaunchAuthenticationFilter filter(MeetContextClient meet, ActivationService activations) { return new LaunchAuthenticationFilter(meet, activations); }
+        @Bean LaunchAuthenticationFilter filter(MeetContextClient meet, ActivationService activations) { var fence=mock(ru.itmo.plugins.quiz.runtime.SingletonFence.class);when(fence.isRunning()).thenReturn(true);return new LaunchAuthenticationFilter(meet, activations, fence); }
     }
     @Test void invalidDefinitionReturnsOnlySafeFieldMetadata() throws Exception {
         try(var context=new AnnotationConfigWebApplicationContext()) {
