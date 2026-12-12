@@ -62,7 +62,9 @@ lifecycle observation. Exercise this procedure and record RTO before accepting p
 ## Capacity and telemetry
 
 Provisional hard bounds:32 active activations (configurable downward via quiz.limits.active-activations),
-16 concurrent Meet verifications,512 SSE streams/4 per subject,16MiB request body,4 simultaneous
+64 concurrent actual Meet verifications including SSE, at most32 simultaneous WRITE verifications
+(finite5s admission),1024 HTTP/1 connections with virtual servlet threads,512 SSE streams/4 per subject,
+16MiB request body,4 simultaneous
 large/chunked mutation bodies. Per trusted subject: writes4/s burst8; speaker reads4/s burst8;
 moderator reads20/s burst40. Bucket map4096 with idle eviction. No raw client identity is used for limits.
 These are resource protections, not measured capacity claims; the full Meet verification chain remains

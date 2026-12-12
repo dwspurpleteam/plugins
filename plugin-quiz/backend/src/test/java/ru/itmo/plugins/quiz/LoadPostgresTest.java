@@ -122,6 +122,11 @@ class LoadPostgresTest {
     HttpRequest.Builder builder(int port,Actor actor,String path){return HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/v1/activations/"+actor.activation()+path)).timeout(Duration.ofSeconds(12)).header("Authorization","Bearer "+actor.grant()).header("Origin","null");}
     JsonNode request(HttpClient http,int port,Actor actor,String path,Object payload,int status) throws Exception {
         var request=builder(port,actor,path);if(payload==null)request.GET();else request.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload)));
-        var response=http.send(request.build(),HttpResponse.BodyHandlers.ofString());assertEquals(status,response.statusCode(),"Unexpected status for "+path);return json.readTree(response.body());
+        var response=http.send(request.build(),HttpResponse.BodyHandlers.ofString());
+        if(response.statusCode()!=status){
+            String code;try{code=json.readTree(response.body()).path("code").asString();}catch(Exception malformed){code="UNKNOWN";}
+            System.err.println("load HTTP failure: "+path+" status="+response.statusCode()+" code="+(code.matches("[A-Z_]{1,60}")?code:"UNKNOWN"));
+        }
+        assertEquals(status,response.statusCode(),"Unexpected status for "+path);return json.readTree(response.body());
     }
 }

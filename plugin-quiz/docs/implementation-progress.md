@@ -1,5 +1,17 @@
 # Continuation checkpoint (2026-12-12)
 
+- New virtual-thread candidate8339b7d36025860382aabd235bdf19cbf8a5c9c6 was NOT published:
+  push/PR49019647360/49019653940 failed LoadPostgresTest HTTP status assertion (line125); other suites pass.
+  Source review found admission permit released before SQL, allowing instant verifiers to flood the DB pool.
+  Corrected permit lifetime to cover the WHOLE write request, preserving32-write/64-authority bounds.
+  Strengthened concurrency regression:32 writes blocked inside the downstream operation still cannot
+  block a fresh verified GET; queued33rd write verifies once admitted;40 denied writes do not leak permits.
+  Existing LoadPostgresTest + Stream/browser + authority/filter tests + bootJar PASS locally (94s).
+  Added safe status/fixed-error-code-only fixture failure diagnostics; assertions unchanged. Full CI next.
+- Actual full9 timer/reveal combinations and process recovery PASS on the last published3f918195/0f8db9a;
+  minimal probe repeated against3f918195 PASS, including foreign grant/roster/lifecycle and scopes.
+  No new10x30 run yet for virtual threads: wait for a successfully published corrected candidate.
+
 - Clean published3f918195/0f8db9a10x30 retry:900 ACK +900 receipt replays and all300 SSE PASS;
   latency FAILS: ACK p50/p95/p99/max=2986/6132/6957/7072ms; DOM=2659/5105/5877/6081ms.
   Verify8800/96.680s p50/p95/p99/max=263/832/1028/1224ms;9.78 calls/answer including background/replays.

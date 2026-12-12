@@ -20,7 +20,7 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
     private final ActivationService activations;
     // Keep at least half the64 authority slots available to reads/SSE during answer bursts.
     // Admission conveys no permission: every admitted request still verifies current access.
-    private final java.util.concurrent.Semaphore writeVerifications = new java.util.concurrent.Semaphore(32, true);
+    private final java.util.concurrent.Semaphore writes = new java.util.concurrent.Semaphore(32, true);
     public LaunchAuthenticationFilter(MeetContextClient meet, ActivationService activations) { this.meet = meet; this.activations = activations; }
 
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -38,20 +38,25 @@ public final class LaunchAuthenticationFilter extends OncePerRequestFilter {
                 || java.util.Collections.list(request.getHeaders("Authorization")).size() != 1) {
             Problems.write(response, 401, "AUTHENTICATION_REQUIRED", requestId); return;
         }
+        boolean acquired = false;
+        try {
+            if (!"GET".equals(request.getMethod())) {
+                acquired = writes.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
+                if (!acquired) { Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return; }
+            }
+            // Hold through the DB operation too: instant authority responses must not flood the SQL pool.
+            authenticateAndFilter(request, response, chain, header, binding.group(1), requestId);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt(); Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return;
+        } finally { if (acquired) writes.release(); }
+    }
+
+    private void authenticateAndFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+            String header, String activationId, String requestId) throws IOException, ServletException {
         LaunchPrincipal principal;
         try {
-            boolean acquired = false;
-            try {
-                if (!"GET".equals(request.getMethod())) {
-                    acquired = writeVerifications.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS);
-                    if (!acquired) { Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return; }
-                }
-                principal = meet.verify(header.substring(7), UUID.fromString(binding.group(1)));
-            } finally { if (acquired) writeVerifications.release(); }
+            principal = meet.verify(header.substring(7), UUID.fromString(activationId));
             activations.authorize(principal);
-        }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt(); Problems.write(response, 503, "HOST_UNAVAILABLE", requestId); return;
         }
         catch (MeetContextClient.VerificationFailure failure) {
             String code = switch (failure.status()) {
