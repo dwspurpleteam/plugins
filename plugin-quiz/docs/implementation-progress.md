@@ -1,5 +1,21 @@
 # Continuation checkpoint (2026-12-13)
 
+- The independent snapshot-request bound run completed900/900 and stable300 SSE, but its conservative
+  upper p95=1538/max1759ms includes the GET authorization duration again. It does NOT prove actual
+  latency above1s; it cannot close the gate either.64 transient503 recovered. No production optimization
+  is justified solely by that loose bound. Async response parsing during browser teardown now records
+  real errors while open and does not mask the final assertion when the browser is intentionally closed.
+- Clock echo sanity check also shows different VM wall-clock/browser monotonic rates. Final harness
+  uses CAUSAL BRACKETING, not an affine offset: the existing isolated nginx echoes its kernel epoch
+  every25ms during the answer burst; PostgreSQL uses the same kernel clock. For each acceptedAt, an
+  earlier echo's browser request-start precedes acceptance, a later echo's response-end follows it.
+  DOM performance.now minus those endpoints yields an upper/lower latency interval, with1ms timestamp
+  rounding guarded explicitly. No equal clock rates, historical offset or subtraction of Windows/VM
+  wall times is assumed. Backwards server timestamps/missing brackets fail the test. Clock probe RTT,
+  gaps and resulting uncertainty are reported separately; authorized business traffic is unchanged.
+  Added ONLY /test-clock to platform-smoke's existing test nginx, no production API/service/config.
+  Same2624c40/3f918195 profile is now rerunning with this precise bound; no concurrent local suites.
+
 - Final published Quiz2624c4085834d4f7c38f0a4f2d00c54c33daceb3 installed; push49090030535 / PR49090034526
   SUCCESS (check151004224229, image151005131658). Image digestsha256:d00a17113d8f58112761a321dfa5c75688882ea66f0249e338ef5f0d874fb9cf.
   Clean actual10x30:900 answers/900 exact replays,300 stable SSE, no privacy/browser errors;32 transient503
