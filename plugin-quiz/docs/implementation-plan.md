@@ -1,3 +1,7 @@
+> FINAL technical acceptance13.12: mandatory1x30 PASS, CI49144115903/job151176910041.90 answers+90 exact replays,30 stable SSE; conservative aggregate p50/p95/p99/max=193/524/778/778ms; ACK338/890/990/990ms; verify520 calls15/155/237/259ms,5.78/answer. No recorded retries, stream/privacy/browser errors. Native4 CPUs/16GB, Quiz1GiB. Technical E11 gates closed; PR metadata write403 remains external. Older pending/10x30 statements below are historical and superseded.
+
+> User scope decision13.12.2026: AC020 requires one call with30 participants and aggregate latency <=1s.10x30 is supplementary capacity evidence, not a release gate. No further performance optimization for300 participants. This supersedes older profile statements in this document; business/security requirements remain unchanged.
+
 # Пошаговый план реализации бэкенда викторин
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
@@ -274,7 +278,7 @@ E1/E2 можно частично вести параллельно после �
 | 017 | DRAFT/READY/RUNNING/COMPLETED/conditional CANCELLED | E3–E4,E9 | DOMAIN/DB transition invariants | AuthoringPostgresTest; LifecycleMaintenancePostgresTest | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |
 | 018 | JSON validate/import | E3,E10 | API invalid/valid + E2E | DefinitionParserTest; contract tests; browser import | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |
 | 019 | UI pre-start authoring | E3,E7,E10 | E2E draft/ready/export | AuthoringPostgresTest; editor ID tests; browser library edit | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |
-| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser | platform-load.mjs; real platform + production DOM | OPEN: native Linux10x30 gate pending; stale-offset local latency claims invalidated |
+| 020 | ≤1s healthy aggregate target | E6–E7,E10–E11 | PERF commit→browser | platform-load.mjs; real platform + production DOM | PASS: actual1x30/90 samples; upper p95=524ms,max778ms; CI49144115903 |
 | 021 | Delivery duplicate cannot inflate | E5 | DB/RACE receipt | AuthoringPostgresTest; LoadPostgresTest replay | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |
 | 022 | Common question/timer/versions | E4,E7–E8 | STREAM/E2E multi-user | StreamPostgresTest; TimersPostgresTest; browser | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |
 | 023 | Network failure/ACK retained | E5,E7,E9 | FAULT lost ACK/reconnect | API retry tests; network-smoke SIGKILL/restore | PASS: named layered suites + actual platform boundary; evidence implementation-progress.md (13.12) |

@@ -1,3 +1,5 @@
+> User scope decision13.12.2026: AC020 requires one call with30 participants and aggregate latency <=1s.10x30 is supplementary capacity evidence, not a release gate. No further performance optimization for300 participants. This supersedes older profile statements in this document; business/security requirements remain unchanged.
+
 # Минимальный план завершения интеграции Quiz
 
 Целевая архитектура в целом согласована; план сокращён по уточнению заказчика. Потребителей secure launch v1 нет, старые данные интеграции разрешено удалить. **Сейчас изменяется только документация; реализация, очистка данных и публикация не начаты.** Основания — [ревью](platform-integration-review.md); контракты — [архитектура](generic-plugin-integration-architecture.md) с точечными упрощениями §3–4.

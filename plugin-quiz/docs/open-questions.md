@@ -1,3 +1,5 @@
+> Acceptance clarification from user13.12.2026: AC020 is <=1s aggregate latency for ONE call with30 participants. The self-selected DEC14/Q09 ten-call profile is supplementary characterization and no longer a release gate. Original product requirements remain unchanged. No further300-user optimization is in scope.
+
 # Решения по блокерам, технические проверки и риски
 
 Обновление E2 / EXT-03: Meet реализует grant/verify/roster/lifecycle, scoped service key и повторно

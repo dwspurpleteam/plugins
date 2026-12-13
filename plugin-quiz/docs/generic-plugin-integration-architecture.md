@@ -1,3 +1,5 @@
+> User scope decision13.12.2026: AC020 requires one call with30 participants and aggregate latency <=1s.10x30 is supplementary capacity evidence, not a release gate. No further performance optimization for300 participants. This supersedes older profile statements in this document; business/security requirements remain unchanged.
+
 # Универсальная интеграция плагинов: предлагаемая архитектура
 
 Статус: **архитектура в целом согласована; scope упрощён по уточнению заказчика**. Потребителей secure v1 нет, разрешена очистка старых данных интеграции. Конфигурация и SDK options ниже точечно упрощены; модель авторизации сохраняется. Действующие `contracts/v1/`, DEC и production API этим документом не изменяются, реализация не начата. Основания исследования — [ревью](platform-integration-review.md); актуальный scope — [план](platform-integration-refactoring-plan.md).

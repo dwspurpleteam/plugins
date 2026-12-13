@@ -1,3 +1,11 @@
+> FINAL technical acceptance13.12: mandatory1x30 PASS, CI49144115903/job151176910041.90 answers+90 exact replays,30 stable SSE; conservative aggregate p50/p95/p99/max=193/524/778/778ms; ACK338/890/990/990ms; verify520 calls15/155/237/259ms,5.78/answer. No recorded retries, stream/privacy/browser errors. Native4 CPUs/16GB, Quiz1GiB. Technical E11 gates closed; PR metadata write403 remains external. Older pending/10x30 statements below are historical and superseded.
+
+# AC020 acceptance scope ? user decision13.12.2026
+
+Mandatory: ONE actual call with30 participants; aggregate update <=1s. Three bursts/90 answers and90 exact replays,30 sustained SSE, real authorization chain and production moderator DOM. Existing platform-load.mjs defaults to1; explicit argument10 is supplementary characterization only. No further production optimization for300 participants is authorized. This user decision supersedes older10x30 gates and DEC14 profile statements below.
+
+Supplementary native300-user run01b236f /49100754992 completed900 ACK,900 exact replays,300 stable SSE and privacy/browser assertions, then failed the1s upper-bound assertion. Known capacity limitation, not the revised AC020. Numeric report: GitHub artifact16671355576 (quiz-platform-load); download through current API credentials returned403, so exact quantiles are not restated without evidence. Earlier Windows quantiles remain historical and invalid for latency acceptance because of clock slew.
+
 # Проверка нагрузки и авторизации — E11 gate
 
 Статус 13.12.2026: корректность полного профиля (900 answers/900 receipt replays,300 SSE,

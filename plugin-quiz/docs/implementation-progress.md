@@ -1,5 +1,27 @@
 # Continuation checkpoint (2026-12-13)
 
+FINAL TECHNICAL ACCEPTANCE: mandatory1x30 PASS in push49144115903, full job151176910041;
+check151175629664/image151176781266 SUCCESS. Runtime tested1a2d5be9399994fa8b89411aa4648b5afc66a289.
+90 ACK+90 exact replays,30 stable SSE, three waves19.103s. Conservative acceptedAt-to-DOM upper
+p50/p95/p99/max193/524/778/778ms; lower153/478/726/726ms, uncertainty max79.2ms.
+Submit-to-ACK338/890/990/990ms;520 verifies15/155/237/259ms,5.78/answer. No recorded retries,
+privacy/browser/stream errors. Actual native4 CPUs/16GB, Quiz1GiB. Actual full functional/reveal/timer/
+role/revocation/navigation and synthetic credential/scopes gates PASS; SIGKILL6289ms. Prior actual PG
+restore28007ms and unchanged Attendance regression remain valid. AC001-040 technical gates covered.
+
+No more optimization for300 participants. Supplementary01b236f49100754992 completed900 ACK/replays,
+300 stable SSE and privacy assertions, exceeded1s; numeric artifact16671355576 is the known capacity
+record. Artifact download currently403, so no unverified quantiles are invented. Old Windows clock-
+offset PASS claims remain invalid and do not support this acceptance.
+
+Deployment/runtime pin a5d667b retained: production sources unchanged since2624c40, application JAR
+hash verified identical through5e8504d. Subsequent commits change ONLY test harness/workflow/docs.
+Local Docker engine is now unavailable (named pipe missing); do not restart user services just to
+relabel the same application. Native CI supplied the mandatory full-chain proof. No merge/production
+deployment performed; app/public route disabled. PR metadata updates/Meet draft transition still403;
+prepared descriptions below. Source is reviewable; metadata handoff needs repository write access.
+Older continuation/pending statements below are historical and superseded by this final entry.
+
 AUTHORITATIVE scope update from user13.12: AC020 requires ONE real call with30 participants, <=1s.
 10x30 is supplementary capacity characterization, NOT a release requirement. Stop further production
 optimization for300 users. Existing harness defaults to1 call; optional argument10 retains supplementary

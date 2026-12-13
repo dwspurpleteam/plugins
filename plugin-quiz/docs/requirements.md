@@ -1,3 +1,5 @@
+> Acceptance clarification from user13.12.2026: AC020 is <=1s aggregate latency for ONE call with30 participants. The self-selected DEC14/Q09 ten-call profile is supplementary characterization and no longer a release gate. Original product requirements remain unchanged. No further300-user optimization is in scope.
+
 # Требования к плагину викторин
 
 Пути `plugin-quiz/...`, `plugin-attendance/...` и `.github/...` отсчитываются от корня репозитория `plugins`. Записи вида `frontend-sdk/src/...` или `openvidu-meet/meet-ce/...` обозначают имя внешнего репозитория-компонента и путь внутри него; взаимное расположение репозиториев не предполагается. Сокращения `frontend/...` и `backend/...` относятся к каталогу `plugin-quiz`.
