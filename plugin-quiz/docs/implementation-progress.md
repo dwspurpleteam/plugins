@@ -16,6 +16,13 @@ and integration-pins.json; historical checkpoints below are not current status.
 
 ## Current checkpoint
 
+- 2ea70a6 push49095923669 failed BEFORE tests: Maven Central returned429 for a locked Spring POM;
+  no dependency/version change. Official failed-job rerun403 (Actions write permission unavailable).
+  Removed the introduced diff-selector/output machinery: every push candidate on this feature branch
+  now runs the full native platform job AFTER its check/image. A doc-only push following a failed source
+  push must not silently skip acceptance. This supersedes older doc-only skip statements below.
+  No alternate credentials/API or permission bypass; ordinary authorized source commits/pushes continue.
+
 - f33 Linux full job151022175047 actually started (4 CPUs/16GB), then failed during fresh PG bootstrap,
   before any browser/load scenario: Unix-socket pg_isready accepted the image's temporary init server;
   it stopped before the first provisioning SQL. Fixed the existing wait to probe127.0.0.1 TCP, enabled

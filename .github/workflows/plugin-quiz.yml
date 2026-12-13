@@ -11,24 +11,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      platform: ${{ steps.platform.outputs.run }}
     defaults:
       run:
         working-directory: plugin-quiz/backend
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-      - name: Select full platform gate for runtime or harness changes
-        id: platform
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/42/plugin-quiz-backend'
-        working-directory: ${{ github.workspace }}
-        run: |
-          quiz_platform_changes="$(git diff --name-only HEAD^ HEAD -- plugin-quiz/backend/src plugin-quiz/frontend/src plugin-quiz/frontend/test/platform-load.mjs plugin-quiz/frontend/test/platform-integration.mjs plugin-quiz/frontend/test/platform-extensibility.mjs plugin-quiz/scripts/platform-smoke.py .github/workflows/plugin-quiz.yml)"
-          if [ -n "$quiz_platform_changes" ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -78,7 +65,7 @@ jobs:
     secrets: inherit
 
   platform-acceptance:
-    if: needs.check.outputs.platform == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/42/plugin-quiz-backend'
     needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
