@@ -1,5 +1,34 @@
 # Continuation checkpoint (2026-12-13)
 
+Current continuation entry: Plugins HEAD5e8504de03f234bdd268a9658dcdadc513f68435, push49097376510 /
+PR49097381121 RUNNING. Next: inspect its ACTUAL platform-acceptance job/logs after check/image; strict
+test certificates were validated locally with the exact harness commands. Do not retry local10x30
+while its authoritative clock steps backwards. No product code change since2624c40.
+
+Latest observation:5e check151027389201 and image151028364300 SUCCESS; full native job151028471699
+FAILED after functional PASS, before load (see next paragraph). Published image digestsha256:6ff06b19dca7a4c989b3db80b6c12a094d6e3276ed633279b96169c279dc7f91.
+Only completed-job logs are available through the connector; inspect the full result, not a skipped job.
+
+5e strict TLS/readiness/provisioning and actual9-mode functional browser matrix PASS on native Linux;
+SIGKILL receipt recovery9392ms. Synthetic service calls then failed because the Manager image's UID
+could not traverse the runner's0700 scratch mount to read curl config. Fixed ONLY this test helper:
+use the creating host UID/GID on POSIX (Windows reader0:0), mode0600 config, and individual read-only
+request/CA file mounts instead of mounting the entire private scratch. No credential appears in CLI,
+no permissions broadened, no production user/authorization/assertion change. Run the next HEAD CI to
+complete synthetic/load gates; current39 functional/security AC evidence remains valid.
+
+Runtime/deployer candidate a5d667bf16c1f4228a5131a73f5739840063bbe9 is published and installed on the
+retained local stage; digeste8d9991a7065c5f892b73b50c7dc1873c24d45981839901de3bfe6625f0bd69d;
+application.jar ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282 matches2624c40.
+Deployer9aaffc0340b07dc879095ffe051bdf0149041096 pins it; app/route DISABLED. Probe/control/SDK smoke
+PASS after primary+canonical control-sidecar replacement. Existing restored DB/keys retained.
+
+Remaining mandatory work: native Linux AC020, any evidence-based minimal fix if it fails; then final
+runtime/deployer/pins/REQ/E11 status and CI confirmation. PR descriptions are prepared below; posting
+and Meet draft transition remain403, as does official Actions rerun. Protected sources/SDK unchanged.
+Do not merge/deploy production or delete user changes. Temporary scripts/__pycache__ remains untracked:
+earlier automatic cleanup approval was rejected (blocked by policy); no alternate deletion attempted.
+
 ## Review handoff metadata (prepared; connector writes return403)
 
 Existing PRs stay open in their original branches. The following text is ready to apply when repository
