@@ -7,7 +7,8 @@ the existing frontend test directory. --keep is for local diagnosis only.
 """
 import argparse, base64, json, os, pathlib, secrets, shutil, ssl, subprocess, tempfile, time, urllib.error, urllib.request, uuid
 
-p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default='ghcr.io/dwspurpleteam/meet:3f918195cabedca9ed178c34b5d305edadae1784');p.add_argument('--quiz-image',default='ghcr.io/dwspurpleteam/quiz:2221eae147bd520f84b179dc9dbd6f44c341e81c');p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
+pins=json.loads((pathlib.Path(__file__).resolve().parents[1]/'contracts/v1/integration-pins.json').read_text(encoding='utf-8'))
+p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default=pins['deploymentImages']['meet']);p.add_argument('--quiz-image',default=pins['deploymentImages']['quiz']);p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];scratch=pathlib.Path(tempfile.mkdtemp(prefix='quiz-platform-'));prefix='quiz-platform-'+uuid.uuid4().hex[:8];owned=[];networks=[];sensitive=[];stage='initialization'
 args.meet=args.meet.resolve();args.deployer=args.deployer.resolve();args.streamapi=args.streamapi.resolve()
 origin='https://127.0.0.1:'+str(args.port);shared=prefix+'-shared';control=prefix+'-control';host=prefix+'-host'

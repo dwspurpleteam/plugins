@@ -1,5 +1,16 @@
 # Continuation checkpoint (2026-12-13)
 
+- Final log scan:305 known credentials (including saved primary test JWTs) against9 application/proxy
+  logs: zero known-secret matches and zero Bearer dumps. Actual functional/probe checks above remain PASS.
+- Native Linux gate5182f7431817bb75037a0e9c0efbb846156cdbaf is running in push49094867432;
+  PR49094872999. Current ordinary checks and image publication precede the full platform job.
+  Local observer confirmed an authoritative PG backwards step270.052ms at probe228, so no additional
+  local load rerun is useful until clock behavior is stable. Shared VM clock/user containers untouched.
+- Removed duplicate default image SHAs from platform-smoke.py: defaults now read the existing
+  integration-pins.json; explicit CLI overrides remain. Pins currently reference published2624c40
+  (functional/security verified, latency pending), not the older2221 UI. Updating pins later is a
+  documentation/config-data change and does not repeat the expensive native platform job.
+
 - Final2624c40 actual functional suite PASS:9 timer/reveal combinations, local Continue (unchanged
   controlVersion/questionId), production UI/export, replacement/replay, NEVER privacy, navigation,
   role changes/revocation/deactivation. Actual SIGKILL receipt recovery8900ms. Final synthetic probe
