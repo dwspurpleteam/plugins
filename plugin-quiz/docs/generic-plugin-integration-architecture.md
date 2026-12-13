@@ -211,8 +211,10 @@ Authorization последовательно:
 
 1. Валидировать service scope, hash record, kind/version/expiry, exact path activationId и `service.pluginId === grant.pluginId`.
 2. По существующему Manager GET подтвердить pluginId/callId/selected version/registry и ACTIVE. Проверить audience равным configured API base данного pluginId; disabled integration/service отказывает.
-3. Подтвердить текущий Room.sid, исходные sourceAccess epochs/revocation, текущую session participant identity и её access tuple, что source subject неизменен и есть `meetingJoin`. Проверить текущие participant metadata/роль/permissions. При различии original и current access tuples проверить оба, а не заменить первый вторым.
-4. Повторить SID/expiry boundary guards. Ошибки зависимостей закрывают доступ; нет positive authorization cache.
+3. Подтвердить исходные sourceAccess epochs/revocation, текущую session participant identity и её access tuple, что source subject неизменен и есть `meetingJoin`. Проверить текущие participant metadata/роль/permissions. При различии original и current access tuples проверить оба, а не заменить первый вторым; для совпадающего tuple применяется более ранний original/current issued-at.
+4. После проверки membership/participant подтвердить текущий Room.sid, равный привязанному Manager callId, и повторно expiry guards. Ошибки зависимостей закрывают доступ; нет positive authorization cache.
+
+Уточнение по реализации13.12: отдельный предварительный Room.sid RPC удалён после измерения нагрузки. Финальная authoritative проверка после чтения доступа сохранена; SID нового звонка не совпадает с прежним. Regression test замены звонка во время чтения participant/access подтверждает отказ. Roster сохраняет собственную проверку SID после observation; его порядок здесь не меняется.
 
 Response 200:
 
@@ -339,7 +341,7 @@ sequenceDiagram
   Note over Q: Local policy and activation binding, then business transaction
 ```
 
-Refresh повторяет последние launch шаги; expiry/role/permission изменения очищают старые privileged projections, меняют UI generation и закрывают старый stream. SSE connect и каждый REST авторизуются текущим verify; существующий periodic reauth начинает проверку около 10s и прекращает hints не позднее 15s после последнего успешного verify. При изменении facts stream закрывается, новый snapshot требует нового verify. Сами hints не несут keys/answers; этот механизм сохраняется.
+Refresh повторяет последние launch шаги; expiry/role/permission изменения очищают старые privileged projections, меняют UI generation и закрывают старый stream. SSE connect и каждый REST авторизуются текущим verify; periodic reauth начинает проверку около 8s и прекращает hints не позднее 15s после последнего успешного verify. Ранний старт оставляет время ограниченной очереди проверок; hard deadline не увеличен. При изменении facts stream закрывается, новый snapshot требует нового verify. Сами hints не несут keys/answers; этот механизм сохраняется.
 
 ```mermaid
 sequenceDiagram

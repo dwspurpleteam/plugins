@@ -26,14 +26,15 @@ def start(alias,image,*extra,network=None,env=None):
 def envfile(name,values):
     dest=scratch/(name+'.env');dest.write_text('\n'.join(k+'='+str(v) for k,v in values.items())+'\n',encoding='utf-8');return str(dest)
 def wait(test,timeout=90):
-    end=time.monotonic()+timeout
+    end=time.monotonic()+timeout;last_error=None
     while time.monotonic()<end:
         try:
             value=test()
             if value:return value
-        except Exception:pass
+        except Exception as error:last_error=error
         time.sleep(.5)
-    raise RuntimeError('Timeout in '+stage)
+    detail='' if last_error is None else ': '+redact(str(last_error))
+    raise RuntimeError('Timeout in '+stage+detail)
 def phase(value):
     global stage
     stage=value;print('Stage: '+value,flush=True)
@@ -43,10 +44,12 @@ try:
         docker('network','create',*(['--internal','--subnet',subnet] if subnet else []),net);networks.append(net)
     tls=scratch/'tls';tls.mkdir();seed=scratch/'seed';seed.mkdir();keys=scratch/'secrets';keys.mkdir()
     openssl=shutil.which('openssl') or str(pathlib.Path(shutil.which('git')).parent.parent/'usr/bin/openssl.exe')
-    run(openssl,'req','-x509','-newkey','rsa:2048','-nodes','-keyout',scratch/'ca.key','-out',scratch/'ca.crt','-days','1','-subj','/CN=Quiz isolated platform CA')
+    (scratch/'ca.cnf').write_text('[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3_ca\n[dn]\nCN=Quiz isolated platform CA\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n')
+    run(openssl,'req','-x509','-newkey','rsa:2048','-nodes','-keyout',scratch/'ca.key','-out',scratch/'ca.crt','-days','1','-config',scratch/'ca.cnf')
     run(openssl,'req','-new','-newkey','rsa:2048','-nodes','-keyout',seed/'server.key','-out',scratch/'server.csr','-subj','/CN=quiz-stage.test')
-    (scratch/'san.cnf').write_text('subjectAltName=DNS:quiz-stage.test,DNS:quiz-control.vareonix.cc,DNS:quiz-meet-service.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
+    (scratch/'san.cnf').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:quiz-stage.test,DNS:quiz-control.vareonix.cc,DNS:quiz-meet-service.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
     run(openssl,'x509','-req','-in',scratch/'server.csr','-CA',scratch/'ca.crt','-CAkey',scratch/'ca.key','-CAcreateserial','-out',seed/'server.crt','-days','1','-extfile',scratch/'san.cnf')
+    run(openssl,'verify','-x509_strict','-purpose','sslserver','-verify_ip','127.0.0.1','-CAfile',scratch/'ca.crt',seed/'server.crt')
     for dest in ['control','meet-service','public']:
         shutil.copyfile(seed/'server.key',tls/(dest+'.key'));shutil.copyfile(seed/'server.crt',tls/(dest+'.crt'))
     admin=secrets.token_urlsafe(32);password=secrets.token_urlsafe(32);migration=secrets.token_urlsafe(32);service=secrets.token_urlsafe(32);probe=secrets.token_urlsafe(32);apiKey=secrets.token_urlsafe(32);managerKey=secrets.token_urlsafe(32);livekitSecret=secrets.token_urlsafe(32);sensitive.extend([admin,password,migration,service,probe,apiKey,managerKey,livekitSecret])
@@ -99,6 +102,7 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
 </script></body></html>''')
     public=start('quiz-stage.test','nginx:1.28.2-alpine','-p','127.0.0.1:'+str(args.port)+':443','-v',str(proxyconf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro','-v',str(client)+':/test/livekit.js:ro','-v',str(scratch/'test.html')+':/test/test.html:ro')
     ctx=ssl.create_default_context(cafile=str(scratch/'ca.crt'))
+    ctx.verify_flags|=ssl.VERIFY_X509_STRICT
     local_http=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ctx))
     def request(path,body=None,headers=None):
         req=urllib.request.Request(origin+path,data=json.dumps(body).encode() if body is not None else None,headers={'Content-Type':'application/json',**(headers or {})})

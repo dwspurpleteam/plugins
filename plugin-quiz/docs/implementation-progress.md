@@ -16,6 +16,19 @@ and integration-pins.json; historical checkpoints below are not current status.
 
 ## Current checkpoint
 
+- a5d667b full Linux job151024776341 passed dependency provisioning after the TCP fix, then timed out
+  before HTTP readiness. Reproduced its TLS prerequisite locally with VERIFY_X509_STRICT: the old test
+  CA lacked CA keyUsage, rejected by newer Python defaults. Fixed ONLY ephemeral harness CA/leaf profiles
+  (critical basicConstraints/keyUsage, SKI/AKI, serverAuth), added strict OpenSSL hostname/purpose verify
+  before Docker startup and explicit strict Python checks. No relaxed validation or production CA change.
+  Wait now preserves the redacted last transport exception instead of hiding the cause until timeout.
+- Deployer9aaffc0340b07dc879095ffe051bdf0149041096 pushed with published a5d667b candidate, disabled app/
+  route and corrected real-vs-fixture evidence. Image digestsha256:e8d9991a7065c5f892b73b50c7dc1873c24d45981839901de3bfe6625f0bd69d.
+  Local primary aligned to a5d667b, original DB/keys1GiB70% retained; canonical nginx1.28.2-alpine control
+  sidecar recreated. Actual probe/control/SDK/credential-isolation smoke PASS after replacement.
+  application.jar SHA256ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282 is identical
+  in2624c40/f33f1e0/a5d667b; no need to repeat unchanged functional/storage acceptance solely for labels.
+
 - 2ea70a6 push49095923669 failed BEFORE tests: Maven Central returned429 for a locked Spring POM;
   no dependency/version change. Official failed-job rerun403 (Actions write permission unavailable).
   Removed the introduced diff-selector/output machinery: every push candidate on this feature branch

@@ -3,7 +3,7 @@
   "checkedAt": "2026-12-13",
   "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
-  "source": "Published final UI candidate; actual functional/security/probe PASS. Latency gate pending native Linux CI; local clock-slew results are not acceptance.",
+  "source": "Published runtime candidate; actual functional/security/probe and legacy Attendance PASS. Jar byte-identical to2624c40. Native Linux AC020 gate pending. No production deployment.",
   "repositories": {
     "openvidu-meet": {
       "ref": "dev",
@@ -65,7 +65,7 @@
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
     "postgresql": "postgres:17.7-alpine",
-    "quiz": "ghcr.io/dwspurpleteam/quiz:2624c4085834d4f7c38f0a4f2d00c54c33daceb3"
+    "quiz": "ghcr.io/dwspurpleteam/quiz:a5d667bf16c1f4228a5131a73f5739840063bbe9"
   },
   "implementations": {
     "meetSecureHost": {
@@ -86,7 +86,7 @@
     },
     "deployerQuiz": {
       "ref": "feature/42/quiz-deployment",
-      "commit": "909ec80765372198bb89e46be0c2e1410853a3c3",
+      "commit": "9aaffc0340b07dc879095ffe051bdf0149041096",
       "enabled": false
     }
   },
@@ -97,7 +97,7 @@
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
-  "quizImageDigest": "sha256:d00a17113d8f58112761a321dfa5c75688882ea66f0249e338ef5f0d874fb9cf",
+  "quizImageDigest": "sha256:e8d9991a7065c5f892b73b50c7dc1873c24d45981839901de3bfe6625f0bd69d",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
   "meetImageDigest": "sha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2"
 }

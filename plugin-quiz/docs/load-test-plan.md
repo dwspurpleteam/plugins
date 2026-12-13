@@ -111,6 +111,6 @@ bounds/raw wall lags remain diagnostics. Missing brackets/backwards database tim
 Local authoritative observer detected a backwards270.052ms step at probe228; nginx echo had also
 stepped416ms and was removed. Server-side PG windows can be monotonic between intermittent steps.
 No shared host/VM clock change or restart of user containers was attempted. Native Linux job runs the
-same published runtime and complete scripts, uploads only numeric load JSON, and skips documentation-only
-follow-ups. Its actual result must be inspected before closing AC-020; a skipped job or green unit CI
+same published runtime and complete scripts, uploads only numeric load JSON, and checks every published
+candidate on this feature branch. Its actual result must be inspected before closing AC-020; a skipped job or green unit CI
 does not constitute this gate. No production service/API, cache, retry budget or security fallback was added.
