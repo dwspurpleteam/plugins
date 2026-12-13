@@ -1,5 +1,10 @@
 # Continuation checkpoint (2026-12-13)
 
+- Causal sampler's first full launch stopped BEFORE any answer wave: browser Response.ok was
+  accidentally called as a Playwright method. Fixed the test-only property check; executed the exact
+  startClock/stopClock helper in an opaque sandbox (37 valid monotonic probes). No load success claimed.
+  Final actual functional matrix2624c40 is now running first; precise clean load follows it, never concurrently.
+
 - The independent snapshot-request bound run completed900/900 and stable300 SSE, but its conservative
   upper p95=1538/max1759ms includes the GET authorization duration again. It does NOT prove actual
   latency above1s; it cannot close the gate either.64 transient503 recovered. No production optimization

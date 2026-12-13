@@ -23,7 +23,7 @@ async function startClock(call){await call.frame.evaluate(async()=>{
   window.clockSamples=[];window.clockStop=false;window.clockError=null;
   window.clockProbe=async()=>{
     const began=performance.now(),r=await fetch('/test-clock',{credentials:'omit',cache:'no-store',redirect:'error'});
-    if(!r.ok())throw Error('Isolated clock echo unavailable');
+    if(!r.ok)throw Error('Isolated clock echo unavailable');
     const server=Number(await r.text())*1000,end=performance.now();
     if(!Number.isFinite(server)||server<1e12)throw Error('Invalid clock echo');
     if(window.clockSamples.length>=2000||server<(window.clockSamples.at(-1)?.server??0))throw Error('Unbounded measurement or backwards server clock');
