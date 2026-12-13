@@ -1,5 +1,22 @@
 # Continuation checkpoint (2026-12-13)
 
+- Final2624c40 actual functional suite PASS:9 timer/reveal combinations, local Continue (unchanged
+  controlVersion/questionId), production UI/export, replacement/replay, NEVER privacy, navigation,
+  role changes/revocation/deactivation. Actual SIGKILL receipt recovery8900ms. Final synthetic probe
+  PASS: same-origin different-prefix plugin, current SDK refresh, foreign grants/activations and scopes.
+- Local load measurement is NOT accepted: browser nginx clock echo stepped backwards416ms; direct
+  PostgreSQL clock observer independently stepped backwards270.052ms at probe228. A separate40s
+  server-side PG sample window was monotonic, so the clock issue is intermittent. No latency PASS
+  is claimed from those runs. Removed the test nginx endpoint entirely. The observer now uses a
+  persistent read-only psql SELECT clock_timestamp() on the EXISTING owned test PG; this is the same
+  authoritative source used by acceptedAt, with browser monotonic causal brackets and explicit bounds.
+- Continue mandatory load acceptance on native Linux in a branch-only job of the EXISTING Quiz workflow.
+  It reuses the published images, same functional/probe/load scripts, pinned deployer/StreamAPI sources
+  and existing LiveKit2.22.3 test asset. No production service/infra or protected source changes. The job
+  runs after normal checks/image publication; documentation-only follow-ups skip the expensive gate.
+  Only numeric load JSON is uploaded, never scratch settings/env/keys/tokens. No host/VM clock changes
+  or Docker restarts that could affect the user's other containers were performed.
+
 - Causal sampler's first full launch stopped BEFORE any answer wave: browser Response.ok was
   accidentally called as a Playwright method. Fixed the test-only property check; executed the exact
   startClock/stopClock helper in an opaque sandbox (37 valid monotonic probes). No load success claimed.

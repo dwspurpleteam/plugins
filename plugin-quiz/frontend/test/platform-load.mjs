@@ -1,7 +1,8 @@
 // Real 10x30 chain on the isolated platform-smoke topology; no fabricated principals.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 const file=process.argv[2],settings=JSON.parse(readFileSync(file,'utf8')),{origin,apiKey}=settings;
@@ -9,6 +10,7 @@ assert.ok(apiKey,'Supply the isolated Meet API key in the private settings file,
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
 const contexts=[],calls=[],errors=[],ackTimes=[],lags=[],rawLags=[],requestBounds=[],clockWindows=[],lagLowerBounds=[],uncertainties=[];
 let closing=false;
+let clockReader;
 const httpRetries={};
 const tokenOwners=new Map();
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -17,25 +19,43 @@ const summary=values=>({count:values.length,p50:percentile(values,.5),p95:percen
 // Reuse only previously issued TEST tokens in the private settings file. This expiry hint grants
 // no access: actual LiveKit and Meet still authenticate/currently authorize every use.
 function reusableToken(token){try{return JSON.parse(Buffer.from(token.split('.')[1],'base64url')).exp*1000>Date.now()+15*60*1000;}catch{return false;}}
-// Test nginx and PostgreSQL share kernel CLOCK_REALTIME. Use that clock ONLY to order
-// events, never to subtract VM and Windows clocks or assume equal clock rates.
-async function startClock(call){await call.frame.evaluate(async()=>{
-  window.clockSamples=[];window.clockStop=false;window.clockError=null;
-  window.clockProbe=async()=>{
-    const began=performance.now(),r=await fetch('/test-clock',{credentials:'omit',cache:'no-store',redirect:'error'});
-    if(!r.ok)throw Error('Isolated clock echo unavailable');
-    const server=Number(await r.text())*1000,end=performance.now();
-    if(!Number.isFinite(server)||server<1e12)throw Error('Invalid clock echo');
-    if(window.clockSamples.length>=2000||server<(window.clockSamples.at(-1)?.server??0))throw Error('Unbounded measurement or backwards server clock');
-    window.clockSamples.push({server,began,end});
+// Observer-only read of the SAME PostgreSQL clock used by acceptedAt. No user request or
+// platform authorization uses this connection. Persistent psql avoids spawning a process per probe.
+function openClockReader(prefix){
+  assert.match(prefix,/^quiz-platform-[a-f0-9]{8}$/);
+  const child=spawn('docker',['exec','-i',prefix+'-postgres','psql','-X','-qAt','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','pipe']});
+  let pending,failure;
+  const fail=()=>{failure=new Error('Isolated PostgreSQL clock observer unavailable');pending?.reject(failure);};
+  child.on('error',fail);child.on('exit',fail);child.stdin.on('error',fail);child.stderr.on('data',()=>{});
+  createInterface({input:child.stdout}).on('line',line=>{
+    const value=Number(line);if(!pending||!Number.isFinite(value)||value<1e12){fail();return;}
+    pending.resolve(value);
+  });
+  return {
+    now:()=>new Promise((resolve,reject)=>{
+      if(failure){reject(failure);return;}assert.equal(pending,undefined);
+      const timer=setTimeout(()=>{pending=undefined;reject(new Error('PostgreSQL clock probe timed out'));},2000);
+      pending={resolve:value=>{clearTimeout(timer);pending=undefined;resolve(value);},reject:error=>{clearTimeout(timer);pending=undefined;reject(error);}};
+      child.stdin.write('SELECT extract(epoch from clock_timestamp())*1000;\n');
+    }),
+    close:()=>child.stdin.end('\\q\n')
   };
-  await window.clockProbe();
-  window.clockTask=(async()=>{while(!window.clockStop){await new Promise(r=>setTimeout(r,25));await window.clockProbe();}})().catch(e=>{window.clockError=e.message;});
-});}
-async function stopClock(call){return call.frame.evaluate(async()=>{
-  window.clockStop=true;await window.clockTask;if(window.clockError)throw Error(window.clockError);
-  await window.clockProbe();return window.clockSamples;
-});}
+}
+async function startClock(calls,reader){
+  const samples=calls.map(()=>[]);let stopped=false,error;
+  const probe=async()=>{
+    const began=await Promise.all(calls.map(c=>c.frame.evaluate(()=>performance.now())));
+    const server=await reader.now();
+    const end=await Promise.all(calls.map(c=>c.frame.evaluate(()=>performance.now())));
+    const previous=samples[0].at(-1);
+    assert.ok(!previous||server>=previous.server,'Authoritative PostgreSQL clock moved backwards by '+(previous?server-previous.server:0)+'ms at probe '+samples[0].length);
+    assert.ok(samples[0].length<2000,'Clock observer exceeded its finite bound');
+    calls.forEach((c,i)=>samples[i].push({server,began:began[i],end:end[i]}));
+  };
+  await probe();
+  const task=(async()=>{while(!stopped){await pause(25);await probe();}})().catch(e=>{error=e;});
+  return async()=>{stopped=true;await task;if(error)throw error;await probe();return samples;};
+}
 try {
   const setup=await browser.newContext({ignoreHTTPSErrors:true});contexts.push(setup);
   async function http(path,body,headers={},method=body===undefined?'GET':'POST',throttle=false) {
@@ -127,6 +147,7 @@ try {
       setInterval(()=>void state(),5000);await state();
     }
   },{base:origin+call.base,members:call.members})));
+  clockReader=openClockReader(settings.prefix);
   const started=Date.now();
   for(let wave=0;wave<3;wave++) {
     for(const call of calls) {
@@ -136,7 +157,7 @@ try {
       const state=await http(call.base+'/state',undefined,auth);call.question=state.currentQuestion;call.answers=[];
       await call.frame.waitForFunction(()=>document.querySelector('.metrics strong')?.textContent==='0 / 30');await call.frame.evaluate(()=>{window.observations=[];window.snapshotSamples=[];});
     }
-    await Promise.all(calls.map(startClock));
+    const stopClock=await startClock(calls,clockReader);
     const pending=[];
     for(const call of calls)for(const member of call.members)pending.push((async()=>{
       const body={requestId:randomUUID(),quizId:call.quiz,questionId:call.question.id,optionIds:[call.question.options[0].id],expectedAnswerRevision:0};
@@ -145,10 +166,11 @@ try {
     await Promise.all(pending);
     const captures=await Promise.all(calls.map(async call=>{
       await call.frame.waitForFunction(()=>document.querySelector('.metrics strong')?.textContent==='30 / 30');
-      return {observations:await call.frame.evaluate(()=>window.observations),samples:await stopClock(call)};
+      return {observations:await call.frame.evaluate(()=>window.observations)};
     }));
+    const clockSamples=await stopClock();
     for(const [callIndex,call] of calls.entries()) {
-      const {observations,samples}=captures[callIndex];
+      const {observations}=captures[callIndex],samples=clockSamples[callIndex];
       clockWindows.push({wave,call:callIndex,samples:samples.length,maxRtt:Math.max(...samples.map(s=>s.end-s.began)),maxSampleGap:Math.max(...samples.slice(1).map((s,i)=>s.began-samples[i].began))});
       const commits=call.answers.map(x=>Date.parse(x.ack.acceptedAt)).sort((a,b)=>a-b);
       for(const [index,accepted] of commits.entries()){
@@ -157,7 +179,7 @@ try {
         rawLags.push(observed.at-accepted);
         const requestBound=observed.mono-observed.snapshot.began+observed.snapshot.serverTime-accepted;
         requestBounds.push(requestBound);
-        // Echo timestamps have 1ms resolution. The earlier probe ran strictly BEFORE acceptance,
+        // acceptedAt is parsed at 1ms resolution. The earlier probe ran strictly BEFORE acceptance,
         // so its browser request-start precedes acceptance too. The later probe's response-end
         // follows acceptance. Those causal bounds need no clock offset/rate assumption.
         const earlier=samples.findLast(s=>s.server+1<=accepted),later=samples.find(s=>s.server>=accepted+1);
@@ -179,9 +201,9 @@ try {
   const streamErrors=await Promise.all(calls.map(call=>call.peers.evaluate(()=>window.streamErrors)));
   const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
   const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
-  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Same-kernel nginx echo brackets each acceptedAt by server event order. Upper=DOM performance.now minus earlier probe request-start; lower=DOM minus later probe response-end. No cross-clock offset or equal clock-rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
+  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
   writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
 } catch(error) {
   writeFileSync(file+'.load-failure',JSON.stringify({result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,httpRetries,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null,error:String(error.message).slice(0,500)},null,2));
   throw error;
-} finally {closing=true;await browser.close();}
+} finally {closing=true;clockReader?.close();await browser.close();}

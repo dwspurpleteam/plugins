@@ -11,11 +11,23 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      platform: ${{ steps.platform.outputs.run }}
     defaults:
       run:
         working-directory: plugin-quiz/backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Select full platform gate for runtime or harness changes
+        id: platform
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/42/plugin-quiz-backend'
+        working-directory: ${{ github.workspace }}
+        run: |
+          if git diff --name-only HEAD^ HEAD -- plugin-quiz/backend/src plugin-quiz/frontend/src plugin-quiz/frontend/test/platform-load.mjs plugin-quiz/frontend/test/platform-integration.mjs plugin-quiz/frontend/test/platform-extensibility.mjs plugin-quiz/scripts/platform-smoke.py .github/workflows/plugin-quiz.yml | rg -q .; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -63,3 +75,53 @@ jobs:
       # Empty service intentionally suppresses deployer dispatch; branch artifact publication only.
       service: ''
     secrets: inherit
+
+  platform-acceptance:
+    if: needs.check.outputs.platform == 'true'
+    needs: [check, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: dwspurpleteam/deployer
+          ref: 909ec80765372198bb89e46be0c2e1410853a3c3
+          path: ci-deployer
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: dwspurpleteam/streamapi
+          ref: 06fae98daa073fc72dc5202d8d37ba08036f7aaa
+          path: ci-streamapi
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Supply existing browser harness and exact LiveKit test asset
+        run: |
+          npm ci --prefix plugin-quiz/frontend
+          npm install --prefix "$RUNNER_TEMP/quiz-client-assets" --ignore-scripts --no-save --no-audit --fund=false livekit-client@2.22.3
+      - name: Authenticate published package reads
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Real isolated platform, functional/security and 10x30 load
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          nproc
+          free -m
+          docker info --format '{{.NCPU}} CPUs; {{.MemTotal}} bytes'
+          python3 plugin-quiz/scripts/platform-smoke.py --deployer ci-deployer --meet "$RUNNER_TEMP/quiz-client-assets" --streamapi ci-streamapi --quiz-image ghcr.io/dwspurpleteam/quiz:${{ github.sha }} --keep --load
+      - name: Safe numeric load evidence only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiz-platform-load
+          path: ${{ runner.temp }}/quiz-platform-*/browser.json.load-result
+          if-no-files-found: ignore
+          retention-days: 7
