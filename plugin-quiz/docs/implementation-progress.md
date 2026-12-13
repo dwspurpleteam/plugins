@@ -1,5 +1,10 @@
 # Continuation checkpoint (2026-12-13)
 
+- Inspected actual Linux CI logs:5182f74 ordinary check/image SUCCESS, but full platform job SKIPPED.
+  Selector invoked rg, absent on the hosted runner; inside shell if its failure yielded a false condition.
+  Fixed selection to stock git + shell variable (git errors now fail the step). No platform acceptance
+  is claimed for5182 or0dd51af. Next push must show a RUNNING platform-acceptance job, not just green CI.
+
 - Final log scan:305 known credentials (including saved primary test JWTs) against9 application/proxy
   logs: zero known-secret matches and zero Bearer dumps. Actual functional/probe checks above remain PASS.
 - Native Linux gate5182f7431817bb75037a0e9c0efbb846156cdbaf is running in push49094867432;

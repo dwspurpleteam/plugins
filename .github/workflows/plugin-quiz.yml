@@ -25,7 +25,8 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/feature/42/plugin-quiz-backend'
         working-directory: ${{ github.workspace }}
         run: |
-          if git diff --name-only HEAD^ HEAD -- plugin-quiz/backend/src plugin-quiz/frontend/src plugin-quiz/frontend/test/platform-load.mjs plugin-quiz/frontend/test/platform-integration.mjs plugin-quiz/frontend/test/platform-extensibility.mjs plugin-quiz/scripts/platform-smoke.py .github/workflows/plugin-quiz.yml | rg -q .; then
+          quiz_platform_changes="$(git diff --name-only HEAD^ HEAD -- plugin-quiz/backend/src plugin-quiz/frontend/src plugin-quiz/frontend/test/platform-load.mjs plugin-quiz/frontend/test/platform-integration.mjs plugin-quiz/frontend/test/platform-extensibility.mjs plugin-quiz/scripts/platform-smoke.py .github/workflows/plugin-quiz.yml)"
+          if [ -n "$quiz_platform_changes" ]; then
             echo 'run=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-java@v6
