@@ -142,6 +142,11 @@ try {
   await m.getByRole('button',{name:'Завершить викторину',exact:true}).click();
   await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
   await m.getByRole('heading',{name:'Итоговая статистика · 100%',exact:true}).waitFor();
+  const participantPage=contexts[1].pages()[0],localCommands=[];
+  const observe=request=>{if(request.method()==='POST'&&/\/(commands|answers)$/.test(new URL(request.url()).pathname))localCommands.push(request.url());};
+  participantPage.on('request',observe);await p.getByRole('button',{name:'Продолжить',exact:true}).click();
+  await p.getByText('Просмотрите итоги викторины ниже.',{exact:true}).waitFor();
+  assert.deepEqual(localCommands,[]);participantPage.off('request',observe);
   await contexts[1].pages()[0].reload();
   await p.getByText('Ваш результат: 1 / 1 · 100%',{exact:true}).waitFor();
   // Import into the shared library, edit an existing definition and retain IDs after deletion.

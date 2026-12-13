@@ -1,4 +1,22 @@
-# Continuation checkpoint (2026-12-12)
+# Continuation checkpoint (2026-12-13)
+
+- Published21cf62f13f4dd5653bb6140e779b56fc49161a73 (fence/demo fixes) CI49024194009/49024201307 SUCCESS,
+  digestsha256:ba5ade051f496ab266e4ee598f8529496fb023b2a91a03d3d446e2ffa52f5858. Installed in the same
+  owned stage,1GiB/70% heap; restored DB plugin_quiz_restore_e2f5c5f0 and keys retained. Overnight services
+  stayed running; test CA remains valid. Existing load rooms reused; expired primary tokens reissued normally.
+-21cf62f load attempt was NOT a clean acceptance run: local PostgreSQL/browser suite was started before
+  measurement ended. It accepted300 answers, then replay retries exhausted with HOST_UNAVAILABLE:
+ 493 transient503 retries, DOM p95=2602,max3426ms; no acceptance claimed. Proxy failures were mainly
+  near the5s admission limit. Complete that local suite before the next isolated measurement; no weakened
+  authorization, inflated retry budget or cache introduced to hide failure.
+- FE/CON final check found the accepted Continue behavior missing in production LiveQuiz. Added only
+  local feedback dismissal/waiting, no NEXT/answer command and no global state change (CON-03/DEC-06).
+  Existing packaged browser regression confirms no command is emitted; actual-platform manual/reveal
+  matrix now checks unchanged controlVersion/questionId after Continue. Frontend28 tests/build and
+  actual HTTP/PG packaged browser suite PASS (155s). No layout redesign or API/business-layer change.
+- Next mandatory steps ONLY: publish this final frontend fix; isolated10x30 with no concurrent local tests;
+  final real functional/probe checks; update final pins/REQ/E11 evidence. PR metadata write remains403
+  through the official connector (rechecked13.12); no alternate endpoint/permission bypass attempted.
 
 - Actual10x30 latency gate PASSED on published Quiz2221eae + Meet3f918195,1GiB Quiz cap/70% heap:
   900 answers +900 exact replays,300 sustained SSE,98.113s/three bursts. Conservative acceptedAt-to-DOM

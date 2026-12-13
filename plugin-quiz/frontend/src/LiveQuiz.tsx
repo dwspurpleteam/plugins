@@ -23,9 +23,11 @@ function Counts({stats, question}: {stats: Stats; question?: SafeQuestion | null
 }
 function LiveAnswer({s,pending,offset,submit}: {s:Snapshot; pending:boolean; offset:number; submit:(ids:string[])=>void}) {
   const q = s.currentQuestion!; const [selection, select] = useState<string[]>(s.ownAnswer?.optionIds ?? []);
+  const [feedbackClosed,closeFeedback]=useState(false);
   const deadline=s.quizDeadline ?? q.deadline;
   const expired=deadline!==null && countdownSeconds(deadline,Date.now(),offset)===0;
   const locked = !s.allowedActions.includes('ANSWER') || pending || expired;
+  if(feedbackClosed && q.state==='CLOSED')return <section><p role="status">{s.quiz?.state==='RUNNING'?'Ожидайте следующего вопроса.':'Просмотрите итоги викторины ниже.'}</p></section>;
   return <section><h2>{q.text}</h2><fieldset><legend>{q.choiceType === 'MULTIPLE' ? 'Несколько вариантов ответа' : 'Один вариант ответа'}</legend>
     {q.options.map(option => <label className={'choice '+(s.feedback?.correctOptionIds.includes(option.id) ? 'right' : '')} key={option.id}>
       <input type={q.choiceType === 'MULTIPLE' ? 'checkbox' : 'radio'} name="answer" disabled={locked} checked={(locked ? s.ownAnswer?.optionIds ?? selection : selection).includes(option.id)}
@@ -34,7 +36,8 @@ function LiveAnswer({s,pending,offset,submit}: {s:Snapshot; pending:boolean; off
     {s.feedback && !s.ownAnswer && <p>{labels[s.feedback.status]}</p>}
     {s.allowedActions.includes('ANSWER') && <Actions><button disabled={locked || !selection.length || selection.length === s.ownAnswer?.optionIds.length && selection.every(id => s.ownAnswer?.optionIds.includes(id))}
       onClick={() => submit(selection)}>{s.ownAnswer ? 'Изменить ответ' : 'Подтвердить'}</button></Actions>}
-    {q.state === 'CLOSED' && <p>Приём ответов завершён. Ожидайте следующего вопроса.</p>}</section>;
+    {q.state === 'CLOSED' && <p>Приём ответов завершён. Ожидайте следующего вопроса.</p>}
+    {s.role!=='moderator' && q.state==='CLOSED' && s.feedback && <button type="button" disabled={pending} onClick={()=>closeFeedback(true)}>Продолжить</button>}</section>;
 }
 export function LiveQuiz({activationId,hostOrigin}: {activationId:string; hostOrigin:string}) {
   const session = useQuizSession(activationId,hostOrigin); const s = session.snapshot;

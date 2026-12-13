@@ -108,6 +108,10 @@ try {
     if(mode==='manual') {
       const state=await api(0,'/state');await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,questionId:body.questionId,type:'CLOSE_QUESTION',expectedControlVersion:state.controlVersion});
       const closed=await api(1,'/state');assert.equal(closed.feedback!==null,reveal==='question');
+      if(reveal==='question'){
+        await p.getByRole('button',{name:'Продолжить',exact:true}).click();await p.getByText('Ожидайте следующего вопроса.',{exact:true}).waitFor();
+        const local=await api(1,'/state');assert.equal(local.controlVersion,closed.controlVersion);assert.equal(local.currentQuestion.id,body.questionId);
+      }
       await api(0,'/commands',{requestId:randomUUID(),quizId:quiz.quizId,type:'FINISH',expectedControlVersion:closed.controlVersion});
     }
     if(mode==='question')await p.getByRole('heading',{name:'Automatic next question',exact:true}).waitFor();
