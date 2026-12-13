@@ -56,7 +56,9 @@ try:
     docker('run','--rm','--entrypoint','keytool','-v',str(scratch)+':/work',jre,'-importcert','-noprompt','-alias','stage','-file','/work/ca.crt','-keystore','/work/secrets/truststore.p12','-storetype','PKCS12','-storepass','changeit')
     phase('actual PostgreSQL, Redis, MongoDB, MinIO and NATS')
     pg=start('postgres','postgres:17.7-alpine','-v',str(seed)+':/seed:ro',env=envfile('postgres',{'POSTGRES_PASSWORD_FILE':'/seed/admin-password'}))
-    wait(lambda:docker('exec',pg,'pg_isready','-U','postgres',check=False).returncode==0)
+    # The image's temporary init server accepts Unix sockets before its final restart.
+    # TCP is enabled only on the final server, so readiness cannot race that restart.
+    wait(lambda:docker('exec',pg,'pg_isready','-h','127.0.0.1','-U','postgres',check=False).returncode==0)
     def sql(query,db='postgres'):
         return docker('exec','--env','PGPASSWORD',pg,'psql','-U','postgres','-d',db,'-At','-v','ON_ERROR_STOP=1','-c',query,env=dict(os.environ,PGPASSWORD=admin)).strip()
     docker('exec','--user','0',pg,'sh','-c','cp /seed/server.key /var/lib/postgresql/data/server.key && cp /seed/server.crt /var/lib/postgresql/data/server.crt && chown postgres:postgres /var/lib/postgresql/data/server.* && chmod 600 /var/lib/postgresql/data/server.key')

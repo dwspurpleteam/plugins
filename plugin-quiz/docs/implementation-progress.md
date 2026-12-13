@@ -1,5 +1,28 @@
 # Continuation checkpoint (2026-12-13)
 
+## Review handoff metadata (prepared; connector writes return403)
+
+Existing PRs stay open in their original branches. The following text is ready to apply when repository
+write access is available; it has NOT been posted. Meet PR21 is still draft. No permission workaround,
+merge or production deployment was performed. Exact current validation/gates are in this checkpoint
+and integration-pins.json; historical checkpoints below are not current status.
+
+| PR | Proposed title | Proposed description |
+|---|---|---|
+| plugins11 | Complete Quiz with generic secure launch v2 and platform acceptance | Implements the Quiz product with local QuizAccessPolicy, existing PostgreSQL V1–V5, templates/import/export, receipts/concurrency, grading/reveal, timers, SSE and recovery/retention. Adapts the existing integration to generic platform facts and activation-bound roster/lifecycle; no protected platform source changes. Real functional/security/probe/legacy Attendance and backup/restore evidence, exact image/SDK pins and AC020 status are recorded in plugin-quiz/docs/implementation-progress.md. Branch publication only; no production deployment. |
+| openvidu-meet21 | Provide generic plugin launch, scoped grants and activation-bound platform facts | Removes Quiz business rules from production Meet. Reuses current room-member/revocation/LiveKit/Manager checks and opaque grants; adds per-plugin credential/scopes/audience/selection binding and owned activation-based roster/lifecycle, including STOPPED. The existing iframe bridge gains trusted-entry/document proof against navigation and sibling spoof while preserving legacy launch. Uses the same published SDK build27.1 as Quiz. Backend/frontend/lint and all current Meet workflows pass; real Quiz/probe/Attendance validation is linked from the Quiz progress document. |
+| frontend-sdk3 | Add generic secure launch v2 with document and plugin binding | Provides generic platform facts and trusted API destination over the existing MessageChannel transport, preserving flat options and legacy getLaunchParams. Validates plugin/activation/destination and immutable refresh bindings, correlation/nonces/expiry and cleanup. No Quiz-specific types, permissions, paths or errors; no parallel v1 negotiation.21 SDK tests/build pass. Meet and Quiz vendor the identical published build27.1 tarball, SHA256150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9. |
+| deployer110 | Provision disabled Quiz app with generic integration and private ingress | Supplies disabled one-replica Quiz provisioning, PostgreSQL TLS/least privilege, encryption keys, separate scoped Meet service credential, Manager-exclusive control TLS and actual TCP-source restrictions, public deny/SSE routes and immutable image pins. Reuses existing networks/proxies/services; changes neither protected sources nor Attendance. Runbook records real isolated stage evidence and remaining gates. App/public route remain disabled; no production deployment. |
+
+## Current checkpoint
+
+- f33 Linux full job151022175047 actually started (4 CPUs/16GB), then failed during fresh PG bootstrap,
+  before any browser/load scenario: Unix-socket pg_isready accepted the image's temporary init server;
+  it stopped before the first provisioning SQL. Fixed the existing wait to probe127.0.0.1 TCP, enabled
+  only by the final PostgreSQL server. No database/application behavior or product source changed.
+  Ordinary check151021008011 and image151022021790 SUCCESS; full gate is NOT passed. Next native
+  candidate must continue beyond provisioning. The old local prepared stage is retained unchanged.
+
 - implementation-plan now records E2–E10 completed and39 functional/security/correctness AC rows PASS
   by named layered suites plus actual platform boundaries. AC020 stays OPEN, not backfilled from a
   fixture or stale clock offset. E11's all-AC/load/PR-handoff boxes remain open until their actual gates.
