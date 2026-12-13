@@ -93,8 +93,9 @@ try:
         conf=scratch/(alias+'.conf');conf.write_text((args.deployer/'apps/calls/quiz/configs'/config).read_text());start(alias,'nginx:1.28.2-alpine',*extra,'-v',str(conf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro',network=network)
     phase('public TLS proxy, frontend and real dependency readiness')
     # Test-only endpoints expose neither service credentials nor control traffic on host ingress.
-    client=next((args.meet/'node_modules').glob('livekit-client/dist/livekit-client.umd.*'),None)
-    if not client:raise RuntimeError('Install existing Meet frontend dependencies to supply livekit-client UMD')
+    client=args.meet/'node_modules/livekit-client/dist/livekit-client.umd.js'
+    if not client.is_file():raise RuntimeError('Install existing Meet frontend dependencies to supply livekit-client UMD JavaScript')
+    print('LiveKit test asset: '+client.name,flush=True) # Never select the neighboring .js.map.
     proxyconf=scratch/'public.conf';proxyconf.write_text('''events{worker_connections 2048;}http{include /etc/nginx/mime.types;log_format safe '$request_method $uri $status $request_time';access_log /dev/stdout safe;server{listen 443 ssl;http2 on;ssl_certificate /run/tls/public.crt;ssl_certificate_key /run/tls/public.key;location ^~ /meet/internal-api/v1/plugin-services/{return 404;}location /meet/{proxy_pass http://meet:6080;proxy_set_header Host $http_host;}location /apps/plugin-quiz/{proxy_pass http://quiz:8081/;proxy_buffering off;proxy_read_timeout 600s;}location /livekit/{proxy_pass http://openvidu:7880/;proxy_http_version 1.1;proxy_set_header Upgrade $http_upgrade;proxy_set_header Connection "upgrade";}location = /test-livekit.js{alias /test/livekit.js;}location = /test.html{root /test;}location /v1/plugins{proxy_pass http://registry:8080;}location /streamapi.v1.{grpc_pass grpc://streamapi:19090;grpc_read_timeout 24h;grpc_send_timeout 24h;}location /{return 404;}}}''')
     (scratch/'test.html').write_text(r'''<html><head><script src="/test-livekit.js"></script></head><body>Isolated platform client<script>
 const activationId=new URL(location.href).searchParams.get('activationId');

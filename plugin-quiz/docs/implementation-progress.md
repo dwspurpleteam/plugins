@@ -1,11 +1,21 @@
 # Continuation checkpoint (2026-12-13)
 
-Current continuation entry: Plugins HEAD5e8504de03f234bdd268a9658dcdadc513f68435, push49097376510 /
-PR49097381121 RUNNING. Next: inspect its ACTUAL platform-acceptance job/logs after check/image; strict
-test certificates were validated locally with the exact harness commands. Do not retry local10x30
+Current continuation entry: Plugins HEADac73ed36f48ce145da47894501d2fb7a02c4356b, push49098349412 /
+PR49098353929 RUNNING. Next: inspect its ACTUAL platform-acceptance job/logs after check/image. The
+private fixture reader fix passed local actual probe; strict test CA commands passed verification. Do not retry local10x30
 while its authoritative clock steps backwards. No product code change since2624c40.
 
-Latest observation:5e check151027389201 and image151028364300 SUCCESS; full native job151028471699
+Latest observation:ac73 check151030480829 and image151031540370 SUCCESS; full native job151031672791
+FAILED before load clients connected (see below). Do not count as a load gate.
+
+ac73 native actual functional matrix PASS (SIGKILL11369ms) AND minimal synthetic/scopes/foreign grant/
+activation smoke PASS after the UID fix. Load then failed before connecting LiveKit peers: LivekitClient
+undefined. The fixture selected an arbitrary livekit-client.umd.* file, also matching the neighboring
+2MB .js.map; only the594675-byte .umd.js is executable. Fixed to that exact pinned2.22.3 JavaScript path,
+with a file check/printed basename. No application, SDK, business traffic or assertion change. Next HEAD
+must run the actual load beyond peer setup; prior functional/security/native evidence remains valid.
+
+Previous5e check151027389201 and image151028364300 SUCCESS; full native job151028471699
 FAILED after functional PASS, before load (see next paragraph). Published image digestsha256:6ff06b19dca7a4c989b3db80b6c12a094d6e3276ed633279b96169c279dc7f91.
 Only completed-job logs are available through the connector; inspect the full result, not a skipped job.
 
