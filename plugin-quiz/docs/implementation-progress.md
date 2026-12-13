@@ -1,5 +1,14 @@
 # Continuation checkpoint (2026-12-13)
 
+- implementation-plan now records E2–E10 completed and39 functional/security/correctness AC rows PASS
+  by named layered suites plus actual platform boundaries. AC020 stays OPEN, not backfilled from a
+  fixture or stale clock offset. E11's all-AC/load/PR-handoff boxes remain open until their actual gates.
+  E0/E1 and normative product/business contracts were not rewritten. load-test-plan explicitly invalidates
+  historical latency PASS claims while preserving correctness, resource and bounded-retry observations.
+- Corrected native candidate f33f1e0b325d0895ebebfabe3ba28e7da8e393f7 push49095360495 / PR49095367675
+  is running. Inspect full job after its image is actually published. All runtime production files remain
+  identical to2624c40; intervening changes are test observer, pipeline, pins and documentation only.
+
 - Inspected actual Linux CI logs:5182f74 ordinary check/image SUCCESS, but full platform job SKIPPED.
   Selector invoked rg, absent on the hosted runner; inside shell if its failure yielded a false condition.
   Fixed selection to stock git + shell variable (git errors now fail the step). No platform acceptance

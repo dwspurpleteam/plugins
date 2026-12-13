@@ -1,11 +1,17 @@
 # Проверка нагрузки и авторизации — E11 gate
 
+Статус 13.12.2026: корректность полного профиля (900 answers/900 receipt replays,300 SSE,
+privacy/isolation) подтверждена. AC-020 ещё открыт: прежняя разовая синхронизация часов оказалась
+недостаточной, а локальный PostgreSQL observer зафиксировал немонотонное время. Полный harness
+перенесён в branch-only job существующего Linux CI. Исторические latency PASS ниже не закрывают gate.
+Актуальные результаты и CI IDs — в implementation-progress.md.
+
 Профиль DEC-14: одна реплика, PostgreSQL17,10 звонков×30 identified participants,
 включая moderators. Реальные Meet verify/Redis grants, Java SDK и frontend SDK;
 без позитивного auth cache, fake principals или локального roster вместо разрешений.
 Сначала зафиксировать image/artifact pins, hardware, pool/thread limits, RTT и dataset.
 Стенд должен поддерживать измерение времени браузера и сервера; результаты теста —
-observations, не обещание ≤1s при сетевых сбоях. Этот документ — план, нагрузка ещё не запускалась.
+observations, не обещание ≤1s при сетевых сбоях. План и история измерений сохранены ниже.
 
 | Сценарий | Нагрузка и измерения |
 |---|---|
@@ -62,7 +68,7 @@ still performs current verification. This is scheduling, never permission or ide
 Current host HTTP/connect timeouts, SSE hard15s verification deadline, role/revocation checks and DB
 decision-after-lock/deadline rules remain.
 
-Published2221eae + Meet3f918195 actual10x30 run PASS (12.12):900 answers/900 exact replays,
+Published2221eae + Meet3f918195 actual10x30 correctness PASS (12.12):900 answers/900 exact replays,
 300 stable SSE,98.113s/three bursts,10 actual production moderator UIs. Quiz1GiB memory cap,
 70% maximum heap; observed RSS572MiB, no OOM. Docker Desktop18 CPUs/15.44GiB available;
 real Manager/Registry/Redis/Mongo/LiveKit/StreamAPI/Quiz/PostgreSQL and validated service TLS.
@@ -70,13 +76,41 @@ real Manager/Registry/Redis/Mongo/LiveKit/StreamAPI/Quiz/PostgreSQL and validate
 | Milliseconds | p50 | p95 | p99 | max |
 |---|---:|---:|---:|---:|
 | Submit to ACK (900 samples) | 3705 | 7032 | 7891 | 8196 |
-| acceptedAt to moderator DOM (900 samples, calibrated conservative bound) | 347 | 759 | 859 | 899 |
+| Historical acceptedAt to DOM (900 samples, stale-offset method; NOT acceptance) | 347 | 759 | 859 | 899 |
 | Actual Meet verify (9652 calls, including background/replays) | 242 | 668 | 752 | 844 |
 
 Amplification10.72 verifications/answer includes all polls, periodic rechecks and exact replays. All
 participants retained privacy, all streams stayed open; no lost/duplicated accepted data or browser error.
 The proxy recorded1800 successful answer/replay responses plus44 transient503 at the finite admission
 limit (4.927–5.101s), all recovered by existing bounded retries using the original requestIds. This proves
-the aggregate target and successful outcomes, NOT zero-retry HTTP availability or an ACK SLO below1s.
+successful outcomes, NOT the aggregate target, zero-retry HTTP availability or an ACK SLO below1s.
 Retain this measured limitation for independent review; stricter retry/ACK budgets require an explicit
-operational target, not an authorization cache. Final fence/demo safety candidate confirmation is pending.
+operational target, not an authorization cache. Final fence/demo/Continue candidate2624c40 passed actual
+functional/security/probe checks; SIGKILL receipt recovery8900ms. Full real-platform PG backup/restore
+on the unchanged storage/recovery implementation previously passed28007ms; not replaced by a fixture.
+
+## Measurement correction (13.12.2026)
+
+Clean2624c40/Meet3f918195 completed900 answers/900 replays,300 stable SSE; ACK p50/p95/p99/max
+3540/6551/7518/7658ms,9637 actual verifies248/668/846/983ms,32 transient503 recovered. Its initially
+reported DOM213/739/914/956ms used a once-per-run offset and is INVALID for AC-020: clock offsets moved.
+A subsequent independent snapshot-request upper bound1538ms p95/1759ms max includes GET authorization
+again; it cannot prove the true latency exceeded1s and does not close the gate.64 transient503 recovered.
+The clock echo trial then stopped after300 ACKs, before latency calculation; no acceptance claimed.
+
+Final observer reads only `SELECT extract(epoch from clock_timestamp())*1000` through one persistent
+psql session on the existing owned test PostgreSQL. Business requests still use the full actual host
+authorization chain. Before sending the clock query and after receiving it, the harness samples each
+moderator frame's `performance.now()`. For each acceptedAt it finds an earlier and later database clock
+probe (with1ms parsing precision guarded): earlier probe request-start precedes acceptance; later probe
+response-end follows acceptance. DOM minus those endpoints gives upper/lower latency bounds. This
+uses event ordering, with no subtraction of Windows/VM clocks or assumption of equal clock rates.
+Probe RTT/gaps and the900-sample uncertainty distribution are reported separately. Snapshot request
+bounds/raw wall lags remain diagnostics. Missing brackets/backwards database timestamps fail closed.
+
+Local authoritative observer detected a backwards270.052ms step at probe228; nginx echo had also
+stepped416ms and was removed. Server-side PG windows can be monotonic between intermittent steps.
+No shared host/VM clock change or restart of user containers was attempted. Native Linux job runs the
+same published runtime and complete scripts, uploads only numeric load JSON, and skips documentation-only
+follow-ups. Its actual result must be inspected before closing AC-020; a skipped job or green unit CI
+does not constitute this gate. No production service/API, cache, retry budget or security fallback was added.
