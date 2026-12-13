@@ -1,12 +1,21 @@
 # Continuation checkpoint (2026-12-13)
 
-Current continuation entry: Plugins HEADac73ed36f48ce145da47894501d2fb7a02c4356b, push49098349412 /
-PR49098353929 RUNNING. Next: inspect its ACTUAL platform-acceptance job/logs after check/image. The
+Current continuation entry: Plugins HEADe9b06cadac9f711f81cc3cd1ada966e858b66942, push49099395156 /
+PR49099399468 FAILED during setup (see below). Next: inspect the next HEAD's ACTUAL platform job. The
 private fixture reader fix passed local actual probe; strict test CA commands passed verification. Do not retry local10x30
 while its authoritative clock steps backwards. No product code change since2624c40.
 
 Latest observation:ac73 check151030480829 and image151031540370 SUCCESS; full native job151031672791
 FAILED before load clients connected (see below). Do not count as a load gate.
+
+e9 ordinary check151033800800/image151034851039 SUCCESS. Native151034977526 passed all actual
+functional cases (SIGKILL6984ms), synthetic/isolation/scopes, and connected the real load clients.
+Setup then hit the existing Meet apiLimiter500/min during the second290-context issuance pass,
+before the measured waves. Native setup is faster than the earlier Windows runs. Reused the existing
+finite35x2s429 setup wait for those two grant-issuance loops; no API key bypass, quota/env/source change,
+no extra answer/5xx retry budget. Measurement still starts AFTER preparation. Keep unknown latency open.
+Early failures now replace stale .load-result with sanitized numeric FAIL metrics; detailed exception
+stays only in private .load-failure. A full900-sample report remains intact if only the final gate fails.
 
 ac73 native actual functional matrix PASS (SIGKILL11369ms) AND minimal synthetic/scopes/foreign grant/
 activation smoke PASS after the UID fix. Load then failed before connecting LiveKit peers: LivekitClient

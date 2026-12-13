@@ -11,6 +11,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-
 const contexts=[],calls=[],errors=[],ackTimes=[],lags=[],rawLags=[],requestBounds=[],clockWindows=[],lagLowerBounds=[],uncertainties=[];
 let closing=false;
 let clockReader;
+let reportWritten=false;
 const httpRetries={};
 const tokenOwners=new Map();
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -61,7 +62,7 @@ try {
   async function http(path,body,headers={},method=body===undefined?'GET':'POST',throttle=false) {
     for(let n=0;;n++) {
       const r=await setup.request.fetch(origin+path,{method,headers, data:body,timeout:15000});
-      if(r.status()===429&&throttle&&n<35){if(n===0)console.log('Waiting for configured token issuance rate limit');await pause(2000);continue;}
+      if(r.status()===429&&throttle&&n<35){if(n===0)console.log('Waiting for configured setup issuance rate limit');await pause(2000);continue;}
       if(r.status()>=500&&n<2){httpRetries[r.status()]=(httpRetries[r.status()]??0)+1;await pause(200*(n+1));continue;}
       const owner=tokenOwners.get(headers.Authorization?.slice(7));
       if(r.status()===401&&owner&&n===0) {
@@ -108,7 +109,7 @@ try {
     call.frame=await (await page.locator('ov-plugin-iframe-window iframe').first().elementHandle()).contentFrame();
     call.activation=call.context.activationId;call.base='/apps/plugin-quiz/api/v1/activations/'+call.activation;
     call.members[0].grant=call.context.accessToken;
-    for(const member of call.members.slice(1)) member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token})).accessToken;
+    for(const member of call.members.slice(1)) member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token},'POST',true)).accessToken;
     assert.equal(call.members.length,30);
     await call.frame.evaluate(()=>{
       window.observations=[];window.snapshotSamples=[];
@@ -131,7 +132,7 @@ try {
   }
   console.log('Opening 290 participant SSE + 10 production moderator SSE and safety polling');
   // Refresh late in setup, without extending platform TTLs or changing token checks.
-  for(const call of calls){call.members[0].grant=call.context.accessToken;for(const member of call.members.slice(1))member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token})).accessToken;}
+  for(const call of calls){call.members[0].grant=call.context.accessToken;for(const member of call.members.slice(1))member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token},'POST',true)).accessToken;}
   for(const call of calls)for(const member of call.members)tokenOwners.set(member.grant,{call,member});
   await Promise.all(calls.map(call=>call.peers.evaluate(async ({base,members})=>{
     window.streamErrors=[];window.streams=[];window.states=0;window.controllers=[];
@@ -202,8 +203,11 @@ try {
   const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
   const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
   const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
-  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
+  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));reportWritten=true;console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
 } catch(error) {
-  writeFileSync(file+'.load-failure',JSON.stringify({result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,httpRetries,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null,error:String(error.message).slice(0,500)},null,2));
+  const metrics={result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,httpRetries,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null};
+  writeFileSync(file+'.load-failure',JSON.stringify({...metrics,error:String(error.message).slice(0,500)},null,2));
+  // Keep the CI artifact numeric/sanitized even on early failure, replacing any stale local result.
+  if(!reportWritten)writeFileSync(file+'.load-result',JSON.stringify(metrics,null,2));
   throw error;
 } finally {closing=true;clockReader?.close();await browser.close();}
