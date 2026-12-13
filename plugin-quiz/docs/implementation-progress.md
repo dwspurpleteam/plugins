@@ -1,5 +1,21 @@
 # Continuation checkpoint (2026-12-13)
 
+- Final published Quiz2624c4085834d4f7c38f0a4f2d00c54c33daceb3 installed; push49090030535 / PR49090034526
+  SUCCESS (check151004224229, image151005131658). Image digestsha256:d00a17113d8f58112761a321dfa5c75688882ea66f0249e338ef5f0d874fb9cf.
+  Clean actual10x30:900 answers/900 exact replays,300 stable SSE, no privacy/browser errors;32 transient503
+  recovered by existing bounded retries. ACK p50/p95/p99/max=3540/6551/7518/7658ms,9637 actual verifies,
+  verify248/668/846/983ms. The initially reported aggregate213/739/914/956ms is PROVISIONAL ONLY:
+  independent VM/Windows clock samples showed offset slewing after the once-per-run calibration.
+  Earlier offset-calibrated latency PASS claims below are historical, NOT sufficient to close AC020.
+- Corrected ONLY platform-load.mjs measurement: match each first displayed count with the actual
+  production snapshot that supplied it. Bound = snapshot.serverTime - acceptedAt + monotonic browser
+  GET-start-to-DOM duration, including that GET's authorization. No stale cross-clock offset is used
+  for the gate; original calibration/raw wall lags remain diagnostics. This is intentionally conservative.
+  Same2624c40/3f918195 profile is rerunning without concurrent local suites. No production source change.
+- Final source scan:867 tracked production Meet sources, zero Quiz references; SDK production scan empty.
+  Both SDK tarballs still SHA256150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9.
+  Protected component working trees clean; user Meet/deployer Attendance docs/vars retained untouched.
+
 - Published21cf62f13f4dd5653bb6140e779b56fc49161a73 (fence/demo fixes) CI49024194009/49024201307 SUCCESS,
   digestsha256:ba5ade051f496ab266e4ee598f8529496fb023b2a91a03d3d446e2ffa52f5858. Installed in the same
   owned stage,1GiB/70% heap; restored DB plugin_quiz_restore_e2f5c5f0 and keys retained. Overnight services
