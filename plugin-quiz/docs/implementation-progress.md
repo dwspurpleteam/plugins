@@ -1,5 +1,15 @@
 # Continuation checkpoint (2026-12-13)
 
+AUTHORITATIVE scope update from user13.12: AC020 requires ONE real call with30 participants, <=1s.
+10x30 is supplementary capacity characterization, NOT a release requirement. Stop further production
+optimization for300 users. Existing harness defaults to1 call; optional argument10 retains supplementary
+coverage and reports its latency without asserting the1s single-call target. All security/receipt/SSE
+assertions remain. No production code/architecture/dependency changes for this update.
+
+Latest supplementary native run01b236f push49100754992 completed all measured waves but failed the
+old1s assertion. Safe numeric report is in its quiz-platform-load artifact. This is a known300-user
+capacity limitation, not failure of the newly scoped AC020. Single-call native acceptance follows.
+
 Current continuation entry: Plugins HEADe9b06cadac9f711f81cc3cd1ada966e858b66942, push49099395156 /
 PR49099399468 FAILED during setup (see below). Next: inspect the next HEAD's ACTUAL platform job. The
 private fixture reader fix passed local actual probe; strict test CA commands passed verification. Do not retry local10x30

@@ -1,4 +1,4 @@
-// Real 10x30 chain on the isolated platform-smoke topology; no fabricated principals.
+// Real platform chain on the isolated platform-smoke topology; no fabricated principals.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync,spawn} from 'node:child_process';
@@ -6,6 +6,7 @@ import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
 const file=process.argv[2],settings=JSON.parse(readFileSync(file,'utf8')),{origin,apiKey}=settings;
+const callCount=Number(process.argv[3]??1);assert.ok(callCount===1||callCount===10,'Use1 mandatory call or10 supplementary calls');
 assert.ok(apiKey,'Supply the isolated Meet API key in the private settings file, never in the command line');
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-sandbox','--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
 const contexts=[],calls=[],errors=[],ackTimes=[],lags=[],rawLags=[],requestBounds=[],clockWindows=[],lagLowerBounds=[],uncertainties=[];
@@ -74,8 +75,8 @@ try {
       assert.ok(r.ok(),r.status()+' '+path+' '+(await r.text()).slice(0,200));return r.json();
     }
   }
-  console.log('Preparing 10 dedicated calls and 300 actual identified members');
-  for(let c=0;c<10;c++) {
+  console.log('Preparing '+callCount+' calls with30 actual members each');
+  for(let c=0;c<callCount;c++) {
     const saved=settings.loadDataset?.[c];
     const room=saved??await http('/meet/api/v1/rooms',{roomName:'Quiz load '+c},{'x-api-key':apiKey});
     const members=[];
@@ -130,7 +131,7 @@ try {
     const membership=await http('/meet/api/v1/meetings/'+call.roomId+'/participants',undefined,{'x-api-key':apiKey});assert.equal(membership.participants.length,30);
     console.log('Ready call '+calls.indexOf(call)+': 30 authoritative LiveKit participants');
   }
-  console.log('Opening 290 participant SSE + 10 production moderator SSE and safety polling');
+  console.log('Opening '+(callCount*30)+' real SSE and safety polling');
   // Refresh late in setup, without extending platform TTLs or changing token checks.
   for(const call of calls){call.members[0].grant=call.context.accessToken;for(const member of call.members.slice(1))member.grant=(await http('/meet/internal-api/v1/rooms/'+call.roomId+'/plugin-activations/'+call.activation+'/launch-context',{schemaVersion:2},{'x-room-member-token':'Bearer '+member.token},'POST',true)).accessToken;}
   for(const call of calls)for(const member of call.members)tokenOwners.set(member.grant,{call,member});
@@ -197,13 +198,13 @@ try {
       const closed=await http(call.base+'/state',undefined,{Authorization:'Bearer '+call.members[0].grant});
       await http(call.base+'/commands',{requestId:randomUUID(),quizId:call.quiz,type:'FINISH',expectedControlVersion:closed.controlVersion},{Authorization:'Bearer '+call.members[0].grant});
     }
-    console.log('Wave '+wave+' verified: 300 ACK + exact replays + production moderator DOM aggregates');await pause(5000);
+    console.log('Wave '+wave+' verified: '+(callCount*30)+' ACK + exact replays + production moderator DOM aggregates');await pause(5000);
   }
   const streamErrors=await Promise.all(calls.map(call=>call.peers.evaluate(()=>window.streamErrors)));
   const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
   const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
-  const report={profile:'10 calls x30 real identified LiveKit participants; 300 SSE; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
-  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));reportWritten=true;console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');assert.ok(Math.max(...lags)<=1000,'Measured healthy aggregate bound exceeds 1s; investigate before acceptance');
+  const report={profile:callCount+' calls x30 real identified LiveKit participants; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
+  writeFileSync(file+'.load-result',JSON.stringify(report,null,2));reportWritten=true;console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');if(callCount===1)assert.ok(Math.max(...lags)<=1000,'AC020 single-call aggregate bound exceeds1s');
 } catch(error) {
   const metrics={result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,httpRetries,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null};
   writeFileSync(file+'.load-failure',JSON.stringify({...metrics,error:String(error.message).slice(0,500)},null,2));

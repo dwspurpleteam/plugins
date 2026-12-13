@@ -97,7 +97,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Real isolated platform, functional/security and 10x30 load
+      - name: Real isolated platform, functional/security and AC020 single-call30 acceptance
         env:
           TMPDIR: ${{ runner.temp }}
         run: |

@@ -137,7 +137,7 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     phase('minimal second client, actual host selection and service isolation')
     result=run('node',root/'frontend/test/platform-extensibility.mjs',settingsfile);print(redact(result),flush=True)
     if args.load:
-        phase('real10x30 load gate')
+        phase('AC020 real single-call30 gate')
         result=run('node',root/'frontend/test/platform-load.mjs',settingsfile);print(redact(result),flush=True)
     for name in owned:
         logs=docker('logs',name,check=False);assert all(value not in logs.stdout+logs.stderr for value in sensitive),'Credential found in '+name+' logs'
