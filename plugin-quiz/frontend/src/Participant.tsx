@@ -24,19 +24,19 @@ export function participantView(s: Session) {
     results:
       s.phase === 'COMPLETED' && reveal !== 'never'
         ? s.quiz.questions.map((item, i) => ({
-            text: item.text,
-            grade: grade(s.answers[i], item.correct),
-            correct: item.correct.map((n) => item.options[n]),
-          }))
+          text: item.text,
+          grade: grade(s.answers[i], item.correct),
+          correct: item.correct.map((n) => item.options[n]),
+        }))
         : null,
     previous:
       s.index > 0 && reveal === 'question'
         ? {
-            grade: grade(s.answers[s.index - 1], s.quiz.questions[s.index - 1].correct),
-            correct: s.quiz.questions[s.index - 1].correct.map(
-              (n) => s.quiz.questions[s.index - 1].options[n],
-            ),
-          }
+          grade: grade(s.answers[s.index - 1], s.quiz.questions[s.index - 1].correct),
+          correct: s.quiz.questions[s.index - 1].correct.map(
+            (n) => s.quiz.questions[s.index - 1].options[n],
+          ),
+        }
         : null,
   };
 }
@@ -104,10 +104,10 @@ export function Participant({ v, submit }: { v: View | null; submit: (a: number[
             <div className="result">
               {v.results.some((r) => r.correct.length)
                 ? 'Ваш результат · ' +
-                  v.results.filter((r) => r.grade === 'Правильно').length +
-                  ' / ' +
-                  v.results.filter((r) => r.correct.length).length +
-                  ' правильных'
+                v.results.filter((r) => r.grade === 'Правильно').length +
+                ' / ' +
+                v.results.filter((r) => r.correct.length).length +
+                ' правильных'
                 : 'Викторина без автоматической проверки'}
             </div>
             {v.results.map((r, i) => (

@@ -1,6 +1,6 @@
 export interface Question {
   text: string;
-  authoringIds?: {questionId?: string; optionIds: (string | undefined)[]};
+  authoringIds?: { questionId?: string; optionIds: (string | undefined)[] };
   multiple: boolean;
   options: string[];
   correct: number[];
@@ -112,11 +112,11 @@ export function transition(s: Session, cmd: Command, now = Date.now()): Session 
     return s.index === last
       ? finish(s)
       : {
-          ...s,
-          index: s.index + 1,
-          open: true,
-          deadline: mode === 'question' ? now + seconds * 1000 : s.deadline,
-        };
+        ...s,
+        index: s.index + 1,
+        open: true,
+        deadline: mode === 'question' ? now + seconds * 1000 : s.deadline,
+      };
   if (
     cmd.type !== 'answer' ||
     !s.open ||

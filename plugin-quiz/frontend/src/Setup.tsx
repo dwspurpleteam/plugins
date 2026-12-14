@@ -2,37 +2,56 @@ import { useEffect, useRef, useState } from 'react';
 import { Actions, Panel, RulesForm } from './components';
 import { defaults, parseQuiz, type Question, type Quiz } from './quiz';
 
-import {definitionError,validateEditor} from './authoring';
-import {ApiFailure} from './api';
+import { definitionError, validateEditor } from './authoring';
+import { ApiFailure } from './api';
 
 const blank = (): Question => ({ text: '', multiple: false, options: ['', ''], correct: [] });
-export function Setup({ save, initial, saveDraft, validateImport, pending = false }: { save: (q: Quiz) => void | Promise<void>; initial?: Quiz; saveDraft?: (q: Quiz) => void | Promise<void>; validateImport?: (value:unknown) => Promise<Quiz>; pending?: boolean }) {
-  const [step, setStep] = useState<'home' | 'import' | 'basics' | 'questions' | 'rules'>(initial ? 'basics' : 'home');
+export function Setup({
+  save,
+  initial,
+  saveDraft,
+  validateImport,
+  pending = false
+}: {
+  save: (q: Quiz) => void | Promise<void>;
+  initial?: Quiz;
+  saveDraft?: (q: Quiz) => void | Promise<void>;
+  validateImport?: (value: unknown) => Promise<Quiz>;
+  pending?: boolean
+}) {
+  const [step, setStep] = useState<'home' | 'import' | 'basics' | 'questions' | 'rules'>(
+    initial ? 'basics' : 'home');
   const [quiz, setQuiz] = useState<Quiz>(initial ?? { title: '', questions: [], rules: defaults });
   const [question, edit] = useState(blank);
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [file, setFile] = useState('');
-  const loads=useRef(0);
-  useEffect(()=>()=>{loads.current++;},[]);
+  const loads = useRef(0);
+  useEffect(
+    () => () => {
+      loads.current++;
+    },
+    []
+  );
   function go(s: typeof step) {
     loads.current++;
     setError('');
     setStep(s);
   }
   async function load(read: () => Promise<string>, name: string) {
-    const sequence=++loads.current;
+    const sequence = ++loads.current;
     try {
       const text = await read();
-      if (new TextEncoder().encode(text).length > 1048576) throw Error('Размер файла превышает 1 МиБ.');
-      const value:unknown = JSON.parse(text);
+      if (new TextEncoder().encode(text).length > 1048576)
+        throw Error('Размер файла превышает 1 МиБ.');
+      const value: unknown = JSON.parse(text);
       const q = validateImport ? await validateImport(value) : parseQuiz(value);
-      if(sequence!==loads.current)return;
+      if (sequence !== loads.current) return;
       setQuiz(q);
       setFile(name);
       go('rules');
     } catch (e) {
-      if(sequence!==loads.current)return;
+      if (sequence !== loads.current) return;
       setError(
         e instanceof SyntaxError ? 'Файл содержит некорректный JSON.' : (e as Error).message,
       );
@@ -41,14 +60,19 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
   function add(more: boolean) {
     try {
       const questions = [...quiz.questions];
-      if (editing === null) questions.push(question); else questions[editing] = question;
+      if (editing === null) questions.push(question);
+      else questions[editing] = question;
       const q = validateEditor({ ...quiz, questions });
       setQuiz(q);
       setEditing(null);
       edit(blank());
       go(more ? 'questions' : 'rules');
     } catch (e) {
-      setError(e instanceof ApiFailure && e.code==='INVALID_DEFINITION' ? definitionError(e.fieldErrors) : (e as Error).message);
+      setError(
+        e instanceof ApiFailure && e.code === 'INVALID_DEFINITION'
+          ? definitionError(e.fieldErrors)
+          : (e as Error).message
+      );
     }
   }
   const titles = {
@@ -116,15 +140,22 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
         <>
           <label>
             Название викторины
-            <input
-              value={quiz.title}
-              onChange={(e) => setQuiz({ ...quiz, title: e.target.value })}
-            />
+            <input value={quiz.title} onChange={(e) => setQuiz({ ...quiz, title: e.target.value })} />
           </label>
           {quiz.questions.map((q, index) => <div className="row" key={index}>
             <span>{index + 1}. {q.text}</span>
-            <button className="secondary" onClick={() => { edit(q); setEditing(index); go('questions'); }}>Редактировать</button>
-            <button className="secondary" onClick={() => setQuiz({...quiz, questions: quiz.questions.filter((_, n) => n !== index)})}>Удалить</button>
+            <button
+              className="secondary"
+              onClick={() => {
+                edit(q);
+                setEditing(index);
+                go('questions');
+              }}>Редактировать</button>
+            <button
+              className="secondary"
+              onClick={() =>
+                setQuiz({ ...quiz, questions: quiz.questions.filter((_, n) => n !== index) })
+              }>Удалить</button>
           </div>)}
           <Actions>
             <button className="secondary" onClick={() => go('home')}>
@@ -195,10 +226,13 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
                     edit({
                       ...question,
                       options: question.options.filter((_, n) => n !== i),
-                      authoringIds: question.authoringIds ? {...question.authoringIds, optionIds: question.authoringIds.optionIds.filter((_, n) => n !== i)} : undefined,
-                      correct: question.correct
-                        .filter((n) => n !== i)
-                        .map((n) => (n > i ? n - 1 : n)),
+                      authoringIds: question.authoringIds
+                        ? {
+                          ...question.authoringIds,
+                          optionIds: question.authoringIds.optionIds.filter((_, n) => n !== i)
+                        }
+                        : undefined,
+                      correct: question.correct.filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)),
                     })
                   }
                 >
@@ -227,12 +261,17 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
           <p>Вопросов: {quiz.questions.length}</p>
           <RulesForm rules={quiz.rules} change={(rules) => setQuiz({ ...quiz, rules })} />
           <Actions>
-            <button disabled={pending}
+            <button
+              disabled={pending}
               onClick={async () => {
                 try {
                   await save(validateEditor(quiz));
                 } catch (e) {
-                  setError(e instanceof ApiFailure && e.code==='INVALID_DEFINITION' ? definitionError(e.fieldErrors) : (e as Error).message);
+                  setError(
+                    e instanceof ApiFailure && e.code === 'INVALID_DEFINITION'
+                      ? definitionError(e.fieldErrors)
+                      : (e as Error).message
+                  );
                 }
               }}
             >
@@ -242,13 +281,21 @@ export function Setup({ save, initial, saveDraft, validateImport, pending = fals
           </Actions>
         </>
       )}
-      {saveDraft && <button className="secondary" disabled={pending} onClick={async () => {
-        try {
-          const questions = [...quiz.questions];
-          if (step === 'questions') { if (editing === null) questions.push(question); else questions[editing] = question; }
-          await saveDraft({...quiz,questions});
-        } catch { setError('Черновик не сохранён. Повторите после восстановления связи.'); }
-      }}>Сохранить черновик</button>}
+      {saveDraft && <button
+        className="secondary"
+        disabled={pending}
+        onClick={async () => {
+          try {
+            const questions = [...quiz.questions];
+            if (step === 'questions') {
+              if (editing === null) questions.push(question);
+              else questions[editing] = question;
+            }
+            await saveDraft({ ...quiz, questions });
+          } catch {
+            setError('Черновик не сохранён. Повторите после восстановления связи.');
+          }
+        }}>Сохранить черновик</button>}
       {error && <p role="alert">{error}</p>}
     </Panel>
   );

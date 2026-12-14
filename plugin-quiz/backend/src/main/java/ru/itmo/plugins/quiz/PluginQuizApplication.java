@@ -8,7 +8,7 @@ import ru.itmo.plugins.quiz.configuration.QuizProperties;
 @SpringBootApplication
 @EnableConfigurationProperties(QuizProperties.class)
 public class PluginQuizApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(PluginQuizApplication.class, args);
-    }
+  public static void main(String[] args) {
+    SpringApplication.run(PluginQuizApplication.class, args);
+  }
 }

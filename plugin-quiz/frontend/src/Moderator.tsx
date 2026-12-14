@@ -72,8 +72,8 @@ export function Moderator({
             {rules.mode === 'manual'
               ? 'Ручное управление'
               : rules.seconds +
-                ' сек. ' +
-                (rules.mode === 'total' ? 'на всю викторину' : 'на каждый вопрос')}
+              ' сек. ' +
+              (rules.mode === 'total' ? 'на всю викторину' : 'на каждый вопрос')}
           </p>
           <Actions>
             <button onClick={() => send({ type: 'start' })}>Запустить викторину</button>

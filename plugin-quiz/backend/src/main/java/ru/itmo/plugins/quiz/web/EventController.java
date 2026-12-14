@@ -11,15 +11,25 @@ import ru.itmo.plugins.quiz.realtime.NotificationHub;
 
 @RestController
 public class EventController {
-    private final NotificationHub notifications;
-    public EventController(NotificationHub notifications) { this.notifications = notifications; }
-    @GetMapping(value="/api/v1/activations/{activationId}/events", produces="text/event-stream")
-    SseEmitter events(@PathVariable UUID activationId, @AuthenticationPrincipal LaunchPrincipal principal, HttpServletRequest request) {
-        CommandReceiptStore.require(principal, "quiz:read");
-        if (!activationId.equals(principal.activationId())) throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
+  private final NotificationHub notifications;
+
+  public EventController(NotificationHub notifications) {
+    this.notifications = notifications;
+  }
+
+  @GetMapping(value = "/api/v1/activations/{activationId}/events", produces = "text/event-stream")
+  SseEmitter events(
+      @PathVariable UUID activationId,
+      @AuthenticationPrincipal LaunchPrincipal principal,
+      HttpServletRequest request) {
+    CommandReceiptStore.require(principal, "quiz:read");
+    if (!activationId.equals(principal.activationId()))
+      throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
         // Header already strictly validated by LaunchAuthenticationFilter. Never use URL credentials.
         var emitter = notifications.open(principal, request.getHeader("Authorization").substring(7));
-        request.setAttribute("quizStreamAuthorized", true); // Only this authenticated initial dispatch can mark completion.
+    request.setAttribute(
+        "quizStreamAuthorized",
+        true); // Only this authenticated initial dispatch can mark completion.
         return emitter;
-    }
+  }
 }

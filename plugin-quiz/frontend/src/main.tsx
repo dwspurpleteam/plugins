@@ -142,9 +142,13 @@ function Embedded() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  import.meta.env.DEV && new URL(document.baseURI).searchParams.has('demo') && window.parent === window ? <BrowserDemo />
-    : import.meta.env.DEV && new URL(document.baseURI).searchParams.has('demo-frame') && window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
-    : <Production />,
+  import.meta.env.DEV &&
+    new URL(document.baseURI).searchParams.has('demo') &&
+    window.parent === window ? <BrowserDemo />
+    : import.meta.env.DEV &&
+      new URL(document.baseURI).searchParams.has('demo-frame') &&
+      window.frameElement?.hasAttribute('data-demo-role') ? <Embedded />
+      : <Production />,
 );
 
 function Production() {
@@ -152,7 +156,11 @@ function Production() {
   // Default deployment serves this module through the trusted Meet reverse proxy.
   // A separate frontend origin must pin its Meet parent at build time.
   const hostOrigin = import.meta.env.VITE_QUIZ_HOST_ORIGIN ?? new URL(import.meta.url).origin;
-  if (!activationId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activationId) || window.parent === window)
+  if (
+    !activationId ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(activationId) ||
+    window.parent === window
+  )
     return <Panel title="Запустите викторину из звонка Meet"><p>Для участия используйте аккаунт или персональную ссылку приглашения.</p></Panel>;
   return <LiveQuiz activationId={activationId} hostOrigin={hostOrigin} />;
 }
