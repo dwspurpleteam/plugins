@@ -15,7 +15,7 @@ Quiz позволяет модератору подготовить и пров�
 | [Backend](backend/README.md) | Сборка и локальная PostgreSQL |
 | [Развёртывание](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md) | TLS, private/public routing, provisioning и закреплённые образы |
 
-Backend — Java 25/Spring Boot/PostgreSQL; frontend — React/TypeScript/Vite, упакованный в backend JAR. Используются существующие Java SDK и frontend SDK. Платформа предоставляет доверенные facts и scoped grants; Quiz самостоятельно вычисляет бизнес-права и eligibility. Авторизация проверяется на backend каждого запроса, данные подтверждённых ответов хранятся транзакционно.
+Backend — Java 25/Spring Boot/Spring Data JPA/Hibernate/PostgreSQL; frontend — React/TypeScript/Vite, упакованный в backend JAR. Flyway управляет схемой, Hibernate проверяет её, OSIV отключён. Используются существующие Java SDK и frontend SDK. Платформа предоставляет доверенные facts и scoped grants; Quiz самостоятельно вычисляет бизнес-права и eligibility. Авторизация проверяется на backend каждого запроса, данные подтверждённых ответов хранятся транзакционно.
 
 Для полной локальной проверки из `backend`: `./gradlew clean check bootJar` (Windows: `gradlew.bat`); нужны JDK 25, Docker, Chrome, Node/OpenSSL и доступ к Java SDK в GitHub Packages; подробные prerequisites — в [тестировании](docs/testing.md). Production UI запускается через защищённый контекст Meet; standalone demo доступен только development-сборке через `?demo` и не используется как business state production.
 

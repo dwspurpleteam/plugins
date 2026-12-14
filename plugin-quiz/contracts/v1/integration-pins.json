@@ -3,7 +3,7 @@
   "checkedAt": "2026-12-14",
   "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
-  "source": "JPA authoring/library runtime; remaining persistence paths use JDBC. Native Linux check, reproducible jar, real platform and mandatory 1x30 PASS in run 49296412673. No production deployment.",
+  "source": "Full Spring Data JPA/Hibernate persistence layer. Native Linux clean check, reproducible jar, real platform and mandatory 1x30 PASS in run 49325970528. Direct JDBC only for the session singleton fence. No production deployment.",
   "repositories": {
     "openvidu-meet": {
       "ref": "dev",
@@ -65,7 +65,7 @@
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
     "postgresql": "postgres:17.7-alpine",
-    "quiz": "ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e"
+    "quiz": "ghcr.io/dwspurpleteam/quiz:33393df9ff681fae8430ec4a8356b399cfe343c3"
   },
   "implementations": {
     "meetSecureHost": {
@@ -86,7 +86,7 @@
     },
     "deployerQuiz": {
       "ref": "feature/42/quiz-deployment",
-      "commit": "91c5a5809bec45e40f9b821d943eb03719496966",
+      "commit": "74d5a288771709a7654bbd3929a6e409fcd8926c",
       "enabled": false
     }
   },
@@ -97,17 +97,17 @@
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
-  "quizImageDigest": "sha256:4ab22a8399c9432c204741e89bf26935955828134f87e26af36b782cfd9d5b05",
+  "quizImageDigest": "sha256:49257656d84eda0f2fe806c22281a11cba5934b73efe6b53f3de84e2d62cd669",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
   "meetImageDigest": "sha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2",
   "acceptance": {
-    "run": 49296412673,
-    "job": 151679469678,
+    "run": 49325970528,
+    "job": 151785142741,
     "profile": "1x30",
     "status": "PASS",
-    "aggregateUpperP95Millis": 601.5,
-    "aggregateUpperMaxMillis": 858.8,
-    "testedImage": "ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e",
-    "productionSourcesUnchangedSince": "3eca937f97dc9100de57c21499765fc8e1222e1e"
+    "aggregateUpperP95Millis": 430.2,
+    "aggregateUpperMaxMillis": 606.5,
+    "testedImage": "ghcr.io/dwspurpleteam/quiz:33393df9ff681fae8430ec4a8356b399cfe343c3",
+    "productionSourcesUnchangedSince": "33393df9ff681fae8430ec4a8356b399cfe343c3"
   }
 }

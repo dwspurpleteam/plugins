@@ -2,19 +2,17 @@
 
 ## Актуальный обязательный профиль 1×30
 
-Runtime с JPA в авторинге и библиотеке: `3eca937f97dc9100de57c21499765fc8e1222e1e`, image digest `sha256:4ab22a8399c9432c204741e89bf26935955828134f87e26af36b782cfd9d5b05`. [Linux run 49296412673](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673), [platform job 151679469678](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673/job/151679469678), [численные результаты 16757445466](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673/artifacts/16757445466). Полная сборка, воспроизводимость JAR, functional/security/extensibility, SIGKILL recovery и обязательный профиль — PASS. Остальные persistence-пути продолжают использовать JDBC; результат не означает завершения полного перехода на Hibernate.
+Весь persistence layer использует Spring Data JPA/Hibernate. Проверенный runtime: `33393df9ff681fae8430ec4a8356b399cfe343c3`, image digest `sha256:49257656d84eda0f2fe806c22281a11cba5934b73efe6b53f3de84e2d62cd669`. [Linux run 49325970528](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528), [platform job 151785142741](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/job/151785142741), [численные результаты 16776685445](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/artifacts/16776685445). Полная сборка, воспроизводимость JAR, functional/security/extensibility, SIGKILL recovery и обязательный профиль — PASS. Flyway-схема, frontend, CI workload и пороги не изменены.
 
-| Метрика, мс | До: JDBC | Сейчас: JPA авторинг/библиотека |
+| Метрика, мс | До: JDBC | Сейчас: весь persistence layer на JPA/Hibernate |
 |---|---:|---:|
-| Submit → ACK p50 / p95 / max | 332,6 / 723,6 / 802,1 | 442,2 / 942,7 / 1016,3 |
-| acceptedAt → moderator DOM, верхняя граница p50 / p95 / max | 189,7 / 456,7 / 686,2 | 242,4 / 601,5 / 858,8 |
-| Нижняя граница p95 / max | 416,5 / 582,3 | 553,9 / 669,2 |
-| Неопределённость p95 / max | 73,0 / 109,6 | 67,3 / 233,5 |
-| Verify p95 / max | 188,0 / 230,0 | 191,0 / 232,0 |
+| Submit → ACK p50 / p95 / max | 332,6 / 723,6 / 802,1 | 393,4 / 812,3 / 914,3 |
+| acceptedAt → moderator DOM, верхняя граница p50 / p95 / max | 189,7 / 456,7 / 686,2 | 186,6 / 430,2 / 606,5 |
+| Нижняя граница p95 / max | 416,5 / 582,3 | 390,2 / 570,2 |
+| Неопределённость p95 / max | 73,0 / 109,6 | 74,2 / 133,7 |
+| Verify p95 / max | 188,0 / 230,0 | 241,0 / 338,0 |
 
-Три волны, 90 принятых ответов и 90 точных receipt replays, 30 устойчивых SSE; ошибок и HTTP retries нет. Измеряемая фаза — 20,033 с; 522 verify requests (5,8 на уникальный ответ). p95 верхней границы DOM вырос на 31,7%, max — на 25,2%; цель ≤1 с сохранена. Оба измерения выполнены на native Linux runner с 4 vCPU и 16 759 431 168 байт RAM, но это отдельные прогоны, а не статистическая оценка эффекта ORM. Измеренный ACK max превышает секунду; AC-020 оценивает acceptedAt → DOM. Дополнительный профиль 10×30 для этого runtime не запускался.
-
-Локальный прогон Windows/Docker Desktop прошёл functional/security, SIGKILL recovery и deadlines, но профиль 1×30 завершился на assertion верхней границы DOM >1 с. Численный JSON не сохранился после cleanup harness; этот прогон не используется для сравнения с Linux baseline.
+Три волны, 90 принятых ответов и 90 точных receipt replays, 30 устойчивых SSE; ошибок и HTTP retries нет. Измеряемая фаза — 19,368 с (JDBC: 18,915 с); 511 verify requests, 5,68 на уникальный ответ (JDBC: 526). p95 верхней границы DOM ниже baseline на 5,8%, max — на 11,6%; цель ≤1 с выполнена. При этом ACK p95 выше на 12,3%, max — на 14,0%. Оба измерения выполнены на native Linux runner с 4 vCPU и 16 759 431 168 байт RAM, но это отдельные прогоны, а не статистическая оценка эффекта ORM. AC-020 оценивает acceptedAt → DOM, а не ACK или snapshot-request bound. Дополнительный профиль 10×30 для текущего runtime не запускался.
 
 ## Цель и критерии
 
@@ -44,7 +42,8 @@ Runtime с JPA в авторинге и библиотеке: `3eca937f97dc9100d
 | Компонент | Проверенная версия / исходники |
 |---|---|
 | Meet | `3f918195cabedca9ed178c34b5d305edadae1784` |
-| Quiz, baseline 1×30 | `4e7a7757398c55bf369df673bfd9ed6ef8a65cf4` |
+| Quiz, JPA/Hibernate 1×30 | `33393df9ff681fae8430ec4a8356b399cfe343c3` |
+| Quiz, baseline JDBC 1×30 | `4e7a7757398c55bf369df673bfd9ed6ef8a65cf4` |
 | Quiz, 10×30 | `01b236f63cb07208ea4c5334eb70389fc1309251` |
 | Plugin Manager | `612e028c43dcb23dad85f1f470306d19565dd0b9` |
 | Plugin Registry | `e70178151379e010d970d21a882c207998bdad10` |
@@ -54,7 +53,7 @@ Runtime с JPA в авторинге и библиотеке: `3eca937f97dc9100d
 | Frontend SDK | build `27.1`, source `c05d5f44d7a03be8b3e7bfe707dcab94a580537e` |
 | JVM / приложение | Temurin 25 JRE, Spring Boot 4.1.1 |
 
-Baseline JDBC использовал `application.jar` SHA-256 `ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282`. Актуальный опубликованный JAR: SHA-256 `73e2a56522d28d4547ad0b08625dfd2a3281b69104777b422d83378788d4f3ae`, runtime `3eca937`. Точные актуальные source/package/image pins и результаты приёмки: [integration-pins.json](../contracts/v1/integration-pins.json). Для воспроизведения baseline следует использовать указанные в его таблице refs.
+Baseline JDBC использовал `application.jar` SHA-256 `ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282`. Актуальный опубликованный JAR: SHA-256 `8d960ac2072af38bd641b08969af253dc017590182a3fe732c7927ca0ffb34f3`, runtime `33393df`. Точные актуальные source/package/image pins и результаты приёмки: [integration-pins.json](../contracts/v1/integration-pins.json). Для воспроизведения baseline следует использовать указанные в его таблице refs.
 
 ## Воспроизведение
 
@@ -71,7 +70,7 @@ python3 scripts/platform-smoke.py \
   --deployer ../../deployer \
   --meet /tmp/quiz-client-assets \
   --streamapi ../../streamapi \
-  --quiz-image ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e \
+  --quiz-image ghcr.io/dwspurpleteam/quiz:33393df9ff681fae8430ec4a8356b399cfe343c3 \
   --keep --load
 ```
 
@@ -85,7 +84,7 @@ node test/platform-load.mjs /private/quiz-platform-.../browser.json 1
 node test/platform-load.mjs /private/quiz-platform-.../browser.json 10
 ```
 
-`browser.json` содержит credentials: не печатать, не коммитить и не загружать как публичный artifact. Для диагностического повторного прогона сохраняется только обезличенный JSON результатов. `--keep` сохраняет ресурсы для проверки; после работы удаляют только созданные этим запуском контейнеры, сети и файлы, без очистки общих Redis/Mongo collections, counters или данных других плагинов. Приведённые команды — инструкция, при подготовке этой документации новые испытания не запускались.
+`browser.json` содержит credentials: не печатать, не коммитить и не загружать как публичный artifact. Для диагностического повторного прогона сохраняется только обезличенный JSON результатов. `--keep` сохраняет ресурсы для проверки; после работы удаляют только созданные этим запуском контейнеры, сети и файлы, без очистки общих Redis/Mongo collections, counters или данных других плагинов. Подтверждённый актуальный прогон и его artifacts указаны в начале документа.
 
 ## Методика
 
@@ -133,7 +132,7 @@ Aggregate latency измеряется до изменения **настоящ�
 | Агрегаты и идемпотентность | PASS | PASS |
 | Цель задержки ≤ 1 с | PASS, включая max верхней границы | Не обеспечивается; исследовательский профиль |
 
-В последнем 1×30 отчёте observer имел max RTT по волнам 55,4/9,5/9,5 мс и max sample gap 104,2/44,5/38,7 мс. Это согласуется с указанной шириной bounds. При 10×30 неопределённость достигает 4,432 с: **4,945 с — консервативная верхняя граница, а не точное измерение app latency**. При этом нижняя граница max 1,783 с сама подтверждает случаи больше секунды. Одних этих данных недостаточно, чтобы весь overhead приписать приложению, авторизации или генератору; профилирование ресурсов не проводилось.
+В JDBC baseline 1×30 observer имел max RTT по волнам 55,4/9,5/9,5 мс и max sample gap 104,2/44,5/38,7 мс. Это согласуется с указанной шириной bounds. При baseline 10×30 неопределённость достигает 4,432 с: **4,945 с — консервативная верхняя граница, а не точное измерение app latency**. При этом нижняя граница max 1,783 с сама подтверждает случаи больше секунды. Одних этих данных недостаточно, чтобы весь overhead приписать приложению, авторизации или генератору; профилирование ресурсов не проводилось.
 
 ### Источники
 
