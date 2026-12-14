@@ -68,8 +68,8 @@ public final class AnswerService {
         "ANSWER:" + quiz,
         payload,
         () -> {
-          quizzes.quiz(principal, quiz, true);
-          var decision = timers.advanceLocked(principal.activationId(), quiz);
+          var lockedQuiz = quizzes.quiz(principal, quiz, true);
+          var decision = timers.advanceQuizLocked(principal.activationId(), quiz, lockedQuiz);
           var row = decision.quiz();
           if (!"RUNNING".equals(row.get("state")))
             return CommandReceiptStore.Outcome.rejected("QUIZ_NOT_RUNNING");

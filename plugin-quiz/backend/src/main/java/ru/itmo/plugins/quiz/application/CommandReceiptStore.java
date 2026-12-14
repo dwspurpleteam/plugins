@@ -156,13 +156,13 @@ public final class CommandReceiptStore {
 
   public void lock(LaunchPrincipal principal) {
     long started = System.nanoTime();
-    var activation = activations.lock(principal.activationId()).orElse(null);
+    var activation = activations.lockBinding(principal.activationId()).orElse(null);
     if (metrics != null)
       metrics
           .timer("quiz.db.activation.lock.duration")
           .record(System.nanoTime() - started, java.util.concurrent.TimeUnit.NANOSECONDS);
     if (activation == null) throw new QuizFailure(404, "ACTIVATION_NOT_FOUND");
-    var row = activation.snapshot().row();
+    var row = activation.row();
     if (!principal.expiresAt().isAfter(java.time.Instant.now()))
       throw new QuizFailure(401, "GRANT_EXPIRED");
     if (!"ACTIVE".equals(row.get("status"))

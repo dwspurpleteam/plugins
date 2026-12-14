@@ -182,9 +182,7 @@ public final class ActivationService {
     transactions.executeWithoutResult(
         status -> {
           var rows =
-              activations.lock(principal.activationId()).stream()
-                  .map(a -> a.snapshot().row())
-                  .toList();
+              activations.lockBinding(principal.activationId()).stream().map(a -> a.row()).toList();
           if (rows.size() != 1) throw new Conflict("ACTIVATION_BINDING_CONFLICT");
           var row = rows.getFirst();
           if (!"ACTIVE".equals(row.get("status"))

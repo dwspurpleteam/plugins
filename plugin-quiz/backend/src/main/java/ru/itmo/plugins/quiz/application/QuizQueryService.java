@@ -225,7 +225,7 @@ public final class QuizQueryService {
   private Map<String, Object> activation(LaunchPrincipal principal) {
     if (!principal.expiresAt().isAfter(Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");
     return activations
-        .snapshot(principal.activationId())
+        .binding(principal.activationId())
         .filter(
             a ->
                 "ACTIVE".equals(a.status())

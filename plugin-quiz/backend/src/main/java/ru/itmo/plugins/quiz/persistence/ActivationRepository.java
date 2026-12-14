@@ -17,6 +17,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface ActivationRepository extends JpaRepository<ActivationEntity, UUID> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query(
+      "select new"
+          + " ru.itmo.plugins.quiz.persistence.ActivationBinding(a.id,a.callId,a.roomId,a.status,a.sdkStatus,a.rosterObservedAt,a.recoveryDiagnostic)"
+          + " from ActivationEntity a where a.id=:id")
+  Optional<ActivationBinding> lockBinding(UUID id);
+
+  @Query(
+      "select new"
+          + " ru.itmo.plugins.quiz.persistence.ActivationBinding(a.id,a.callId,a.roomId,a.status,a.sdkStatus,a.rosterObservedAt,a.recoveryDiagnostic)"
+          + " from ActivationEntity a where a.id=:id")
+  Optional<ActivationBinding> binding(UUID id);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select a from ActivationEntity a where a.id=:id")
   Optional<ActivationEntity> lock(UUID id);
 

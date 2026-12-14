@@ -2,6 +2,7 @@ package ru.itmo.plugins.quiz;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -99,6 +100,23 @@ class JpaRuntimePostgresTest {
               p.quizzes.current(quiz, question);
               p.cohorts.open(question, activation, now);
             });
+        p.transactions.executeWithoutResult(
+            status -> {
+              p.activations.lockBinding(activation).orElseThrow();
+              var locked =
+                  assertThrows(
+                      java.sql.SQLException.class,
+                      () -> {
+                        try (var connection = source.getConnection();
+                            var statement =
+                                connection.prepareStatement(
+                                    "select id from activation where id=? for update nowait")) {
+                          statement.setObject(1, activation);
+                          statement.executeQuery();
+                        }
+                      });
+              assertEquals("55P03", locked.getSQLState());
+            });
         var receipts = new CommandReceiptStore(p.activations, p.receipts, p.transactions);
         var author = new QuizAuthoringService(p.authoring, p.transactions, receipts);
         var timers =
@@ -147,14 +165,23 @@ class JpaRuntimePostgresTest {
                 List.of(option.toString()),
                 "expectedAnswerRevision",
                 0);
+        var statistics =
+            p.entities.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
         var ack = answers.answer(principal, first);
+        assertEquals(13, statistics.getPrepareStatementCount());
         var replacement = new java.util.HashMap<>(first);
         replacement.put("requestId", UUID.randomUUID().toString());
         replacement.put("expectedAnswerRevision", 1);
+        statistics.clear();
         var replaced = answers.answer(principal, replacement);
+        assertEquals(13, statistics.getPrepareStatementCount());
         assertEquals(2, ((Number) replaced.get("answerRevision")).intValue());
         assertEquals(ack.get("acceptedAt"), replaced.get("acceptedAt"));
+        statistics.clear();
         assertEquals(replaced, answers.answer(principal, replacement));
+        assertEquals(2, statistics.getPrepareStatementCount());
         var version = p.streams.version(activation, "call", "room", "s0").orElseThrow();
         assertEquals(2, version.getRevision());
         var counts =
@@ -179,13 +206,10 @@ class JpaRuntimePostgresTest {
                 p.statistics,
                 p.transactions,
                 timers);
-        var statistics =
-            p.entities.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
         statistics.clear();
         assertInstanceOf(QuizViews.ModeratorSnapshot.class, queries.state(principal, quiz));
-        assertEquals(13, statistics.getPrepareStatementCount());
-        assertEquals(3, statistics.getEntityLoadCount());
+        assertEquals(12, statistics.getPrepareStatementCount());
+        assertEquals(2, statistics.getEntityLoadCount());
         statistics.clear();
         assertEquals(
             30,

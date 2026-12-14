@@ -55,11 +55,11 @@ public final class QuizTimers {
   public void catchUp(LaunchPrincipal principal) {
     transactions.executeWithoutResult(
         status -> {
-          var activation = activations.lock(principal.activationId()).orElse(null);
+          var activation = activations.lockBinding(principal.activationId()).orElse(null);
           if (activation == null
-              || !"ACTIVE".equals(activation.status)
-              || !principal.callId().equals(activation.callId)
-              || !principal.roomId().equals(activation.roomId))
+              || !"ACTIVE".equals(activation.status())
+              || !principal.callId().equals(activation.callId())
+              || !principal.roomId().equals(activation.roomId()))
             throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
           if (!principal.expiresAt().isAfter(Instant.now()))
             throw new QuizFailure(401, "GRANT_EXPIRED");
@@ -70,8 +70,9 @@ public final class QuizTimers {
   public void catchUpActivation(UUID activation) {
     transactions.executeWithoutResult(
         status -> {
-          var locked = activations.lock(activation).orElse(null);
-          if (locked != null && "ACTIVE".equals(locked.status)) catchUpWithinActivation(activation);
+          var locked = activations.lockBinding(activation).orElse(null);
+          if (locked != null && "ACTIVE".equals(locked.status()))
+            catchUpWithinActivation(activation);
         });
   }
 
@@ -84,6 +85,12 @@ public final class QuizTimers {
   public Decision advanceLocked(UUID activation, UUID quiz) {
     if (!fence.getAsBoolean()) throw new QuizFailure(503, "RUNTIME_UNAVAILABLE");
     var row = quizzes.lock(quiz, activation).orElseThrow().snapshot().row();
+    return advanceQuizLocked(activation, quiz, row);
+  }
+
+  /** Caller has already locked this quiz after the activation and verified its binding. */
+  public Decision advanceQuizLocked(UUID activation, UUID quiz, Map<String, Object> row) {
+    if (!fence.getAsBoolean()) throw new QuizFailure(503, "RUNTIME_UNAVAILABLE");
     Map<String, Object> current = question(row); // Lock question before sampling decisionTime.
     Instant decision = time.now();
     int transitions = 0;
@@ -130,7 +137,9 @@ public final class QuizTimers {
     }
     if (transitions > 0)
       MutationNotice.afterCommit(notifications, new MutationNotice(activation, null, false, false));
-    return new Decision(quizzes.snapshot(quiz, activation).orElseThrow().row(), decision);
+    // With no transition, the locked snapshot remains current for this activation transaction.
+    return new Decision(
+        transitions == 0 ? row : quizzes.snapshot(quiz, activation).orElseThrow().row(), decision);
   }
 
   private Map<String, Object> question(Map<String, Object> quiz) {

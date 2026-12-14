@@ -50,8 +50,8 @@ public final class QuizCommandService {
         "COMMAND:" + quiz,
         input,
         () -> {
-          quizzes.quiz(principal, quiz, true);
-          var decision = timers.advanceLocked(principal.activationId(), quiz);
+          var lockedQuiz = quizzes.quiz(principal, quiz, true);
+          var decision = timers.advanceQuizLocked(principal.activationId(), quiz, lockedQuiz);
           var row = decision.quiz();
           if (((Number) row.get("control_version")).longValue() != version)
             return CommandReceiptStore.Outcome.rejected("CONTROL_VERSION_CONFLICT");
