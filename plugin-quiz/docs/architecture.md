@@ -26,7 +26,7 @@ flowchart LR
 
 Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
 
-Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, JDBC. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в `frontend/vendor` и lockfile; [происхождение артефакта](../frontend/vendor/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
+Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Авторинг и библиотека используют JPA; runtime, ответы, receipts и lifecycle пока используют JDBC. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в `frontend/vendor` и lockfile; [происхождение артефакта](../frontend/vendor/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
 
 ## Запуск и авторизация
 
@@ -75,6 +75,10 @@ PostgreSQL — источник истины для подтверждённог
 | V5 | Recovery/lifecycle и retention |
 
 Уникальность answer задаётся парой question/subject. FK не позволяют выбрать вариант чужого вопроса. `command_receipt` привязан к requestId, activation, subject, операции и hash содержимого: тот же запрос возвращает исходный ACK, другое содержимое под тем же requestId — конфликт. Infrastructure 503 не сохраняется как окончательный отказ, поэтому допустим безопасный повтор после восстановления.
+
+Авторинг использует `QuizRepository`, `QuestionRepository`, `OptionRepository`, библиотека — `QuizTemplateRepository`. Схемой управляет только Flyway: `spring.jpa.hibernate.ddl-auto=validate`, `spring.jpa.open-in-view=false`. Определения читаются двумя DTO projections, без lazy collections и N+1. Создание строк с назначенными UUID использует `Persistable`, чтобы `save` не выполнял предварительный SELECT. Замена определения сначала выполняет bulk delete вопросов с существующими каскадами БД, затем вставляет вопросы и варианты. Flush выполняется до повторного использования ID и ordinal; persistence context очищается после bulk delete и порциями при вставке.
+
+Шаблоны защищены `PESSIMISTIC_WRITE` и `@Version`. Native `clock_timestamp()` находится в `PostgresClock`: серверное время запрашивается до изменения managed entity, чтобы автоматический flush перед native query не создавал дополнительный UPDATE и не увеличивал версию дважды. Явный flush завершает ORM-записи до сохранения JDBC receipt и формирования ACK. JPA и оставшиеся JDBC-операции используют один `JpaTransactionManager` и соединение транзакции. Entity авторинга не сохраняются в контексте между вызовами, поскольку runtime пока выполняет собственные bulk updates.
 
 Порядок блокировок: activation → quiz → question → answer. `expectedControlVersion` и `expectedAnswerRevision` предотвращают потерю конкурентных изменений. Внешние RPC и отправка SSE не выполняются под DB locks. Read projections используют согласованный `REPEATABLE_READ`; hints и audit переходов формируются после commit. Состояние не зависит от in-memory очереди ответов.
 

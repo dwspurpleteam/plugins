@@ -11,14 +11,15 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.JpaPersistenceFixture;
 import ru.itmo.plugins.quiz.application.*;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.runtime.SingletonFence;
 
 @Tag("postgres")
 class LifecycleMaintenancePostgresTest {
+  @org.junit.jupiter.api.AutoClose JpaPersistenceFixture persistence;
   @TempDir Path temp;
 
   @Test
@@ -29,7 +30,8 @@ class LifecycleMaintenancePostgresTest {
       var source = new DriverManagerDataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
       Flyway.configure().dataSource(source).load().migrate();
       var jdbc = new JdbcTemplate(source);
-      var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+      persistence = new JpaPersistenceFixture(source);
+      var tx = persistence.transactions;
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var store =
@@ -56,7 +58,7 @@ class LifecycleMaintenancePostgresTest {
         var closed = new ArrayList<UUID>();
         var receipts = new CommandReceiptStore(jdbc, tx);
         var timers = new QuizTimers(jdbc, tx, clock::get, notices::add, () -> true);
-        var author = new QuizAuthoringService(jdbc, tx, receipts);
+        var author = new QuizAuthoringService(persistence.authoring, tx, receipts);
         var question =
             Map.of(
                 "text",
@@ -115,7 +117,7 @@ class LifecycleMaintenancePostgresTest {
                 "expectedAnswerRevision",
                 0);
         new AnswerService(jdbc, receipts, author, timers).answer(principal, answerRequest);
-        new TemplateService(jdbc, tx, receipts)
+        new TemplateService(persistence.templates, persistence.clock, tx, receipts)
             .create(
                 principal,
                 Map.of(

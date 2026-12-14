@@ -13,6 +13,10 @@ spring:
       data-source-properties:
         connectTimeout: 2
         socketTimeout: 5
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   flyway:
     user: ${QUIZ_MIGRATION_USER}
     password: ${QUIZ_MIGRATION_PASSWORD}

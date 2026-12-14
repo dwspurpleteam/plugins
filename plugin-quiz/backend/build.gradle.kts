@@ -33,7 +33,7 @@ repositories {
 
 dependencies {
     implementation(libs.plugin.sdk)
-    for (starter in listOf("webmvc", "jdbc", "validation", "security", "flyway", "actuator")) {
+    for (starter in listOf("webmvc", "data-jpa", "validation", "security", "flyway", "actuator")) {
         implementation("org.springframework.boot:spring-boot-starter-$starter")
     }
     runtimeOnly("org.postgresql:postgresql")

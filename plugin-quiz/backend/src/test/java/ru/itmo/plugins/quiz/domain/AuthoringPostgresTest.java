@@ -13,10 +13,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.JpaPersistenceFixture;
 import ru.itmo.plugins.quiz.application.*;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.platform.*;
@@ -24,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("postgres")
 class AuthoringPostgresTest {
+  @org.junit.jupiter.api.AutoClose JpaPersistenceFixture persistence;
   @TempDir Path temp;
 
   @Test
@@ -35,9 +35,10 @@ class AuthoringPostgresTest {
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
       Flyway.configure().dataSource(data).load().migrate();
       var jdbc = new JdbcTemplate(data);
-      var tx = new TransactionTemplate(new DataSourceTransactionManager(data));
+      persistence = new JpaPersistenceFixture(data);
+      var tx = persistence.transactions;
       var receipts = new CommandReceiptStore(jdbc, tx);
-      var service = new QuizAuthoringService(jdbc, tx, receipts);
+      var service = new QuizAuthoringService(persistence.authoring, tx, receipts);
       UUID activation = UUID.randomUUID();
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
@@ -159,7 +160,7 @@ class AuthoringPostgresTest {
         assertNotEquals(
             jdbc.queryForObject("SELECT id FROM question WHERE quiz_id=?", UUID.class, quiz),
             jdbc.queryForObject("SELECT id FROM question WHERE quiz_id=?", UUID.class, copy));
-        var library = new TemplateService(jdbc, tx, receipts);
+        var library = new TemplateService(persistence.templates, persistence.clock, tx, receipts);
         var createTemplate =
             Map.<String, Object>of(
                 "requestId",
@@ -624,7 +625,7 @@ class AuthoringPostgresTest {
                   2));
         }
                 // Retry from a newly constructed service on the same DB returns the original receipt.
-                var restarted = new QuizAuthoringService(jdbc, tx, new CommandReceiptStore(jdbc, tx));
+                var restarted = new QuizAuthoringService(persistence.authoring, tx, new CommandReceiptStore(jdbc, tx));
         assertEquals(created, restarted.create(principal, create));
       }
     }

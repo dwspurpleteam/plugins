@@ -7,6 +7,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import ru.itmo.plugins.quiz.application.*;
 
 @Configuration(proxyBeanMethods = false)
+@org.springframework.boot.persistence.autoconfigure.EntityScan(
+    basePackageClasses = ru.itmo.plugins.quiz.persistence.QuizEntity.class)
+@org.springframework.data.jpa.repository.config.EnableJpaRepositories(
+    basePackageClasses = ru.itmo.plugins.quiz.persistence.QuizRepository.class)
+@org.springframework.context.annotation.Import(
+    ru.itmo.plugins.quiz.persistence.QuizAuthoringStore.class)
 public class AuthoringConfiguration {
   @Bean
   CommandReceiptStore commandReceipts(
@@ -21,14 +27,19 @@ public class AuthoringConfiguration {
 
   @Bean
   QuizAuthoringService quizAuthoring(
-      JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) {
-    return new QuizAuthoringService(jdbc, transactions, receipts);
+      ru.itmo.plugins.quiz.persistence.QuizAuthoringStore store,
+      TransactionTemplate transactions,
+      CommandReceiptStore receipts) {
+    return new QuizAuthoringService(store, transactions, receipts);
   }
 
   @Bean
   TemplateService templateService(
-      JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) {
-    return new TemplateService(jdbc, transactions, receipts);
+      ru.itmo.plugins.quiz.persistence.QuizTemplateRepository templates,
+      ru.itmo.plugins.quiz.persistence.PostgresClock clock,
+      TransactionTemplate transactions,
+      CommandReceiptStore receipts) {
+    return new TemplateService(templates, clock, transactions, receipts);
   }
 
   @Bean

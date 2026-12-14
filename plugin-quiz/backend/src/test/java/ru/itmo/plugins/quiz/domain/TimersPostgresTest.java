@@ -12,8 +12,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.JpaPersistenceFixture;
 import ru.itmo.plugins.quiz.application.*;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.platform.*;
@@ -22,6 +22,7 @@ import ru.itmo.plugins.quiz.runtime.*;
 
 @Tag("postgres")
 class TimersPostgresTest {
+  @org.junit.jupiter.api.AutoClose JpaPersistenceFixture persistence;
   @TempDir Path temp;
 
   @Test
@@ -31,7 +32,8 @@ class TimersPostgresTest {
       var source = new DriverManagerDataSource(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
       Flyway.configure().dataSource(source).load().migrate();
       var jdbc = new JdbcTemplate(source);
-      var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+      persistence = new JpaPersistenceFixture(source);
+      var tx = persistence.transactions;
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var store =
@@ -58,7 +60,7 @@ class TimersPostgresTest {
         var notices = new CopyOnWriteArrayList<MutationNotice>();
         var timers = new QuizTimers(jdbc, tx, clock::get, notices::add, () -> true);
         var receipts = new CommandReceiptStore(jdbc, tx, notices::add);
-        var author = new QuizAuthoringService(jdbc, tx, receipts);
+        var author = new QuizAuthoringService(persistence.authoring, tx, receipts);
         var commands = new QuizCommandService(jdbc, receipts, author, timers);
         var answers = new AnswerService(jdbc, receipts, author, timers);
         var queries = new QuizQueryService(jdbc, tx, timers);

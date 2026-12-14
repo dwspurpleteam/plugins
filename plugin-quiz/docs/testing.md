@@ -2,6 +2,8 @@
 
 Документ описывает существующие проверки, их границы и подтверждённые результаты. Исходные формулировки REQ/AC находятся в [requirements.md](requirements.md), численные нагрузочные результаты и методика — в [load-testing.md](load-testing.md). Проценты покрытия строк и ветвлений инструментально не измерялись; перечисление сценариев не заменяет такое измерение.
 
+Проверка реализации с JPA в авторинге и библиотеке (14 декабря 2026): `gradlew.bat check bootJar` — PASS; 31 backend unit test, 13 PostgreSQL integration tests, 28 frontend/contract checks, без пропусков. Assertions существующих сценариев сохранены; fixtures авторинга используют `JpaTransactionManager` для общей транзакции ORM и JDBC. `JpaAuthoringPostgresTest` проверяет Hibernate statistics: загрузка определения из 20 вопросов и 40 вариантов выполняет ровно два SELECT и не загружает entity. Существующий тест библиотеки проверяет увеличение версии ровно на один, включая native получение серверного времени перед dirty checking. Реальная схема V1–V5 проходит Hibernate validation; RuntimePostgresTest проверяет запуск с runtime role без DDL и singleton fence.
+
 ## Уровни проверок
 
 | Вид | Инструменты и реальные компоненты | Покрытие и граница |

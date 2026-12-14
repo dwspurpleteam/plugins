@@ -6,24 +6,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.itmo.plugins.quiz.domain.DefinitionParser;
 import ru.itmo.plugins.quiz.domain.QuizDefinition;
 import ru.itmo.plugins.quiz.domain.QuizDefinition.*;
+import ru.itmo.plugins.quiz.persistence.QuizAuthoringStore;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class QuizAuthoringService {
-  private final JdbcTemplate jdbc;
+  private final QuizAuthoringStore store;
   private final TransactionTemplate transactions;
   private final CommandReceiptStore receipts;
   private final DefinitionParser parser = new DefinitionParser();
   private final JsonMapper json = JsonMapper.builder().build();
 
   public QuizAuthoringService(
-      JdbcTemplate jdbc, TransactionTemplate transactions, CommandReceiptStore receipts) {
-    this.jdbc = jdbc;
+      QuizAuthoringStore store, TransactionTemplate transactions, CommandReceiptStore receipts) {
+    this.store = store;
     this.transactions = transactions;
     this.receipts = receipts;
   }
@@ -58,44 +58,29 @@ public final class QuizAuthoringService {
         "CREATE_QUIZ",
         input,
         () -> {
-          if (jdbc.queryForObject(
-                  "SELECT count(*) FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING')",
-                  Integer.class,
-                  principal.activationId())
-              > 0) {
+          if (store.exists(principal.activationId())) {
             return CommandReceiptStore.Outcome.rejected("QUIZ_ALREADY_EXISTS");
           }
           QuizDefinition definition = direct;
           if (template) {
-            var rows =
-                jdbc.queryForList(
-                    "SELECT state,definition_json::text,version FROM quiz_template WHERE id=? AND room_id=? FOR UPDATE",
-                    templateId,
-                    principal.roomId());
-            if (rows.size() != 1)
+            var row = store.template(templateId, principal.roomId());
+            if (row == null)
               return new CommandReceiptStore.Outcome(404, "TEMPLATE_NOT_FOUND", Map.of());
-            var row = rows.getFirst();
-            if (((Number) row.get("version")).longValue() != templateVersion)
+            if (!row.version.equals(templateVersion))
               return CommandReceiptStore.Outcome.rejected("TEMPLATE_VERSION_CONFLICT");
-            if (!"READY".equals(row.get("state")))
+            if (!"READY".equals(row.state))
               return CommandReceiptStore.Outcome.rejected("TEMPLATE_NOT_READY");
             definition =
                 parser.authoring(
                     json.readValue(
-                        (String) row.get("definition_json"),
+                        row.definition,
                         new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}),
                     true,
                     true);
             definition = freshIds(definition);
           }
           UUID id = UUID.randomUUID();
-          jdbc.update(
-              "INSERT INTO quiz(id,activation_id,state,source_template_id,source_template_version) VALUES (?,?,?,?,?)",
-              id,
-              principal.activationId(),
-              state,
-              templateId,
-              templateVersion);
+          store.create(id, principal.activationId(), state, templateId, templateVersion);
           persist(id, definition);
           return new CommandReceiptStore.Outcome(
               201, "OK", ack(request, quiz(principal, id, true)));
@@ -122,9 +107,7 @@ public final class QuizAuthoringService {
           if ("READY".equals(row.get("state"))) parser.requireReady(parsed);
           ownership(id, raw);
           persist(id, parsed);
-          jdbc.update(
-              "UPDATE quiz SET control_version=control_version+1,state_version=state_version+1 WHERE id=?",
-              id);
+          store.advanceVersion(id, false);
           return CommandReceiptStore.Outcome.success(ack(request, quiz(principal, id, true)));
         });
   }
@@ -145,9 +128,7 @@ public final class QuizAuthoringService {
           if (((Number) row.get("control_version")).longValue() != expected)
             return CommandReceiptStore.Outcome.rejected("CONTROL_VERSION_CONFLICT");
           parser.requireReady(load(row));
-          jdbc.update(
-              "UPDATE quiz SET state='READY',control_version=control_version+1,state_version=state_version+1 WHERE id=?",
-              id);
+          store.advanceVersion(id, true);
           return CommandReceiptStore.Outcome.success(ack(request, quiz(principal, id, true)));
         });
   }
@@ -225,109 +206,31 @@ public final class QuizAuthoringService {
   }
 
   private void ownership(UUID quiz, Map<String, Object> raw) {
+    var owned = store.ownership(quiz);
     for (Object value : (List<?>) raw.get("questions")) {
       var question = object(value);
       UUID questionId = question.containsKey("id") ? uuid(question.get("id")) : null;
-      if (questionId != null
-          && jdbc.queryForObject(
-                  "SELECT count(*) FROM question WHERE id=? AND quiz_id=?",
-                  Integer.class,
-                  questionId,
-                  quiz)
-              != 1) throw new QuizFailure(422, "QUESTION_NOT_FOUND");
+      if (questionId != null && !owned.containsKey(questionId))
+        throw new QuizFailure(422, "QUESTION_NOT_FOUND");
       for (Object item : (List<?>) question.get("options")) {
         var option = object(item);
         if (option.containsKey("id")
-            && (questionId == null
-                || jdbc.queryForObject(
-                        "SELECT count(*) FROM question_option WHERE id=? AND question_id=?",
-                        Integer.class,
-                        uuid(option.get("id")),
-                        questionId)
-                    != 1)) throw new QuizFailure(422, "OPTION_NOT_FOUND");
+            && (questionId == null || !owned.get(questionId).contains(uuid(option.get("id")))))
+          throw new QuizFailure(422, "OPTION_NOT_FOUND");
       }
     }
   }
 
   private void persist(UUID id, QuizDefinition definition) {
-    var rules = definition.rules();
-    jdbc.update(
-        "UPDATE quiz SET title=?,timer_mode=?,seconds=?,allow_change=?,reveal=? WHERE id=?",
-        definition.title(),
-        rules.timerMode() == null ? null : rules.timerMode().name(),
-        rules.seconds(),
-        rules.allowChange(),
-        rules.revealPolicy() == null ? null : rules.revealPolicy().name(),
-        id);
-    jdbc.update("DELETE FROM question WHERE quiz_id=?", id);
-    int ordinal = 0;
-    for (var question : definition.questions()) {
-      jdbc.update(
-          "INSERT INTO question(id,quiz_id,ordinal,text,choice_type) VALUES (?,?,?,?,?)",
-          question.id(),
-          id,
-          ordinal++,
-          question.text(),
-          question.choiceType() == null ? null : question.choiceType().name());
-      int position = 0;
-      for (var option : question.options())
-        jdbc.update(
-            "INSERT INTO question_option(id,question_id,ordinal,text,is_correct) VALUES (?,?,?,?,?)",
-            option.id(),
-            question.id(),
-            position++,
-            option.text(),
-            option.correct());
-    }
+    store.replace(id, definition);
   }
 
   public QuizDefinition load(Map<String, Object> row) {
-    UUID id = (UUID) row.get("id");
-    var options = new HashMap<UUID, ArrayList<Option>>();
-    for (var option :
-        jdbc.queryForList(
-            "SELECT o.* FROM question_option o JOIN question q ON q.id=o.question_id WHERE q.quiz_id=? ORDER BY o.ordinal",
-            id)) {
-      options
-          .computeIfAbsent((UUID) option.get("question_id"), ignored -> new ArrayList<>())
-          .add(
-              new Option(
-                  (UUID) option.get("id"),
-                  (String) option.get("text"),
-                  (Boolean) option.get("is_correct")));
-    }
-    var questions =
-        jdbc.queryForList("SELECT * FROM question WHERE quiz_id=? ORDER BY ordinal", id).stream()
-            .map(
-                q ->
-                    new Question(
-                        (UUID) q.get("id"),
-                        (String) q.get("text"),
-                        q.get("choice_type") == null
-                            ? null
-                            : ChoiceType.valueOf((String) q.get("choice_type")),
-                        options.getOrDefault((UUID) q.get("id"), new ArrayList<>())))
-            .toList();
-    return new QuizDefinition(
-        (String) row.get("title"),
-        questions,
-        new Rules(
-            row.get("timer_mode") == null
-                ? null
-                : TimerMode.valueOf((String) row.get("timer_mode")),
-            (Integer) row.get("seconds"),
-            (Boolean) row.get("allow_change"),
-            row.get("reveal") == null ? null : RevealPolicy.valueOf((String) row.get("reveal"))));
+    return store.definition(row);
   }
 
   public Map<String, Object> quiz(LaunchPrincipal principal, UUID id, boolean lock) {
-    var rows =
-        jdbc.queryForList(
-            "SELECT * FROM quiz WHERE id=? AND activation_id=?" + (lock ? " FOR UPDATE" : ""),
-            id,
-            principal.activationId());
-    if (rows.size() != 1) throw new QuizFailure(404, "QUIZ_NOT_FOUND");
-    return rows.getFirst();
+    return store.quiz(id, principal.activationId(), lock);
   }
 
   public static Map<String, Object> authoring(QuizDefinition definition) {

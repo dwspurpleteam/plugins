@@ -9,8 +9,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.JpaPersistenceFixture;
 import ru.itmo.plugins.quiz.application.*;
 import ru.itmo.plugins.quiz.application.QuizViews.*;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
@@ -19,6 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Tag("postgres")
 class ProjectionPostgresTest {
+  @org.junit.jupiter.api.AutoClose JpaPersistenceFixture persistence;
   @TempDir Path temp;
 
   @Test
@@ -30,7 +31,8 @@ class ProjectionPostgresTest {
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
       Flyway.configure().dataSource(data).load().migrate();
       var jdbc = new JdbcTemplate(data);
-      var tx = new TransactionTemplate(new DataSourceTransactionManager(data));
+      persistence = new JpaPersistenceFixture(data);
+      var tx = persistence.transactions;
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var credentials =
@@ -65,7 +67,7 @@ class ProjectionPostgresTest {
                 Instant.now().plusSeconds(120),
                 true);
         var receipts = new CommandReceiptStore(jdbc, tx);
-        var author = new QuizAuthoringService(jdbc, tx, receipts);
+        var author = new QuizAuthoringService(persistence.authoring, tx, receipts);
         var timers = new QuizTimers(jdbc, tx, QuizTime.postgres(jdbc), ignored -> {}, () -> true);
         var commands = new QuizCommandService(jdbc, receipts, author, timers);
         var answers = new AnswerService(jdbc, receipts, author, timers);
