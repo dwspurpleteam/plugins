@@ -1,85 +1,38 @@
-# Host integration — secure context v2
+# Контракты интеграции Quiz
 
-This contract supersedes the unused secure v1 implementation. Browser business API, portable definitions,
-Manager control messages and Quiz PostgreSQL V1-V5 remain unchanged. No dual protocol or migration layer.
-Canonical shapes/paths: host.schema.json and host.openapi.json. Product rules remain in policies.json.
+Машиночитаемые схемы и OpenAPI в этой директории задают точные DTO, методы, поля и ошибки. Название каталога `v1` относится к комплекту контрактов; secure launch использует `schemaVersion:2`. Secure v1 не поддерживается, параллельной migration/negotiation реализации нет. Browser business API, portable definition, Manager control и PostgreSQL V1–V5 сохраняют собственные действующие контракты.
 
-## Identity and authority
+## Источники контрактов
 
-roomId = LiveKit room.name; runtimeCallId = Room.sid = Manager.callId. session.id is the current
-LiveKit participant identity. Meet derives a plugin/call-scoped stable subject from verified account
-userId or personal-member memberId; anonymous has session-scoped identity. Names/IP/browser role are
-never authority. Meet returns current platformRole/platformPermissions, not quiz:* permissions.
-QuizAccessPolicy locally requires identified account/personal-member, meetingJoin and speaker/moderator;
-manage requires moderator. Moderator can answer. Anonymous gets Quiz's own identification error.
+- `host.schema.json`, `host.openapi.json` — универсальные launch context, проверка grant, roster и lifecycle; канонические формы для adapters/fixtures.
+- [browser.openapi.json](browser.openapi.json) — browser API; [definition.schema.json](definition.schema.json) — portable quiz definition; [events.schema.json](events.schema.json) — SSE hints; [control.schema.json](control.schema.json) — Manager control; [policies.json](policies.json) — продуктовые политики; [examples.json](examples.json) — контрактные примеры. Имена файлов и версии используются тестами и сборкой.
+- `integration-pins.json` — закреплённые source/package/image refs. Записанная в нём нагрузочная приёмка относится к первому успешному 1×30 run; последний подтверждённый повтор описан в [нагрузочном отчёте](../../docs/load-testing.md).
 
-## Secure iframe document and MessageChannel
+Универсальная модель доверия, document proof/MessageChannel, binding grants, service scopes, HTTP paths, roster ordering и lifecycle описаны у владельца API — в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md). Публичные TypeScript interfaces — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Эти описания не заменяют runtime validation и backend authorization.
 
-SDK init retains flat hostOrigin/activationId and adds expected pluginId. getLaunchContext always
-requests a fresh grant; destroy disposes pending ports. Legacy getLaunchParams is unchanged.
+## Browser API и control
 
-WindowProxy/event.source survives document navigation. Source + origin:null alone cannot authorize
-a new document. Before issuing any secure context, the Meet host fetches the exact registered frontend
-entry with credentials:omit/cache:no-store/redirect:error, checks successful HTML and unchanged URL,
-and renders it in the existing sandbox as srcdoc. It installs a random256-bit meta plugin-document-nonce
-and a base URL carrying the non-secret activation hint. Quiz reads bootstrap hints from document.baseURI.
-HTML and its script dependencies are trusted registered code; arbitrary user HTML is never injected.
-Cross-origin entry fetch requires CORS permission for the trusted host; existing opaque asset CORS remains.
+Browser paths относительны доверительному `apiBaseUrl` (в приложении `/api/v1`, во внешнем ingress с prefix плагина). Каждый вызов, включая SSE, использует `Authorization: Bearer <Meet grant>`; caller не задаёт trusted subject или роль. Все пути ниже начинаются с `/activations/{activationId}`:
 
-SDK carries optional documentNonce in the v2 request when the host-installed meta is present. A request
-without the installed proof can only trigger loading the registered entry; it never receives a grant.
-A navigated document cannot inherit the proof from the previous opaque document, URL or window.name.
-Initial redirects, failed fetch/CORS and mismatched final URLs fail closed. Legacy attendance never
-requests secure context and keeps its existing iframe loading path.
+| Операция | Метод / окончание пути |
+|---|---|
+| Актуальная безопасная проекция / hints | `GET /state`, `GET /events` |
+| Валидация / создание викторины | `POST /quiz/validate`, `POST /quizzes` |
+| Definition / готовность / экспорт | `GET, PUT /quizzes/{quizId}/definition`, `POST /quizzes/{quizId}/ready`, `GET /quizzes/{quizId}/export` |
+| Room library | `GET, POST /library/templates`, `GET, PUT /library/templates/{templateId}`, `POST /library/templates/{templateId}/delete`, `GET /library/templates/{templateId}/export` |
+| Управляющая команда / ответ | `POST /commands`, `POST /answers` |
+| История разрешённого feedback / итоги | `GET /quizzes/{quizId}/feedback-history`, `GET /quizzes/{quizId}/results` |
 
-Request: PluginGetLaunchContext/schemaVersion2/requestId/nonce/activationId[/documentNonce]. requestId
-and nonce are independent random256-bit base64url43 values, not the document proof. Result/error echo
-version/requestId/nonce on the transferred MessagePort only. Exact parent HTTPS targetOrigin, concrete
-iframe source, opaque null origin, current registration/plugin/SID/session and generation guards remain.
-No credential window message or wildcard reply; one fresh port per request, bounded32/timeout5s.
-Refresh binds plugin/activation/room/call/session/subject/API base; changing binding requires reinit.
+Доступ зависит от локальных прав и состояния, а не только наличия токена. Payload, version/revision guards и response projection определяет OpenAPI. Mutations используют requestId/receipt; при повторе сохраняют исходные payload и requestId. Ошибка `Problem` содержит `code`, `status`, `requestId`, `retryable`, при необходимости ограниченные `fieldErrors`/`currentControlVersion`; payload и raw exception в неё не включаются. Conflict требует чтения свежего состояния; transient infrastructure error не закрепляет отказ навсегда.
 
-## HTTP
+Приватный Manager control принимает activate/deactivate по существующей schema `1.0`, с activation/call/plugin/version/registry и activationSecret. Deactivate не требует нового requestId; идемпотентность и STOPPED tombstone реализованы на стороне Quiz. Этот control не является browser API и не публикуется через public ingress.
 
-- POST /internal-api/v1/rooms/{roomId}/plugin-activations/{activationId}/launch-context:
-  X-Room-Member-Token bearer only, body {schemaVersion:2}. Current token/epochs/revocation/participant,
-  meetingJoin/SID/Manager ACTIVE and trusted configured destination are checked. Main token stays parent.
-- POST /internal-api/v1/plugin-services/activations/{activationId}/grants/verify:
-  separate per-plugin service bearer, scope grant.verify; body {accessToken}. Hash-only Redis grant TTL
-  <=300s/source expiry. Stored binding includes plugin/activation/room/call/session/subject/selection/audience.
-  Every verify rechecks current access and Manager state; no positive authorization cache.
-- GET /internal-api/v1/plugin-services/activations/{activationId}/roster:
-  service scope call.roster.read, Manager ownership and ACTIVE required. callId comes from Manager.
-  Minimal current platform sessions/facts, including anonymous; no names/profile/access links/quiz eligibility.
-- GET /internal-api/v1/plugin-services/activations/{activationId}/lifecycle:
-  service scope call.lifecycle.read and Manager ownership, STOPPED allowed. No browser grant/SDK required.
-  Full successful LiveKit SID lookup determines ACTIVE/ENDED. Unknown Manager binding/404, dependency
-  failure or partial lookup never implies ENDED. Caller cannot select an arbitrary room/call.
+## Особенности потребителя Quiz
 
-All responses no-store. Separate 256-bit service key per plugin, configured TCP sources and scopes;
-constant-time digest comparison, TLS CA/hostname validation and private/public routing isolation remain.
-Config supplies one canonical HTTPS API base per plugin on its registered frontend origin; Manager/Registry
-supply selection/frontend URL. No version catalogue or shared all-plugin service key. User grant binds
-pluginId+audience even when two API prefixes share one origin. Never forward credentials on redirect.
-Errors:401 invalid credential/grant,403 current access/scope denied,404 binding not found,422 invalid
-request,503 unavailable authority. No dependency messages or credentials in responses/logs.
+`roomId` — room name, `runtimeCallId` — Room SID/Manager callId, `session.id` — LiveKit participant identity. Meet предоставляет plugin/call-scoped stable subject, текущие platform facts и opaque grant; Quiz проверяет привязку к собственной активации и trusted `apiBaseUrl`. Нельзя принимать subject/role/permissions из browser request или пересылать credential на redirect.
 
-## Roster, cohort and retention
+`QuizAccessPolicy` локально требует identified `account`/`personal-member`, `meetingJoin` и `speaker`/`moderator`; manage — только moderator, отвечать может и moderator. Anonymous отклоняется Quiz. Roster фильтруется/deduplicates по этим правилам только внутри Quiz; платформа не знает cohort или grading.
 
-Mongo counter reserves durable per-SID observation order before reading participants; majority writes,
-gaps allowed, apply only greater version. capturedAt/observedAt bound the observation interval, not an
-atomic historical census. Never reset counters of retained consumers on restart/Redis loss. No platform
-cohort: Quiz filters/deduplicates subjects and retains existing admission while OPEN, no closed backfill,
-leave does not remove admission, accepted answer may admit its own verified subject before roster poll.
-Downtime catch-up uses persisted last-known cohort and existing freshness/basis semantics.
+Roster применяется только с большей observation version в том же call; capturedAt/observedAt не являются атомарным историческим census. Admission дополняется пока вопрос открыт, leave его не удаляет; closed cohort не достраивается задним числом. Ошибка authority не подтверждает call end. Собственный STOPPED lifecycle опрашивается независимо от SDK и задаёт retention anchor только после авторитетного ENDED; room templates не удаляются вместе с run.
 
-After stop, Quiz closes SDK but continues durable lifecycle polling, including unknown-room tombstones.
-Manager retains activation ownership/call binding after route cleanup. First authoritative ENDED anchors
-24h run/answers/receipts/credential retention; templates survive. Errors preserve data/backlog/alert.
-Historical endedAt unavailable means first end confirmation, not fabricated end time. No age-only purge.
-
-Manager control contract is unchanged. The first activationSecret does not authenticate its sender:
-Manager-exclusive private HTTPS listener/TCP ACL and absence of public/direct/shared ingress bypass are
-mandatory. Existing retries/generation/STOPPED tombstones and encrypted credential recovery remain.
-Java SDK1.1.0 receives scoped platform events as reconciliation triggers, not authoritative roles/replay.
-Fixtures and local browser/load tests do not establish full real-platform or sustained latency acceptance.
+Первый Manager activationSecret сам по себе не удостоверяет отправителя: обязательны private HTTPS listener и TCP source ACL без public/direct/shared ingress bypass. Secrets сохраняются зашифрованными; scope service credential не заменяет object-level ownership check. Бизнес-правила и данные: [архитектура Quiz](../../docs/architecture.md); TLS/сети: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md); проверка: [testing.md](../../docs/testing.md).

@@ -1,87 +1,57 @@
-# Quiz operations and recovery
+# Эксплуатация и восстановление Quiz
 
-Run one backend replica with stop/start replacement. PostgreSQL is the source of truth;
-there is no in-memory answer queue, positive authorization cache or event replay log.
-Database migrations use the separate migration role; the application role has no DDL.
-No production deployment has been performed by this implementation task.
+Используется одна реплика backend и PostgreSQL как источник подтверждённого состояния. Обновление выполняется stop/start, не overlapping rollout. Runtime role не имеет DDL; Flyway работает отдельной ролью. Топология TLS/listeners и provisioning: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md); сборка: [backend README](../backend/README.md).
 
-## Startup and degraded recovery
+## Конфигурация и запуск
 
-1. Provision the scoped Meet service key and AES-256 key files outside PostgreSQL.
-   Import the private CA into the JVM truststore for BOTH Meet HTTPS and Java SDK TLS.
-   Hostname verification remains enabled; do not use trust-all clients or TLS overrides.
-2. Start the backend after PostgreSQL. Flyway/fence run before workers. SDK state is marked
-   CONNECTING; persisted activations reconnect with bounded retries, generation guards
-   and roster reconciliation. Timers catch up on the original timeline, without extending deadlines.
-3. Readiness covers DB, migrations, singleton fence and local application startup. Meet/SDK
-   outage is DEGRADED, not proof of call end. API verification still fails closed on every request.
-   New START requires CONNECTED SDK state; existing accepted answers/receipts are preserved.
-4. Check moderator platformStatus and activation.recovery_diagnostic (metadata only):
-   RECOVERING, SDK_FAILURE, CREDENTIAL_UNAVAILABLE, RETRY_EXHAUSTED, ACTIVATION_CAPACITY.
-   Correct keys/CA/credentials/network before restarting an exhausted recovery attempt.
-   Never activate a replacement empty quiz to hide a recovery failure.
-5. A lost singleton fence closes streams and stops work. The old instance does not elect itself
-   again. Stop it, establish which DB is authoritative, then start a single replacement.
+| Переменная | Назначение |
+|---|---|
+| `QUIZ_DB_URL` | JDBC PostgreSQL; production `sslmode=verify-full` и доверенный CA |
+| `QUIZ_DB_USER` / `QUIZ_DB_PASSWORD` | Runtime role, только DML |
+| `QUIZ_MIGRATION_USER` / `QUIZ_MIGRATION_PASSWORD` | Отдельная migration role |
+| `QUIZ_MEET_BASE_URL` | HTTPS authority, включая base path Meet |
+| `QUIZ_PUBLIC_API_BASE_URL` | Доверенный canonical public API base Quiz, должен совпадать с audience host context |
+| `QUIZ_MEET_SERVICE_KEY_FILE` | Отдельный scoped service credential; не admin key Meet |
+| `QUIZ_STREAM_API_TARGET` | `host:port` с TLS и JVM truststore |
+| `QUIZ_ENCRYPTION_KEY_FILE` | Base64 AES-256 key; default keyId `primary` |
+| `SPRING_CONFIG_IMPORT` | Например `configtree:/run/secrets/` для password files без секретов в CLI |
+| `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` / `QUIZ_CONTROL_ALLOWED_SOURCES` | Включение только изолированного Manager control ingress; public API — порт 8081, private listener обычно loopback 8082 |
 
-## Key rotation
+Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA Meet и StreamAPI; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
 
-Add the new key file while retaining old keyIds, select the new activeKeyId and restart.
-Recovered credentials are decrypted with their stored keyId and re-encrypted atomically using
-AES-GCM, a new random nonce and activation/call AAD before SDK reuse. New activations use the new key.
-Verify metadata with SELECT secret_key_id,count(*) FROM activation GROUP BY secret_key_id;
-never select/print ciphertext, nonce, fingerprints, service keys or decrypted secrets for diagnostics.
-STOPPED records can retain an old encrypted credential until retention. Keep old keys until all
-retained rows AND retained backups needing them have expired. Back up keys separately from the DB.
-A lost/missing old key blocks those subscriptions and new START; it never deletes persisted games.
+1. Подготовить PostgreSQL, runtime/migration roles, service key, encryption key files, TLS и сети.
+2. Запустить backend: Flyway и advisory fence предшествуют workers. Повторный backend не проходит startup. SDK получает `CONNECTING`, persisted активации подключаются с bounded retries/generation guards и roster reconciliation.
+3. Дождаться readiness: DB, migrations, singleton fence, Boot. Liveness не зависит от Meet. Outage authority означает degraded/503, а не завершение звонка; подтверждённые данные сохраняются. Новый START требует `CONNECTED` SDK.
+4. Проверять moderator `platformStatus` и metadata `activation.recovery_diagnostic`: `RECOVERING`, `SDK_FAILURE`, `CREDENTIAL_UNAVAILABLE`, `RETRY_EXHAUSTED`, `ACTIVATION_CAPACITY`. Исправить CA/сеть/ключи до перезапуска exhausted recovery; не скрывать ошибку созданием пустого проведения.
 
-## Lifecycle and retention
+Потеря fence останавливает работу/закрывает streams и даёт 503, без автоматического переизбрания. Остановить старый процесс, установить авторитетную DB и запустить одну замену. Graceful shutdown приложения — 20 с, контейнера — 30 с. Пересоздать control TLS sidecar после Quiz, поскольку он использует network namespace основного контейнера; сохранить mounts полного nginx.conf и `/run/tls`, обновить proxies и проверить реальный Manager control.
 
-A separate durable poll examines all unconfirmed activations, including STOPPED/tombstones and
-null roomId, at60s cadence plus bounded batch lag. Network I/O is outside SQL transactions.
-Only authenticated ENDED establishes the immutable retention anchor: actual endedAt if available,
-otherwise the first confirmation time from the DB clock. Outage/ACTIVE/unknown never authorize purge.
-After24h, cleanup locks activation -> quizzes -> questions, deletes accepted answers/selections and
-receipts, then remaining runtime data/credentials/activation. Batches are bounded to32 activations;
-room templates survive. Retry after DB failure is safe. Unknown end can retain data beyond24h.
+## Ключи и ротация
 
-## Backups and restore
+Добавить новый key file, сохранив старые keyIds; выбрать `quiz.encryption.active-key-id` и перезапустить. При recovery credentials расшифровываются сохранённым keyId и атомарно перешифровываются AES-GCM с новым nonce и activation/call AAD перед SDK reuse. Новые активации используют новый ключ.
 
-Use pg_dump --format=custom with a mounted PGPASSFILE/secret file (no password in a URL or command).
-Encrypt and restrict access to dumps: they contain participant answers and encrypted credentials.
-Back up the matching keyIds and application/configuration pins through a separate protected channel.
-RPO is the verified backup/WAL interval; no fixed RPO/RTO has been measured or promised yet.
+Проверять только metadata: `SELECT secret_key_id,count(*) FROM activation GROUP BY secret_key_id;`. Не выводить ciphertext, nonce, fingerprints, service keys или plaintext secrets. STOPPED rows и backups могут требовать старый ключ: хранить его до истечения всех таких данных. Ключи резервировать отдельно от DB. Потеря ключа блокирует соответствующие подписки/новый START, но не удаляет сохранённые викторины.
 
-Restore into an isolated PostgreSQL instance; provision runtime/migration grants, restore the dump,
-then validate/migrate with the pinned release. Stop the old application and remove its ingress BEFORE
-cutover: advisory fences on two different database servers cannot protect against a split-brain restore.
-Provision the scoped service key, all required encryption keyIds and TLS truststore independently.
-Start one backend, wait for local readiness and inspect SDK recovery, roster age and timer catch-up.
-Verify an accepted answer and its original requestId receipt, template independence and STOPPED
-lifecycle observation. Exercise this procedure and record RTO before accepting production recovery.
+Service credentials ротируются согласованной заменой файлов Meet/Quiz и restart; hot reload и несколько параллельных credentials не предусмотрены. На каждый plugin — отдельный секрет и минимальные scopes. После выключения launch retain lifecycle credential до подтверждённого конца собственных звонков.
 
-## Capacity and telemetry
+## Lifecycle и retention
 
-Provisional hard bounds:32 active activations (configurable downward via quiz.limits.active-activations),
-64 concurrent actual Meet verifications including SSE, at most32 simultaneous WRITE verifications
-(finite5s admission),1024 HTTP/1 connections with virtual servlet threads,512 SSE streams/4 per subject,
-16MiB request body,4 simultaneous
-large/chunked mutation bodies. Per trusted subject: writes4/s burst8; speaker reads4/s burst8;
-moderator reads20/s burst40. Bucket map4096 with idle eviction. No raw client identity is used for limits.
-These are resource protections, not measured capacity claims; the full Meet verification chain remains
-an E11 load gate. Rejected requests do not create an optimistic ACK or weaken authentication.
+Durable worker опрашивает неподтверждённые активации, включая STOPPED/tombstones/неизвестную room, с периодом 60 с плюс bounded batch lag. RPC выполняются вне SQL transactions. Только authenticated ENDED устанавливает неизменный anchor: фактический endedAt либо первое подтверждение по часам DB. ACTIVE/unknown/outage не разрешают purge.
 
-Inspect quiz.host.verify.duration/requests/inflight, quiz.command.duration/outcomes,
-quiz.db.activation.lock.duration/lock.waiters, quiz.sdk.attempts/subscriptions,
-quiz.deadline.lag.seconds, quiz.roster.oldest.age.seconds, quiz.lifecycle.oldest.unconfirmed.seconds,
-quiz.lifecycle.pending/observations, quiz.retention.removed, quiz.streams.active/events/rejected,
-quiz.rate.rejected and built-in Hikari/Tomcat metrics. No subject/call/token is a metric label.
-Actuator remains restricted to health; expose metrics only through a separately protected operator path.
-Do not enable request/HTTP/gRPC body logging. Raw exceptions, grants and activation secrets are not logged.
+Через 24 ч cleanup блокирует activation → quizzes → questions, удаляет ответы/selections/receipts и runtime credentials/activation. Batch ограничен 32 активациями, повторы безопасны, **room templates сохраняются**. Недоступность lifecycle может задержать удаление больше чем на 24 ч; контролировать backlog, а не удалять данные только по возрасту.
 
-Audit `quiz_event` records use only fixed event/outcome names, activation/call/quiz/question/request IDs,
-with no subject, selections, correct keys, credentials, payloads or exception text. Lifecycle events
-are emitted only after commit; rolled-back transitions produce none. Control characters in call IDs
-are redacted. Keep these operational logs restricted and configure retention externally.
-Tomcat limits1024 connections/backlog512 accommodate300 SSE plus REST; stream limits512 total/4 per
-subject still apply. Send queue128 defers bounded dirty flags on pressure rather than closing healthy
-streams; authentication expiry/failure still closes. Monitor quiz.streams.deferred for backlog.
+## Backup и restore
+
+Использовать `pg_dump --format=custom` с защищённым `PGPASSFILE`, без пароля в URL/CLI. Dump содержит ответы и encrypted credentials: нужны шифрование, ограничение доступа и срок хранения. Отдельно сохранять соответствующие keyIds и config/image pins. Production RPO определяется проверенным backup/WAL interval; фиксированные RPO/RTO этой реализацией не обещаются.
+
+Restore выполняется в изолированную PostgreSQL с восстановленными grants runtime/migration roles и закреплённой версией приложения. До переключения **остановить старое приложение и убрать его ingress**: advisory fences разных DB servers не защищают от split-brain. Независимо подготовить service key, все нужные encryption keys и truststore. Запустить одну реплику, проверить readiness, SDK recovery, roster freshness, catch-up, ранее принятый answer и исходный receipt, независимость template/run и STOPPED lifecycle. Подтверждённые стендовые SIGKILL/restore результаты и их границы: [testing.md](testing.md).
+
+## Ресурсы и наблюдаемость
+
+Текущие защиты ресурсов: до 32 active activations (можно уменьшить `quiz.limits.active-activations`), 64 concurrent actual Meet verifications, admission для 32 write requests с конечным ожиданием 5 с, Hikari 12 connections/2 с acquisition timeout. HTTP virtual threads: 1024 connections/backlog 512. SSE: 512 суммарно, 4 на subject; send queue 128, pressure откладывает bounded dirty hints, но не ослабляет authentication expiry.
+
+Request body ограничен 16 MiB, одновременно до 4 large/chunked mutation bodies; portable definition JSON — 1 MiB. По trusted subject: writes 4/s burst 8, speaker reads 4/s burst 8, moderator reads 20/s burst 40; bucket map 4096 с idle eviction. Ошибки admission не создают optimistic ACK. Эти пределы — защита, а не гарантированная capacity. Секундная задержка подтверждена для 1×30; известное ограничение 10×30: [load-testing.md](load-testing.md).
+
+Метрики: `quiz.host.verify.duration/requests/inflight`, `quiz.command.duration/outcomes`, `quiz.db.activation.lock.duration/lock.waiters`, `quiz.sdk.attempts/subscriptions`, `quiz.deadline.lag.seconds`, `quiz.roster.oldest.age.seconds`, `quiz.lifecycle.oldest.unconfirmed.seconds`, `quiz.lifecycle.pending/observations`, `quiz.retention.removed`, `quiz.streams.active/events/rejected/deferred`, `quiz.rate.rejected`, Hikari/Tomcat. Не использовать subject/call/token как metric labels. Actuator по умолчанию открывает только health; export metrics требует отдельно защищённого operator path.
+
+Audit `quiz_event` содержит fixed event/outcome и activation/call/quiz/question/request IDs, без subject, selections, correct keys, credentials, payloads и raw exception text. Переходы логируются после commit; control characters в call IDs редактируются. Доступ и retention operational logs ограничиваются инфраструктурой. Не включать подробное логирование запросов ради диагностики авторизации.

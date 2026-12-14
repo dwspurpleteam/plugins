@@ -1,16 +1,22 @@
-# Викторина для звонка
+# Плагин викторин
 
-Java25 / Spring Boot / PostgreSQL backend и существующий React frontend. Доверенный запуск через frontend SDK, серверная проверка opaque grant через Meet на каждом запросе, platform events через настоящий Java SDK. Шаблоны принадлежат комнате; викторина и ответы — конкретной активации звонка.
+Quiz позволяет модератору подготовить и провести викторину внутри звонка, собирать ответы и видеть текущие агрегаты и итоги. Поддерживаются библиотека шаблонов комнаты, JSON import/export, single/multiple choice, замена ответа, три режима времени и три политики показа правильных ответов. Участник видит только своё состояние и разрешённые результаты.
 
-Реализованы DRAFT/READY, импорт/экспорт, общая библиотека, SINGLE/MULTIPLE, ответы и их замена, ручное управление и серверные GLOBAL/QUESTION timers, приватные результаты/история, REST/SSE с polling fallback, persisted recovery и очистка через24ч после подтверждённого конца звонка. Это кандидат для stage: полная platform acceptance и нагрузка всей цепочки остаются открытыми.
+## Документация
 
-- [Фактический прогресс, commits и gates](docs/implementation-progress.md).
-- [Backend: запуск и настройки](backend/README.md), [эксплуатация и recovery](docs/operations.md).
-- [Контракты и точные dependency pins](contracts/v1/integration-pins.json), [host integration](contracts/v1/host-integration.md).
-- [Manifest Registry1.1](manifests/plugin-quiz-0.1.0-manifest-1.1.json).
+| Документ | Содержание |
+|---|---|
+| [Требования](docs/requirements.md) | Исходные REQ-001–040, критерии AC и действующие продуктовые уточнения |
+| [Архитектура](docs/architecture.md) | Компоненты, бизнес-правила, данные, авторизация, конкурентность и recovery |
+| [Эксплуатация](docs/operations.md) | Конфигурация, запуск, секреты, backup/restore, наблюдаемость и ограничения |
+| [Тестирование](docs/testing.md) | Виды тестов, запуск/CI, фактические результаты и матрица требований |
+| [Нагрузочное тестирование](docs/load-testing.md) | Воспроизведение, окружение, валидные измерения 1×30 и дополнительного 10×30 |
+| [Контракты](contracts/v1/host-integration.md) | Навигация по schemas/OpenAPI, control и portable definition |
+| [Backend](backend/README.md) | Сборка и локальная PostgreSQL |
+| [Развёртывание](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md) | TLS, private/public routing, provisioning и закреплённые образы |
 
-Из `backend`: `./gradlew check bootJar` (Java25, Docker для настоящих PostgreSQL tests, доступ к GitHub Packages для Java SDK). Gradle устанавливает закреплённый Node и собирает frontend в JAR. `networkFixtureJar` создаёт только тестовый peer для `scripts/network-smoke.py`; он не входит в production JAR/image. Docker image собирается из проверенного JAR: `docker build -t quiz-local .` из этого каталога. Branch workflow публикует immutable SHA image без автоматического deployment.
+Backend — Java 25/Spring Boot/PostgreSQL; frontend — React/TypeScript/Vite, упакованный в backend JAR. Используются существующие Java SDK и frontend SDK. Платформа предоставляет доверенные facts и scoped grants; Quiz самостоятельно вычисляет бизнес-права и eligibility. Авторизация проверяется на backend каждого запроса, данные подтверждённых ответов хранятся транзакционно.
 
-В production URL `/apps/plugin-quiz/?activationId=…` открывается в opaque iframe Meet. Parent сохраняет room-member token; iframe получает только короткоживущий Quiz grant по MessageChannel. Нужны закреплённый Meet host bridge, scoped service key, доверенный private control ingress, PostgreSQL и encryption key вне БД. Deployer feature/42/quiz-deployment содержит отключённую конфигурацию и provisioning checklist; до их проверки приложение не включать в публичном окружении.
+Для полной локальной проверки из `backend`: `./gradlew clean check bootJar` (Windows: `gradlew.bat`); нужны JDK 25, Docker, Chrome, Node/OpenSSL и доступ к Java SDK в GitHub Packages; подробные prerequisites — в [тестировании](docs/testing.md). Production UI запускается через защищённый контекст Meet; standalone demo доступен только development-сборке через `?demo` и не используется как business state production.
 
-Frontend отдельно: из `frontend` — `npm ci`, `npm test`, `npm run build`. Локальный dev server требует доверенный host/backend для настоящей игры. Старое автономное демо доступно только через явный `?demo`; его storage/роли/локальные расчёты не используются production flow. Portable JSON пример: [web-platforms.json](frontend/public/web-platforms.json); индексы `correct` начинаются с нуля, пустой ключ допустим.
+Обязательный профиль AC-020 (один звонок, 30 участников) подтверждён на полном изолированном стенде. 300 участников — дополнительное исследование: корректность сохраняется, секундная задержка не гарантируется. Одна реплика без HA; production deployment не выполнялся, приложение в deployer выключено по умолчанию. Подробные доказательства и границы проверок находятся в документах выше.

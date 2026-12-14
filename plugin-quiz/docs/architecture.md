@@ -1,0 +1,97 @@
+# Архитектура Quiz
+
+Quiz — плагин для проведения викторин внутри звонка. Модератор готовит вопросы, выбирает режим времени и видимость правильных ответов, управляет проведением и видит статистику. Участник отвечает и получает только собственное состояние и разрешённые результаты. Исходные требования: [requirements.md](requirements.md); проверка реализации: [testing.md](testing.md).
+
+## Компоненты и границы ответственности
+
+```mermaid
+flowchart LR
+    M[Meet: пользователь и звонок] -->|MessageChannel: secure context v2| UI[Quiz UI]
+    UI -->|HTTPS: grant / REST / SSE| Q[Quiz backend]
+    Q -->|service credential: verify / roster / lifecycle| M
+    PM[Plugin Manager] -->|private HTTPS: activate / deactivate| Q
+    R[Plugin Registry] -->|manifest / frontend URL| PM
+    Q -->|Java SDK: события активации| S[StreamAPI]
+    Q --> PG[(PostgreSQL)]
+```
+
+| Компонент | Ответственность |
+|---|---|
+| Meet | Проверенная identity, membership, текущие роль и platform permissions; привязка активации; выдача и проверка opaque grants; минимальный roster и lifecycle |
+| frontend SDK | Защищённый транспорт контекста и проверка структуры/bindings, без бизнес-правил |
+| Manager / Registry | Выбор опубликованной версии, frontend URL, создание и остановка активаций, control contract |
+| StreamAPI / Java SDK | Подписка на разрешённые события звонка; события запускают reconciliation, но не заменяют проверку доступа |
+| Quiz | Все бизнес-разрешения, eligibility, библиотека, проведение, ответы, подсчёт, таймеры, recovery и retention |
+| Deployer | TLS, секреты, приватные сети, routing и provisioning PostgreSQL |
+
+Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
+
+Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, JDBC. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в `frontend/vendor` и lockfile; [происхождение артефакта](../frontend/vendor/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
+
+## Запуск и авторизация
+
+1. Manager доставляет activate на приватный control listener. Quiz сохраняет binding активации и зашифрованные credentials, подключает Java SDK и запускает reconciliation.
+2. Meet открывает зарегистрированный frontend в sandbox. SDK получает secure context v2 через MessageChannel. Основной room-member token остаётся в Meet.
+3. UI использует только доверенный `apiBaseUrl` из контекста и передаёт opaque grant в API Quiz. Redirects и изменение destination не допускаются.
+4. `LaunchAuthenticationFilter` вызывает `MeetContextClient` для каждого REST-запроса и подключения SSE. Meet проверяет актуальные membership, role, permissions, revocation и состояние активации. Положительного межзапросного authorization cache нет.
+5. Quiz сверяет plugin/activation/room/call bindings с локальным состоянием. `QuizAccessPolicy` преобразует платформенные facts в локальные `quiz:read`, `quiz:answer`, `quiz:manage`.
+
+Политика Quiz допускает только `identified` identity вида `account` или `personal-member`, platform permission `meetingJoin` и роль `speaker`/`moderator`. Управлять может только moderator; moderator также может отвечать. Anonymous отклоняется именно Quiz. `subjectId` стабилен в рамках plugin/call для подтверждённого аккаунта или персональной ссылки; display name, IP и browser request не удостоверяют личность. Несколько сессий одного subject не создают несколько участников.
+
+При refresh SDK сохраняет неизменность plugin/activation/room/call/session/subject/API destination. Изменяемые role/permissions повторно проверяются backend. UI очищает устаревшие privileged projections, отменяет запросы и пересоздаёт соединения при смене контекста. SSE проверяет доступ повторно: проверка начинается через 8 секунд, предельный интервал — 15 секунд; просроченный или отозванный контекст закрывает поток.
+
+## Библиотека и жизненный цикл
+
+Библиотека шаблонов общая для комнаты. Читать и менять её могут модераторы активного звонка этой комнаты. Шаблон хранится до явного удаления. Каждый запуск получает независимый snapshot с новыми ID вопросов и вариантов; редактирование/удаление шаблона не меняет уже созданную викторину.
+
+Викторина проходит `DRAFT → READY → RUNNING → COMPLETED`; прекращение активации или звонка переводит незавершённое проведение в `CANCELLED`. Одновременно в активации допускается одна нетерминальная викторина. Вопросы имеют состояния `NOT_OPENED`, `OPEN`, `CLOSED`, одновременно открыт максимум один вопрос. Управляющие команды: `START`, `CLOSE_QUESTION`, `NEXT_QUESTION`, `FINISH`. Выход модератора не останавливает проведение; продолжить управление может другой текущий moderator. Кнопка Continue закрывает локальный feedback, а не переводит весь звонок к следующему вопросу.
+
+| Режим | Правило времени |
+|---|---|
+| `MANUAL` | Автоматического deadline нет; переходы выполняет модератор |
+| `GLOBAL` | Абсолютный срок всей викторины; ручное закрытие вопроса не останавливает общий таймер |
+| `QUESTION` | Срок текущего вопроса; по истечении автоматически открывается следующий, последний завершает викторину; ручное закрытие снимает срок вопроса |
+
+Время принятия определяется `QuizTime` через PostgreSQL `clock_timestamp()` **после захвата блокировок**. Ответ разрешён строго до deadline, а не по времени поступления HTTP или часам браузера. После downtime catch-up проходит просроченные переходы по исходной временной шкале, не продлевая сроки. Завершение звонка не подменяется командой `FINISH` с обычными итогами.
+
+## Ответы, статистика и приватность
+
+Поддерживаются single/multiple choice и вопросы без ключа правильности. При разрешённой замене учитывается последний принятый ответ. Повтор запроса не является новой редакцией ответа. Точное совпадение множества даёт `CORRECT`, частичное пересечение — `PARTIAL` без дробных баллов; без ключа — `UNGRADED`. Процент округляется half-up по открывавшимся graded-вопросам, включая пропущенные; `NOT_OPENED` и вопросы без ключа исключены из знаменателя.
+
+Политики показа: `AFTER_QUESTION` после общего закрытия вопроса, `AFTER_QUIZ` после `COMPLETED`, `NEVER` скрывает ключи, оценки и баллы обычному участнику. Moderator сохраняет привилегированный доступ. Participant projections не содержат чужих ответов, moderator aggregates или запрещённых ключей, включая JSON и события, а не только видимые элементы UI.
+
+Cohort — локальная бизнес-проекция Quiz. В него входят eligible speakers/moderators с dedup по stable subject. Пока вопрос открыт, добавляются поздние участники; уход не удаляет участника или ответ. Принятый ответ может подтвердить admission своего subject до очередного roster poll. После закрытия состав не дополняется задним числом. При recovery используются сохранённый cohort, freshness и basis; платформа не предоставляет исторический журнал membership или атомарный roster на момент закрытия.
+
+## Данные и конкурентность
+
+PostgreSQL — источник истины для подтверждённого состояния. Миграции V1–V5 сохраняются без переписывания:
+
+| Миграция | Назначение |
+|---|---|
+| V1 | Runtime schema |
+| V2 | Активации, membership snapshot и зашифрованные activation credentials |
+| V3 | `quiz_template`, `quiz`, `question`, `question_option`, `question_participant`, `answer`, `answer_selection`, `command_receipt` |
+| V4 | Наблюдение cohort/roster и freshness |
+| V5 | Recovery/lifecycle и retention |
+
+Уникальность answer задаётся парой question/subject. FK не позволяют выбрать вариант чужого вопроса. `command_receipt` привязан к requestId, activation, subject, операции и hash содержимого: тот же запрос возвращает исходный ACK, другое содержимое под тем же requestId — конфликт. Infrastructure 503 не сохраняется как окончательный отказ, поэтому допустим безопасный повтор после восстановления.
+
+Порядок блокировок: activation → quiz → question → answer. `expectedControlVersion` и `expectedAnswerRevision` предотвращают потерю конкурентных изменений. Внешние RPC и отправка SSE не выполняются под DB locks. Read projections используют согласованный `REPEATABLE_READ`; hints и audit переходов формируются после commit. Состояние не зависит от in-memory очереди ответов.
+
+## Обновления, ошибки и восстановление
+
+SSE передаёт invalidation hints, а не полный snapshot и не durable event log. Клиент подписывается перед синхронизацией, получает свежую REST projection, проверяет версии и повторяет синхронизацию после reconnect. Есть heartbeat, safety GET каждые 5 секунд и polling fallback с backoff от 1 секунды. Доступ проверяется как на REST, так и на соединении и во время жизни SSE.
+
+API возвращает безопасные ошибки `application/problem+json`, `no-store` и серверный correlation ID; точные DTO и коды находятся в [контрактах](../contracts/v1/). Ошибка авторизации закрывает privileged UI и потоки; конфликт версии требует повторного чтения; недоступность authority не превращается в разрешение. Нельзя повторять изменённую команду под прежним requestId.
+
+Одна реплика защищена PostgreSQL advisory fence. Потеря fence останавливает работу и приводит к 503; автоматического переизбрания нет. После restart durable активации восстанавливают SDK с ограниченными retries и generation guards. STOPPED tombstone защищает stop-before-activate. Readiness отражает локальные DB/Flyway/fence/Boot, а не доступность Meet; сбой зависимости не доказывает конец звонка.
+
+Lifecycle проверяется независимо от закрытой SDK subscription, включая собственные STOPPED активации. Только подтверждённый Meet `ENDED` задаёт retention anchor: известный `endedAt` либо первое подтверждение по часам БД. Через 24 часа удаляются runtime, ответы, receipts и credentials; room templates остаются. Неизвестный конец или outage задерживает очистку, а не разрешает удаление по возрасту.
+
+Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: обязательны Manager-exclusive private TLS listener и TCP ACL. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md).
+
+## Эксплуатационные ограничения
+
+Поддерживается одна реплика, без HA и multi-replica delivery. SSE не предоставляет replay history. Cohort ограничен подтверждёнными наблюдениями до закрытия. Production UI требует защищённый Meet context; demo доступен только в development-сборке через `?demo`.
+
+AC-020 подтверждён для одного звонка на 30 участников. Дополнительный профиль 10×30 сохраняет корректность, но не обеспечивает задержку до секунды; дальнейшая оптимизация этого профиля не входит в обязательный объём. Измерения и точность: [load-testing.md](load-testing.md). Границы очередей/пулов защищают ресурсы и не являются обещанием производительности на любом стенде.
