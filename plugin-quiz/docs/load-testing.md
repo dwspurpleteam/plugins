@@ -1,5 +1,21 @@
 # Нагрузочное тестирование Quiz
 
+## Актуальный обязательный профиль 1×30
+
+Runtime с JPA в авторинге и библиотеке: `3eca937f97dc9100de57c21499765fc8e1222e1e`, image digest `sha256:4ab22a8399c9432c204741e89bf26935955828134f87e26af36b782cfd9d5b05`. [Linux run 49296412673](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673), [platform job 151679469678](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673/job/151679469678), [численные результаты 16757445466](https://github.com/dwspurpleteam/plugins/actions/runs/49296412673/artifacts/16757445466). Полная сборка, воспроизводимость JAR, functional/security/extensibility, SIGKILL recovery и обязательный профиль — PASS. Остальные persistence-пути продолжают использовать JDBC; результат не означает завершения полного перехода на Hibernate.
+
+| Метрика, мс | До: JDBC | Сейчас: JPA авторинг/библиотека |
+|---|---:|---:|
+| Submit → ACK p50 / p95 / max | 332,6 / 723,6 / 802,1 | 442,2 / 942,7 / 1016,3 |
+| acceptedAt → moderator DOM, верхняя граница p50 / p95 / max | 189,7 / 456,7 / 686,2 | 242,4 / 601,5 / 858,8 |
+| Нижняя граница p95 / max | 416,5 / 582,3 | 553,9 / 669,2 |
+| Неопределённость p95 / max | 73,0 / 109,6 | 67,3 / 233,5 |
+| Verify p95 / max | 188,0 / 230,0 | 191,0 / 232,0 |
+
+Три волны, 90 принятых ответов и 90 точных receipt replays, 30 устойчивых SSE; ошибок и HTTP retries нет. Измеряемая фаза — 20,033 с; 522 verify requests (5,8 на уникальный ответ). p95 верхней границы DOM вырос на 31,7%, max — на 25,2%; цель ≤1 с сохранена. Оба измерения выполнены на native Linux runner с 4 vCPU и 16 759 431 168 байт RAM, но это отдельные прогоны, а не статистическая оценка эффекта ORM. Измеренный ACK max превышает секунду; AC-020 оценивает acceptedAt → DOM. Дополнительный профиль 10×30 для этого runtime не запускался.
+
+Локальный прогон Windows/Docker Desktop прошёл functional/security, SIGKILL recovery и deadlines, но профиль 1×30 завершился на assertion верхней границы DOM >1 с. Численный JSON не сохранился после cleanup harness; этот прогон не используется для сравнения с Linux baseline.
+
 ## Цель и критерии
 
 Испытания проверяют REQ-020/AC-020: обновление агрегатов модератору с целевой задержкой не более секунды, а также корректность подсчёта, идемпотентность, изоляцию и устойчивость SSE под нагрузкой (REQ-021–024, 030–033, 038). Проверяется полная цепочка Quiz → Meet → Redis/MongoDB/LiveKit/Manager, без положительного authorization cache или отключения revocation checks.
@@ -28,7 +44,7 @@
 | Компонент | Проверенная версия / исходники |
 |---|---|
 | Meet | `3f918195cabedca9ed178c34b5d305edadae1784` |
-| Quiz, последний 1×30 | `4e7a7757398c55bf369df673bfd9ed6ef8a65cf4` |
+| Quiz, baseline 1×30 | `4e7a7757398c55bf369df673bfd9ed6ef8a65cf4` |
 | Quiz, 10×30 | `01b236f63cb07208ea4c5334eb70389fc1309251` |
 | Plugin Manager | `612e028c43dcb23dad85f1f470306d19565dd0b9` |
 | Plugin Registry | `e70178151379e010d970d21a882c207998bdad10` |
@@ -38,7 +54,7 @@
 | Frontend SDK | build `27.1`, source `c05d5f44d7a03be8b3e7bfe707dcab94a580537e` |
 | JVM / приложение | Temurin 25 JRE, Spring Boot 4.1.1 |
 
-Образы с поздними test/doc commits содержат тот же проверенный `application.jar`: SHA-256 `ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282`. Deployment runtime Quiz закреплён на `a5d667bf16c1f4228a5131a73f5739840063bbe9`, digest `sha256:e8d9991a7065c5f892b73b50c7dc1873c24d45981839901de3bfe6625f0bd69d`. Точные source/package/image pins: [integration-pins.json](../contracts/v1/integration-pins.json). В нём сохранён первый успешный 1×30 run; ниже приведён более поздний подтверждённый повтор. Копировать текущий HEAD вместо закреплённых refs для исторического воспроизведения нельзя.
+Baseline JDBC использовал `application.jar` SHA-256 `ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282`. Актуальный опубликованный JAR: SHA-256 `73e2a56522d28d4547ad0b08625dfd2a3281b69104777b422d83378788d4f3ae`, runtime `3eca937`. Точные актуальные source/package/image pins и результаты приёмки: [integration-pins.json](../contracts/v1/integration-pins.json). Для воспроизведения baseline следует использовать указанные в его таблице refs.
 
 ## Воспроизведение
 
@@ -55,7 +71,7 @@ python3 scripts/platform-smoke.py \
   --deployer ../../deployer \
   --meet /tmp/quiz-client-assets \
   --streamapi ../../streamapi \
-  --quiz-image ghcr.io/dwspurpleteam/quiz:4e7a7757398c55bf369df673bfd9ed6ef8a65cf4 \
+  --quiz-image ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e \
   --keep --load
 ```
 
@@ -91,7 +107,7 @@ Aggregate latency измеряется до изменения **настоящ�
 
 Погрешность — разность верхней и нижней границ. При 300 участниках задержка observer резко увеличивается, поэтому широкая верхняя граница не является точным значением задержки приложения. Приводятся только валидные causal bounds. Ранние local offset-calibrated/wall-clock показатели в итоговую приёмку не включены. В JSON есть дополнительные raw и snapshot-request diagnostics; они не заменяют эту метрику. В частности, snapshot request bound включает дополнительную авторизацию и не сравнивается напрямую с секундным AC-020.
 
-## Метрики и результаты
+## Базовые метрики JDBC
 
 Все значения задержек — миллисекунды; квантили скопированы из JSON отчётов с округлением до 0,1 мс. `verify` — время реального HTTP verify на приватном proxy, включая authority; число verify включает фоновые polls/SSE и receipt replays. Amplification — verify requests / уникальные ответы за измеряемый интервал, а не число RPC строго на один submit. Percentiles границ вычисляются отдельно, их нельзя попарно вычитать как индивидуальные samples.
 

@@ -4,10 +4,17 @@ import jakarta.persistence.EntityManager;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
-import org.springframework.orm.jpa.*;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
-import ru.itmo.plugins.quiz.persistence.*;
+import ru.itmo.plugins.quiz.persistence.OptionRepository;
+import ru.itmo.plugins.quiz.persistence.PostgresClock;
+import ru.itmo.plugins.quiz.persistence.QuestionRepository;
+import ru.itmo.plugins.quiz.persistence.QuizAuthoringStore;
+import ru.itmo.plugins.quiz.persistence.QuizRepository;
+import ru.itmo.plugins.quiz.persistence.QuizTemplateRepository;
 
 /** Uses the same JPA transaction manager for ORM and test JDBC assertions. */
 public final class JpaPersistenceFixture implements AutoCloseable {

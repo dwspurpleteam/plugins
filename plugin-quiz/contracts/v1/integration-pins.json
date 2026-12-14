@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-13",
+  "checkedAt": "2026-12-14",
   "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
-  "source": "Runtime a5d667b jar matches final functional candidate; AC020 one-call30 PASS in49144115903 (image1a2d5be); supplemental300 users exceed1s. No production deployment.",
+  "source": "JPA authoring/library runtime; remaining persistence paths use JDBC. Native Linux check, reproducible jar, real platform and mandatory 1x30 PASS in run 49296412673. No production deployment.",
   "repositories": {
     "openvidu-meet": {
       "ref": "dev",
@@ -65,7 +65,7 @@
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
     "attendance": "ghcr.io/dwspurpleteam/attendance:8c6a86c7decece64778d5187e125b12b69b4e1b8",
     "postgresql": "postgres:17.7-alpine",
-    "quiz": "ghcr.io/dwspurpleteam/quiz:a5d667bf16c1f4228a5131a73f5739840063bbe9"
+    "quiz": "ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e"
   },
   "implementations": {
     "meetSecureHost": {
@@ -86,7 +86,7 @@
     },
     "deployerQuiz": {
       "ref": "feature/42/quiz-deployment",
-      "commit": "50c406f1fcc99965990e60d186f9d65ddf6e2ec6",
+      "commit": "91c5a5809bec45e40f9b821d943eb03719496966",
       "enabled": false
     }
   },
@@ -97,17 +97,17 @@
   },
   "runtimeImageBase": "eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a",
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
-  "quizImageDigest": "sha256:e8d9991a7065c5f892b73b50c7dc1873c24d45981839901de3bfe6625f0bd69d",
+  "quizImageDigest": "sha256:4ab22a8399c9432c204741e89bf26935955828134f87e26af36b782cfd9d5b05",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
   "meetImageDigest": "sha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2",
   "acceptance": {
-    "run": 49144115903,
-    "job": 151176910041,
+    "run": 49296412673,
+    "job": 151679469678,
     "profile": "1x30",
     "status": "PASS",
-    "aggregateUpperP95Millis": 524,
-    "aggregateUpperMaxMillis": 778,
-    "testedImage": "ghcr.io/dwspurpleteam/quiz:1a2d5be9399994fa8b89411aa4648b5afc66a289",
-    "productionSourcesUnchangedSince": "2624c4085834d4f7c38f0a4f2d00c54c33daceb3"
+    "aggregateUpperP95Millis": 601.5,
+    "aggregateUpperMaxMillis": 858.8,
+    "testedImage": "ghcr.io/dwspurpleteam/quiz:3eca937f97dc9100de57c21499765fc8e1222e1e",
+    "productionSourcesUnchangedSince": "3eca937f97dc9100de57c21499765fc8e1222e1e"
   }
 }

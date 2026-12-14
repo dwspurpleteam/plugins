@@ -13,7 +13,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import ru.itmo.plugins.quiz.domain.QuizDefinition;
-import ru.itmo.plugins.quiz.domain.QuizDefinition.*;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.ChoiceType;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.Option;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.Question;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.RevealPolicy;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.Rules;
+import ru.itmo.plugins.quiz.domain.QuizDefinition.TimerMode;
 
 @Tag("postgres")
 class JpaAuthoringPostgresTest {
