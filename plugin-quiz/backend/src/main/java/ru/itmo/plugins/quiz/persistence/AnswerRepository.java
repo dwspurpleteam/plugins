@@ -20,10 +20,12 @@ public interface AnswerRepository extends JpaRepository<AnswerEntity, AnswerId> 
   Optional<AnswerView> lock(UUID question, String subject);
 
   @Query(
-      "select new ru.itmo.plugins.quiz.persistence.AnswerView(a.questionId,a.revision,a.acceptedAt)"
-          + " from AnswerEntity a,QuestionEntity q where a.questionId=q.id and q.quizId=:quiz and"
-          + " a.subjectId=:subject")
-  List<AnswerView> own(UUID quiz, String subject);
+      "select new ru.itmo.plugins.quiz.persistence.OwnAnswerSelection("
+          + "a.questionId,a.revision,a.acceptedAt,s.optionId) from AnswerEntity a"
+          + " join QuestionEntity q on a.questionId=q.id left join SelectionEntity s"
+          + " on s.questionId=a.questionId and s.subjectId=a.subjectId"
+          + " where q.quizId=:quiz and a.subjectId=:subject order by a.questionId,s.optionId")
+  List<OwnAnswerSelection> own(UUID quiz, String subject);
 
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(

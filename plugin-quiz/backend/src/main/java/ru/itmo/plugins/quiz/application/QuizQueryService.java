@@ -253,18 +253,17 @@ public final class QuizQueryService {
           .computeIfAbsent(option.questionId(), ignored -> new ArrayList<>())
           .add(option.row());
     var selected = new HashMap<UUID, List<String>>();
-    for (var selection : selections.own(quiz, principal.subjectId()))
-      selected
-          .computeIfAbsent(selection.questionId(), ignored -> new ArrayList<>())
-          .add(selection.optionId().toString());
-    for (var answer : answers.own(quiz, principal.subjectId()))
+    for (var answer : answers.own(quiz, principal.subjectId())) {
+      var options = selected.computeIfAbsent(answer.questionId(), ignored -> new ArrayList<>());
+      if (answer.optionId() != null) options.add(answer.optionId().toString());
       c.answers.put(
           answer.questionId(),
           new OwnAnswer(
               answer.questionId().toString(),
-              selected.getOrDefault(answer.questionId(), List.of()),
+              options,
               answer.revision(),
               answer.acceptedAt().toString()));
+    }
     if (moderator(principal)) {
       for (var count : statistics.counts(quiz)) c.counts.put(count.getId(), count.row());
       for (var count : selections.votes(quiz))

@@ -185,27 +185,26 @@ public final class NotificationHub implements SmartLifecycle {
         s.close();
         return;
       }
-      ending |= "STOPPED".equals(row.getStatus());
+      ending |= "STOPPED".equals(row.status());
       String type =
           ending
               ? "activation.ended"
               : initial ? "sync.required" : changed ? "state.changed" : "heartbeat";
       var data = new HashMap<String, Object>();
-      long control =
-          row.getControlVersion() == null ? 0 : ((Number) row.getControlVersion()).longValue();
+      long control = row.controlVersion() == null ? 0 : row.controlVersion();
       String eventId = s.id + ":" + s.sequence.incrementAndGet();
       data.put("schemaVersion", 1);
       data.put("eventId", eventId);
       data.put("type", type);
       data.put("activationId", s.principal.activationId().toString());
-      data.put("quizId", row.getId() == null ? null : row.getId().toString());
+      data.put("quizId", row.id() == null ? null : row.id().toString());
       data.put("serverTime", Instant.now().toString());
       if (s.principal.permissions().contains("quiz:manage")) {
-        data.put("stateVersion", row.getStateVersion() == null ? 0 : row.getStateVersion());
+        data.put("stateVersion", row.stateVersion() == null ? 0 : row.stateVersion());
         data.put("controlVersion", control);
       } else
         data.put(
-            "viewVersion", Map.of("controlVersion", control, "answerRevision", row.getRevision()));
+            "viewVersion", Map.of("controlVersion", control, "answerRevision", row.revision()));
       data.put(
           "reason",
           ending

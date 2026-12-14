@@ -2,14 +2,5 @@ package ru.itmo.plugins.quiz.persistence;
 
 import java.util.UUID;
 
-public interface StreamVersion {
-  String getStatus();
-
-  UUID getId();
-
-  Long getControlVersion();
-
-  Long getStateVersion();
-
-  long getRevision();
-}
+public record StreamVersion(
+    String status, UUID id, Long controlVersion, Long stateVersion, long revision) {}

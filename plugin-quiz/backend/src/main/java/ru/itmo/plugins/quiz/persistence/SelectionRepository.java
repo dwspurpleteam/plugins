@@ -14,12 +14,6 @@ public interface SelectionRepository extends JpaRepository<SelectionEntity, Sele
   int remove(UUID question, String subject);
 
   @Query(
-      "select new ru.itmo.plugins.quiz.persistence.SelectionView(s.questionId,s.optionId) from"
-          + " SelectionEntity s,QuestionEntity q where s.questionId=q.id and q.quizId=:quiz and"
-          + " s.subjectId=:subject order by s.optionId")
-  List<SelectionView> own(UUID quiz, String subject);
-
-  @Query(
       "select new ru.itmo.plugins.quiz.persistence.OptionVotes(s.optionId,count(s)) from"
           + " SelectionEntity s,QuestionEntity q where s.questionId=q.id and q.quizId=:quiz group"
           + " by s.optionId")

@@ -211,7 +211,7 @@ class JpaRuntimePostgresTest {
               assertEquals("55P03", locked.getSQLState());
             });
         var version = p.streams.version(activation, "call", "room", "s0").orElseThrow();
-        assertEquals(2, version.getRevision());
+        assertEquals(2, version.revision());
         var counts =
             p.statistics.counts(quiz).stream()
                 .filter(c -> c.getId().equals(question))
@@ -236,7 +236,7 @@ class JpaRuntimePostgresTest {
                 timers);
         statistics.clear();
         assertInstanceOf(QuizViews.ModeratorSnapshot.class, queries.state(principal, quiz));
-        assertEquals(11, statistics.getPrepareStatementCount());
+        assertEquals(10, statistics.getPrepareStatementCount());
         assertEquals(0, statistics.getEntityLoadCount());
         statistics.clear();
         assertEquals(
