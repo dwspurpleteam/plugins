@@ -86,7 +86,7 @@ public final class QuizCommandService {
           } else {
             if (!"RUNNING".equals(row.get("state")) || current == null)
               return CommandReceiptStore.Outcome.rejected("QUIZ_NOT_RUNNING");
-            var question = questions.lock(current, quiz).orElseThrow().snapshot().row();
+            var question = decision.question();
             if ("CLOSE_QUESTION".equals(type)) {
               if (!"OPEN".equals(question.get("state")))
                 return CommandReceiptStore.Outcome.rejected("QUESTION_NOT_OPEN");

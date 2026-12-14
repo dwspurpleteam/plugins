@@ -103,19 +103,26 @@ class JpaRuntimePostgresTest {
         p.transactions.executeWithoutResult(
             status -> {
               p.activations.lockBinding(activation).orElseThrow();
-              var locked =
-                  assertThrows(
-                      java.sql.SQLException.class,
-                      () -> {
-                        try (var connection = source.getConnection();
-                            var statement =
-                                connection.prepareStatement(
-                                    "select id from activation where id=? for update nowait")) {
-                          statement.setObject(1, activation);
-                          statement.executeQuery();
-                        }
-                      });
-              assertEquals("55P03", locked.getSQLState());
+              p.quizzes.lockSnapshot(quiz, activation).orElseThrow();
+              p.questions.lockSnapshot(question, quiz).orElseThrow();
+              for (var entry :
+                  Map.of("activation", activation, "quiz", quiz, "question", question).entrySet()) {
+                var locked =
+                    assertThrows(
+                        java.sql.SQLException.class,
+                        () -> {
+                          try (var connection = source.getConnection();
+                              var statement =
+                                  connection.prepareStatement(
+                                      "select id from "
+                                          + entry.getKey()
+                                          + " where id=? for update nowait")) {
+                            statement.setObject(1, entry.getValue());
+                            statement.executeQuery();
+                          }
+                        });
+                assertEquals("55P03", locked.getSQLState());
+              }
             });
         var receipts = new CommandReceiptStore(p.activations, p.receipts, p.transactions);
         var author = new QuizAuthoringService(p.authoring, p.transactions, receipts);
@@ -170,13 +177,13 @@ class JpaRuntimePostgresTest {
         statistics.setStatisticsEnabled(true);
         statistics.clear();
         var ack = answers.answer(principal, first);
-        assertEquals(13, statistics.getPrepareStatementCount());
+        assertEquals(11, statistics.getPrepareStatementCount());
         var replacement = new java.util.HashMap<>(first);
         replacement.put("requestId", UUID.randomUUID().toString());
         replacement.put("expectedAnswerRevision", 1);
         statistics.clear();
         var replaced = answers.answer(principal, replacement);
-        assertEquals(13, statistics.getPrepareStatementCount());
+        assertEquals(12, statistics.getPrepareStatementCount());
         assertEquals(2, ((Number) replaced.get("answerRevision")).intValue());
         assertEquals(ack.get("acceptedAt"), replaced.get("acceptedAt"));
         statistics.clear();
@@ -208,8 +215,8 @@ class JpaRuntimePostgresTest {
                 timers);
         statistics.clear();
         assertInstanceOf(QuizViews.ModeratorSnapshot.class, queries.state(principal, quiz));
-        assertEquals(12, statistics.getPrepareStatementCount());
-        assertEquals(2, statistics.getEntityLoadCount());
+        assertEquals(11, statistics.getPrepareStatementCount());
+        assertEquals(0, statistics.getEntityLoadCount());
         statistics.clear();
         assertEquals(
             30,

@@ -14,11 +14,13 @@ import org.springframework.data.jpa.repository.Query;
 public interface QuizRepository extends JpaRepository<QuizEntity, UUID> {
   long countByActivationIdAndStateIn(UUID activationId, Collection<String> states);
 
-  Optional<QuizEntity> findByIdAndActivationId(UUID id, UUID activationId);
-
   @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("select q from QuizEntity q where q.id = :id and q.activationId = :activationId")
-  Optional<QuizEntity> lock(UUID id, UUID activationId);
+  @Query(
+      "select new ru.itmo.plugins.quiz.persistence.QuizSnapshot(q.id, q.activationId, q.title,"
+          + " q.state, q.currentQuestionId, q.timerMode, q.seconds, q.allowChange, q.reveal,"
+          + " q.quizDeadline, q.controlVersion, q.stateVersion, q.endReason) from QuizEntity q"
+          + " where q.id=:id and q.activationId=:activation")
+  Optional<QuizSnapshot> lockSnapshot(UUID id, UUID activation);
 
   @Query(
       "select new ru.itmo.plugins.quiz.persistence.QuizSnapshot(q.id, q.activationId, q.title,"
@@ -36,9 +38,11 @@ public interface QuizRepository extends JpaRepository<QuizEntity, UUID> {
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
-      "select q from QuizEntity q where q.activationId=:activation and q.state='RUNNING' order by"
+      "select new"
+          + " ru.itmo.plugins.quiz.persistence.QuizSnapshot(q.id,q.activationId,q.title,q.state,q.currentQuestionId,q.timerMode,q.seconds,q.allowChange,q.reveal,q.quizDeadline,q.controlVersion,q.stateVersion,q.endReason)"
+          + " from QuizEntity q where q.activationId=:activation and q.state='RUNNING' order by"
           + " q.id")
-  List<QuizEntity> lockRunning(UUID activation);
+  List<QuizSnapshot> lockRunningSnapshots(UUID activation);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(

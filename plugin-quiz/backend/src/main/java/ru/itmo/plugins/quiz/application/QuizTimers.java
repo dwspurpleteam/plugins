@@ -15,7 +15,7 @@ import ru.itmo.plugins.quiz.realtime.MutationNotice;
 
 /** One deadline algorithm for worker, request guards, reads and roster reconciliation. */
 public final class QuizTimers {
-  public record Decision(Map<String, Object> quiz, Instant time) {}
+  public record Decision(Map<String, Object> quiz, Instant time, Map<String, Object> question) {}
 
   private final ActivationRepository activations;
   private final QuizRepository quizzes;
@@ -78,13 +78,13 @@ public final class QuizTimers {
 
   /** Caller holds activation lock. Never apply fresh roster before this historical progression. */
   public void catchUpWithinActivation(UUID activation) {
-    var ids = quizzes.lockRunning(activation).stream().map(q -> q.id).toList();
-    for (var id : ids) advanceLocked(activation, id);
+    for (var quiz : quizzes.lockRunningSnapshots(activation))
+      advanceQuizLocked(activation, quiz.id(), quiz.row());
   }
 
   public Decision advanceLocked(UUID activation, UUID quiz) {
     if (!fence.getAsBoolean()) throw new QuizFailure(503, "RUNTIME_UNAVAILABLE");
-    var row = quizzes.lock(quiz, activation).orElseThrow().snapshot().row();
+    var row = quizzes.lockSnapshot(quiz, activation).orElseThrow().row();
     return advanceQuizLocked(activation, quiz, row);
   }
 
@@ -130,7 +130,7 @@ public final class QuizTimers {
               true);
           bump(quiz);
           transitions++;
-          current = questions.lock(next.getFirst().id, quiz).orElseThrow().snapshot().row();
+          current = questions.lockSnapshot(next.getFirst().id, quiz).orElseThrow().row();
           if (transitions > 1000) throw new QuizFailure(503, "INVALID_TIMER_STATE");
         }
       }
@@ -139,16 +139,17 @@ public final class QuizTimers {
       MutationNotice.afterCommit(notifications, new MutationNotice(activation, null, false, false));
     // With no transition, the locked snapshot remains current for this activation transaction.
     return new Decision(
-        transitions == 0 ? row : quizzes.snapshot(quiz, activation).orElseThrow().row(), decision);
+        transitions == 0 ? row : quizzes.snapshot(quiz, activation).orElseThrow().row(),
+        decision,
+        current);
   }
 
   private Map<String, Object> question(Map<String, Object> quiz) {
     return quiz.get("current_question_id") == null
         ? null
         : questions
-            .lock((UUID) quiz.get("current_question_id"), (UUID) quiz.get("id"))
+            .lockSnapshot((UUID) quiz.get("current_question_id"), (UUID) quiz.get("id"))
             .orElseThrow()
-            .snapshot()
             .row();
   }
 

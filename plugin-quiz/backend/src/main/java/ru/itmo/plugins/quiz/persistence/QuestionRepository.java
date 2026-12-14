@@ -23,8 +23,12 @@ public interface QuestionRepository extends JpaRepository<QuestionEntity, UUID> 
   int deleteDefinition(UUID quiz);
 
   @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-  @Query("select q from QuestionEntity q where q.id=:id and q.quizId=:quiz")
-  Optional<QuestionEntity> lock(UUID id, UUID quiz);
+  @Query(
+      "select new ru.itmo.plugins.quiz.persistence.QuestionSnapshot(q.id, q.quizId, q.ordinal,"
+          + " q.text, q.choiceType, q.state, q.openedAt, q.closedAt, q.deadline, q.closeReason,"
+          + " q.cohortBasis, q.cohortObservedAt) from QuestionEntity q where q.id=:id and"
+          + " q.quizId=:quiz")
+  Optional<QuestionSnapshot> lockSnapshot(UUID id, UUID quiz);
 
   @Query(
       "select new ru.itmo.plugins.quiz.persistence.QuestionSnapshot(q.id, q.quizId, q.ordinal,"

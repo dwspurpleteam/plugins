@@ -144,10 +144,10 @@ public class QuizAuthoringStore {
   }
 
   public Map<String, Object> quiz(UUID id, UUID activation, boolean lock) {
-    var entity =
-        (lock ? quizzes.lock(id, activation) : quizzes.findByIdAndActivationId(id, activation))
+    var snapshot =
+        (lock ? quizzes.lockSnapshot(id, activation) : quizzes.snapshot(id, activation))
             .orElseThrow(() -> new QuizFailure(404, "QUIZ_NOT_FOUND"));
-    var row = entity.snapshot().row();
+    var row = snapshot.row();
     entities.clear();
     return row;
   }

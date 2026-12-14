@@ -63,20 +63,4 @@ public class QuestionEntity implements org.springframework.data.domain.Persistab
   private void persisted() {
     newEntity = false;
   }
-
-  public QuestionSnapshot snapshot() {
-    return new QuestionSnapshot(
-        id,
-        quizId,
-        ordinal,
-        text,
-        choiceType,
-        state,
-        openedAt,
-        closedAt,
-        deadline,
-        closeReason,
-        cohortBasis,
-        cohortObservedAt);
-  }
 }

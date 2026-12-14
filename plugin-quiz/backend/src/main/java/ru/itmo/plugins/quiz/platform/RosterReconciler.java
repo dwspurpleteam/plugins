@@ -136,7 +136,7 @@ public final class RosterReconciler {
           memberRepository.saveAllAndFlush(updated);
           activations.roster(
               activationId, snapshot.roomId(), snapshot.version(), snapshot.capturedAt());
-          quizzes.lockRunning(activationId);
+          quizzes.lockRunningSnapshots(activationId);
           int admitted = cohorts.reconcile(activationId);
           if (admitted > 0) quizzes.cohortChanged(activationId);
           ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(

@@ -80,7 +80,7 @@ public final class AnswerService {
                     ? "QUESTION_CLOSED"
                     : "QUESTION_MISMATCH");
           }
-          var questionRow = questions.lock(question, quiz).orElseThrow().snapshot().row();
+          var questionRow = decision.question();
           var now = decision.time();
           if (!"OPEN".equals(questionRow.get("state"))
               || (questionRow.get("deadline") instanceof java.time.Instant deadline
@@ -112,7 +112,8 @@ public final class AnswerService {
             throw new org.springframework.orm.ObjectOptimisticLockingFailureException(
                 AnswerEntity.class, previous.getId());
           }
-          selections.remove(question, principal.subjectId());
+          // A new parent cannot have selections: the existing FK enforces this invariant.
+          if (previous != null) selections.remove(question, principal.subjectId());
           var selected =
               options.stream()
                   .map(
