@@ -2,9 +2,14 @@ package ru.itmo.plugins.quiz.platform;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
 import java.nio.file.*;
 import java.time.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
@@ -13,7 +18,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import ru.itmo.plugins.quiz.JpaPersistenceFixture;
-import ru.itmo.plugins.quiz.application.*;
+import ru.itmo.plugins.quiz.application.AnswerService;
+import ru.itmo.plugins.quiz.application.CommandReceiptStore;
+import ru.itmo.plugins.quiz.application.QuizAuthoringService;
+import ru.itmo.plugins.quiz.application.QuizCommandService;
+import ru.itmo.plugins.quiz.application.QuizTimers;
+import ru.itmo.plugins.quiz.application.TemplateService;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.runtime.SingletonFence;
 
@@ -36,7 +46,9 @@ class LifecycleMaintenancePostgresTest {
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var store =
           new ActivationCredentialStore(new QuizProperties.Encryption("key", Map.of("key", key)))) {
-        var activations = new ActivationService(jdbc, tx, store);
+        var activations =
+            new ActivationService(
+                persistence.activations, persistence.lifecycle, persistence.clock, tx, store);
         UUID active = UUID.randomUUID();
         var state = activations.prepare(active, "live-call", "1", "local", "secret", Map.of());
         activations.connected(active, state.generation());
@@ -56,8 +68,18 @@ class LifecycleMaintenancePostgresTest {
         var clock = new AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));
         var notices = new ArrayList<ru.itmo.plugins.quiz.realtime.MutationNotice>();
         var closed = new ArrayList<UUID>();
-        var receipts = new CommandReceiptStore(jdbc, tx);
-        var timers = new QuizTimers(jdbc, tx, clock::get, notices::add, () -> true);
+        var receipts = new CommandReceiptStore(persistence.activations, persistence.receipts, tx);
+        var timers =
+            new QuizTimers(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                persistence.cohorts,
+                persistence.audit,
+                tx,
+                clock::get,
+                notices::add,
+                () -> true);
         var author = new QuizAuthoringService(persistence.authoring, tx, receipts);
         var question =
             Map.of(
@@ -84,7 +106,13 @@ class LifecycleMaintenancePostgresTest {
                                 "definition",
                                 definition))
                         .get("quizId"));
-        new QuizCommandService(jdbc, receipts, author, timers)
+        new QuizCommandService(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                receipts,
+                author,
+                timers)
             .command(
                 principal,
                 Map.of(
@@ -116,7 +144,17 @@ class LifecycleMaintenancePostgresTest {
                 List.of(o.toString()),
                 "expectedAnswerRevision",
                 0);
-        new AnswerService(jdbc, receipts, author, timers).answer(principal, answerRequest);
+        new AnswerService(
+                persistence.questions,
+                persistence.options,
+                persistence.answers,
+                persistence.selections,
+                persistence.cohorts,
+                persistence.quizzes,
+                receipts,
+                author,
+                timers)
+            .answer(principal, answerRequest);
         new TemplateService(persistence.templates, persistence.clock, tx, receipts)
             .create(
                 principal,
@@ -134,7 +172,14 @@ class LifecycleMaintenancePostgresTest {
         when(fence.isRunning()).thenReturn(true);
         var maintenance =
             new CallLifecycleMaintenance(
-                jdbc, tx, meet, clock::get, fence, notices::add, closed::add);
+                persistence.activations,
+                persistence.lifecycle,
+                tx,
+                meet,
+                clock::get,
+                fence,
+                notices::add,
+                closed::add);
         when(meet.lifecycle(active, "live-call", "room"))
             .thenReturn(
                 new MeetContextClient.Lifecycle("room", "live-call", "ACTIVE", clock.get(), null));
@@ -165,10 +210,18 @@ class LifecycleMaintenancePostgresTest {
                 tombstone));
         clock.set(clock.get().plusSeconds(60));
         assertTrue(maintenance.due(32).contains(tombstone));
-                // Recreate coordinator, proving that STOPPED polling is based on durable rows rather than SDK memory.
-                var restarted =
+        // Recreate coordinator, proving that STOPPED polling is based on durable rows rather than
+        // SDK memory.
+        var restarted =
             new CallLifecycleMaintenance(
-                jdbc, tx, meet, clock::get, fence, notices::add, closed::add);
+                persistence.activations,
+                persistence.lifecycle,
+                tx,
+                meet,
+                clock::get,
+                fence,
+                notices::add,
+                closed::add);
         doReturn(
                 new MeetContextClient.Lifecycle(
                     null, "unknown-room", "ENDED", clock.get().minus(Duration.ofDays(2)), null))

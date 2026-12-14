@@ -1,6 +1,7 @@
 package ru.itmo.plugins.quiz.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -16,7 +17,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import ru.itmo.plugins.quiz.JpaPersistenceFixture;
-import ru.itmo.plugins.quiz.application.*;
+import ru.itmo.plugins.quiz.application.AnswerService;
+import ru.itmo.plugins.quiz.application.CommandReceiptStore;
+import ru.itmo.plugins.quiz.application.QuizAuthoringService;
+import ru.itmo.plugins.quiz.application.QuizCommandService;
+import ru.itmo.plugins.quiz.application.QuizFailure;
+import ru.itmo.plugins.quiz.application.QuizTime;
+import ru.itmo.plugins.quiz.application.QuizTimers;
+import ru.itmo.plugins.quiz.application.TemplateService;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.platform.*;
 import tools.jackson.databind.json.JsonMapper;
@@ -37,14 +45,16 @@ class AuthoringPostgresTest {
       var jdbc = new JdbcTemplate(data);
       persistence = new JpaPersistenceFixture(data);
       var tx = persistence.transactions;
-      var receipts = new CommandReceiptStore(jdbc, tx);
+      var receipts = new CommandReceiptStore(persistence.activations, persistence.receipts, tx);
       var service = new QuizAuthoringService(persistence.authoring, tx, receipts);
       UUID activation = UUID.randomUUID();
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var credentials =
           new ActivationCredentialStore(new QuizProperties.Encryption("key", Map.of("key", key)))) {
-        var activations = new ActivationService(jdbc, tx, credentials);
+        var activations =
+            new ActivationService(
+                persistence.activations, persistence.lifecycle, persistence.clock, tx, credentials);
         var state = activations.prepare(activation, "call", "1", "local", "secret", Map.of());
         activations.connected(activation, state.generation());
         var principal =
@@ -140,7 +150,9 @@ class AuthoringPostgresTest {
             "UPDATE quiz SET state='COMPLETED',completed_at=clock_timestamp() WHERE id=?", quiz);
         UUID template = UUID.randomUUID();
         jdbc.update(
-            "INSERT INTO quiz_template(id,room_id,state,title,definition_json,version,created_by,updated_by) VALUES (?,'room','READY','Quiz',?::jsonb,7,'s','s')",
+            "INSERT INTO"
+                + " quiz_template(id,room_id,state,title,definition_json,version,created_by,updated_by)"
+                + " VALUES (?,'room','READY','Quiz',?::jsonb,7,'s','s')",
             template,
             JsonMapper.builder().build().writeValueAsString(definition.get("definition")));
         var copyRequest =
@@ -238,8 +250,25 @@ class AuthoringPostgresTest {
         assertEquals(true, library.delete(principal, shared, deletion).get("deleted"));
         assertEquals(exported, service.export(principal, copy));
 
-        var timers = new QuizTimers(jdbc, tx, QuizTime.postgres(jdbc), ignored -> {}, () -> true);
-        var commands = new QuizCommandService(jdbc, receipts, service, timers);
+        var timers =
+            new QuizTimers(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                persistence.cohorts,
+                persistence.audit,
+                tx,
+                QuizTime.postgres(persistence.clock),
+                ignored -> {},
+                () -> true);
+        var commands =
+            new QuizCommandService(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                receipts,
+                service,
+                timers);
         var start =
             Map.<String, Object>of(
                 "requestId",
@@ -260,7 +289,17 @@ class AuthoringPostgresTest {
                 "SELECT id FROM question_option WHERE question_id=? ORDER BY ordinal LIMIT 1",
                 UUID.class,
                 current);
-        var answers = new AnswerService(jdbc, receipts, service, timers);
+        var answers =
+            new AnswerService(
+                persistence.questions,
+                persistence.options,
+                persistence.answers,
+                persistence.selections,
+                persistence.cohorts,
+                persistence.quizzes,
+                receipts,
+                service,
+                timers);
         var answerRequest =
             Map.<String, Object>of(
                 "requestId",
@@ -624,8 +663,12 @@ class AuthoringPostgresTest {
                   "expectedControlVersion",
                   2));
         }
-                // Retry from a newly constructed service on the same DB returns the original receipt.
-                var restarted = new QuizAuthoringService(persistence.authoring, tx, new CommandReceiptStore(jdbc, tx));
+        // Retry from a newly constructed service on the same DB returns the original receipt.
+        var restarted =
+            new QuizAuthoringService(
+                persistence.authoring,
+                tx,
+                new CommandReceiptStore(persistence.activations, persistence.receipts, tx));
         assertEquals(created, restarted.create(principal, create));
       }
     }

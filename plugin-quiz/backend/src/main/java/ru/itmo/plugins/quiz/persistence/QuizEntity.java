@@ -84,4 +84,21 @@ public class QuizEntity implements org.springframework.data.domain.Persistable<U
   private void persisted() {
     newEntity = false;
   }
+
+  public QuizSnapshot snapshot() {
+    return new QuizSnapshot(
+        id,
+        activationId,
+        title,
+        state,
+        currentQuestionId,
+        timerMode,
+        seconds,
+        allowChange,
+        reveal,
+        quizDeadline,
+        controlVersion,
+        stateVersion,
+        endReason);
+  }
 }

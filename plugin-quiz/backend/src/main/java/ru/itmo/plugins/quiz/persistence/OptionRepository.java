@@ -15,4 +15,13 @@ public interface OptionRepository extends JpaRepository<OptionEntity, UUID> {
       where q.id = o.questionId and q.quizId = :quiz order by o.ordinal
       """)
   List<OptionDefinitionRow> definition(UUID quiz);
+
+  @Query("select o.id from OptionEntity o where o.questionId=:question")
+  List<UUID> ids(UUID question);
+
+  @Query(
+      "select new ru.itmo.plugins.quiz.persistence.OptionSnapshot(o.id, o.questionId, o.text,"
+          + " o.correct) from OptionEntity o,QuestionEntity q where o.questionId=q.id and"
+          + " q.quizId=:quiz order by o.ordinal")
+  List<OptionSnapshot> snapshots(UUID quiz);
 }

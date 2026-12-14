@@ -2,14 +2,16 @@ package ru.itmo.plugins.quiz.application;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import java.time.Instant;
-import java.util.*;
+
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.*;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 
@@ -24,12 +26,10 @@ class QuizAuditTest {
         quiz = UUID.randomUUID(),
         question = UUID.randomUUID(),
         request = UUID.randomUUID();
-    var jdbc = mock(JdbcTemplate.class);
-    when(jdbc.queryForMap(anyString(), eq(quiz)))
-        .thenReturn(Map.of("activation_id", activation, "call_id", "RM_audit", "quiz_id", quiz));
+    var binding = new ru.itmo.plugins.quiz.persistence.AuditBinding(activation, "RM_audit", quiz);
     try {
       TransactionSynchronizationManager.initSynchronization();
-      QuizAudit.afterCommit(jdbc, quiz, question, "QUESTION_CLOSED", "DEADLINE");
+      QuizAudit.afterCommit(binding, question, "QUESTION_CLOSED", "DEADLINE");
       assertTrue(captured.list.isEmpty());
       var pending = TransactionSynchronizationManager.getSynchronizations();
       TransactionSynchronizationManager.clearSynchronization();
@@ -37,7 +37,7 @@ class QuizAuditTest {
       assertEquals(1, captured.list.size());
       assertTrue(captured.list.getFirst().getFormattedMessage().contains(question.toString()));
       TransactionSynchronizationManager.initSynchronization();
-      QuizAudit.afterCommit(jdbc, quiz, question, "QUESTION_CLOSED", "DEADLINE");
+      QuizAudit.afterCommit(binding, question, "QUESTION_CLOSED", "DEADLINE");
       var rolledBack = TransactionSynchronizationManager.getSynchronizations();
       TransactionSynchronizationManager.clearSynchronization();
       rolledBack.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));

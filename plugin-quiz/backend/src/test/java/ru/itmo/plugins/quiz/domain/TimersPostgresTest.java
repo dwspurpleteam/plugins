@@ -2,9 +2,13 @@ package ru.itmo.plugins.quiz.domain;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
 import java.nio.file.*;
 import java.time.*;
-import java.util.*;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.flywaydb.core.Flyway;
@@ -14,7 +18,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import ru.itmo.plugins.quiz.JpaPersistenceFixture;
-import ru.itmo.plugins.quiz.application.*;
+import ru.itmo.plugins.quiz.application.AnswerService;
+import ru.itmo.plugins.quiz.application.CommandReceiptStore;
+import ru.itmo.plugins.quiz.application.QuizAuthoringService;
+import ru.itmo.plugins.quiz.application.QuizCommandService;
+import ru.itmo.plugins.quiz.application.QuizFailure;
+import ru.itmo.plugins.quiz.application.QuizQueryService;
+import ru.itmo.plugins.quiz.application.QuizTimers;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 import ru.itmo.plugins.quiz.platform.*;
 import ru.itmo.plugins.quiz.realtime.MutationNotice;
@@ -38,7 +48,9 @@ class TimersPostgresTest {
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var store =
           new ActivationCredentialStore(new QuizProperties.Encryption("key", Map.of("key", key)))) {
-        var activations = new ActivationService(jdbc, tx, store);
+        var activations =
+            new ActivationService(
+                persistence.activations, persistence.lifecycle, persistence.clock, tx, store);
         UUID activation = UUID.randomUUID();
         var state = activations.prepare(activation, "call", "1", "local", "secret", Map.of());
         activations.connected(activation, state.generation());
@@ -58,12 +70,51 @@ class TimersPostgresTest {
         Instant start = Instant.parse("2026-01-01T00:00:00Z");
         var clock = new AtomicReference<>(start);
         var notices = new CopyOnWriteArrayList<MutationNotice>();
-        var timers = new QuizTimers(jdbc, tx, clock::get, notices::add, () -> true);
-        var receipts = new CommandReceiptStore(jdbc, tx, notices::add);
+        var timers =
+            new QuizTimers(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                persistence.cohorts,
+                persistence.audit,
+                tx,
+                clock::get,
+                notices::add,
+                () -> true);
+        var receipts =
+            new CommandReceiptStore(
+                persistence.activations, persistence.receipts, tx, notices::add);
         var author = new QuizAuthoringService(persistence.authoring, tx, receipts);
-        var commands = new QuizCommandService(jdbc, receipts, author, timers);
-        var answers = new AnswerService(jdbc, receipts, author, timers);
-        var queries = new QuizQueryService(jdbc, tx, timers);
+        var commands =
+            new QuizCommandService(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                receipts,
+                author,
+                timers);
+        var answers =
+            new AnswerService(
+                persistence.questions,
+                persistence.options,
+                persistence.answers,
+                persistence.selections,
+                persistence.cohorts,
+                persistence.quizzes,
+                receipts,
+                author,
+                timers);
+        var queries =
+            new QuizQueryService(
+                persistence.activations,
+                persistence.quizzes,
+                persistence.questions,
+                persistence.options,
+                persistence.answers,
+                persistence.selections,
+                persistence.statistics,
+                tx,
+                timers);
         jdbc.update(
             "INSERT INTO activation_member VALUES (?,'subject','device','moderator',true,?)",
             activation,
@@ -143,7 +194,18 @@ class TimersPostgresTest {
                     List.of(
                         new MeetContextClient.Member("subject", "new-device", "moderator"),
                         new MeetContextClient.Member("new-join", "guest-device", "speaker"))));
-        new RosterReconciler(meet, jdbc, tx, fence, timers).reconcile(activation);
+        new RosterReconciler(
+                meet,
+                persistence.activations,
+                persistence.members,
+                persistence.quizzes,
+                persistence.cohorts,
+                persistence.lifecycle,
+                persistence.clock,
+                tx,
+                fence,
+                timers)
+            .reconcile(activation);
         assertEquals(
             "COMPLETED",
             jdbc.queryForObject("SELECT state FROM quiz WHERE id=?", String.class, quiz));
@@ -160,7 +222,8 @@ class TimersPostgresTest {
         assertEquals(
             2,
             jdbc.queryForObject(
-                "SELECT count(*) FROM question WHERE quiz_id=? AND cohort_basis='RECOVERY_LAST_KNOWN'",
+                "SELECT count(*) FROM question WHERE quiz_id=? AND"
+                    + " cohort_basis='RECOVERY_LAST_KNOWN'",
                 Integer.class,
                 quiz));
         long version =
@@ -266,7 +329,8 @@ class TimersPostgresTest {
               .until(
                   () ->
                       jdbc.queryForObject(
-                              "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%activation%'",
+                              "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'"
+                                  + " AND query LIKE '%activation%'",
                               Integer.class)
                           > 0);
           clock.set(start.plusSeconds(20010));
@@ -287,7 +351,7 @@ class TimersPostgresTest {
         commands.command(principal, command(workerQuiz, "START", 0));
         {
           var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-          var worker = new DeadlineWorker(jdbc, timers, fence, meters);
+          var worker = new DeadlineWorker(persistence.deadlines, timers, fence, meters);
           clock.set(start.plusSeconds(30010));
           worker.start();
           try {
@@ -360,7 +424,8 @@ class TimersPostgresTest {
           assertEquals(
               1,
               jdbc.queryForObject(
-                  "SELECT count(*) FROM question WHERE quiz_id=? AND state='CLOSED' AND close_reason='DEADLINE'",
+                  "SELECT count(*) FROM question WHERE quiz_id=? AND state='CLOSED' AND"
+                      + " close_reason='DEADLINE'",
                   Integer.class,
                   raced));
         }

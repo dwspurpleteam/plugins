@@ -1,7 +1,6 @@
 package ru.itmo.plugins.quiz.persistence;
 
 import jakarta.persistence.EntityManager;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -148,20 +147,7 @@ public class QuizAuthoringStore {
     var entity =
         (lock ? quizzes.lock(id, activation) : quizzes.findByIdAndActivationId(id, activation))
             .orElseThrow(() -> new QuizFailure(404, "QUIZ_NOT_FOUND"));
-    var row = new HashMap<String, Object>();
-    row.put("id", entity.id);
-    row.put("activation_id", entity.activationId);
-    row.put("state", entity.state);
-    row.put("title", entity.title);
-    row.put("timer_mode", entity.timerMode);
-    row.put("seconds", entity.seconds);
-    row.put("allow_change", entity.allowChange);
-    row.put("reveal", entity.reveal);
-    row.put("control_version", entity.controlVersion);
-    row.put("state_version", entity.stateVersion);
-    row.put("current_question_id", entity.currentQuestionId);
-    row.put(
-        "quiz_deadline", entity.quizDeadline == null ? null : Timestamp.from(entity.quizDeadline));
+    var row = entity.snapshot().row();
     entities.clear();
     return row;
   }

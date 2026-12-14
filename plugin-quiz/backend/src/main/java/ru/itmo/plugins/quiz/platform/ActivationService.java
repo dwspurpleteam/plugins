@@ -6,8 +6,11 @@ import java.util.ArrayList;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import ru.itmo.plugins.quiz.persistence.ActivationRepository;
+import ru.itmo.plugins.quiz.persistence.ActivationSnapshot;
+import ru.itmo.plugins.quiz.persistence.PostgresClock;
+import ru.itmo.plugins.quiz.persistence.QuizLifecycleRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Durable command decisions only. SDK connection and resource closure must happen after commit. */
@@ -16,7 +19,9 @@ public final class ActivationService {
 
   public static final int MAX_ACTIVE_ACTIVATIONS = 32;
   private final int activeCapacity;
-  private final JdbcTemplate jdbc;
+  private final ActivationRepository activations;
+  private final QuizLifecycleRepository lifecycle;
+  private final PostgresClock clock;
   private final TransactionTemplate transactions;
   private final ActivationCredentialStore credentials;
   private java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications =
@@ -28,18 +33,26 @@ public final class ActivationService {
   }
 
   public ActivationService(
-      JdbcTemplate jdbc, TransactionTemplate transactions, ActivationCredentialStore credentials) {
-    this(jdbc, transactions, credentials, MAX_ACTIVE_ACTIVATIONS);
+      ActivationRepository activations,
+      QuizLifecycleRepository lifecycle,
+      PostgresClock clock,
+      TransactionTemplate transactions,
+      ActivationCredentialStore credentials) {
+    this(activations, lifecycle, clock, transactions, credentials, MAX_ACTIVE_ACTIVATIONS);
   }
 
   public ActivationService(
-      JdbcTemplate jdbc,
+      ActivationRepository activations,
+      QuizLifecycleRepository lifecycle,
+      PostgresClock clock,
       TransactionTemplate transactions,
       ActivationCredentialStore credentials,
       int activeCapacity) {
     if (activeCapacity < 1 || activeCapacity > MAX_ACTIVE_ACTIVATIONS)
       throw new IllegalArgumentException("Invalid activation capacity");
-    this.jdbc = jdbc;
+    this.activations = activations;
+    this.lifecycle = lifecycle;
+    this.clock = clock;
     this.transactions = transactions;
     this.credentials = credentials;
     this.activeCapacity = activeCapacity;
@@ -67,18 +80,11 @@ public final class ActivationService {
     var encrypted = credentials.encrypt(id, callId, secret);
     return transactions.execute(
         status -> {
-          jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)", Object.class, 0x5155495A00000002L);
-          if (jdbc.queryForObject("SELECT count(*) FROM activation WHERE id=?", Integer.class, id)
-                  == 0
-              && jdbc.queryForObject(
-                      "SELECT count(*) FROM activation WHERE status<>'STOPPED'", Integer.class)
-                  >= activeCapacity) throw new IllegalStateException("Activation capacity reached");
-          jdbc.update(
-              """
-                INSERT INTO activation(id,plugin_id,call_id,plugin_version,registry_id,immutable_control_hash,
-                    secret_fingerprint,status,sdk_status,generation,activation_secret_ciphertext,secret_nonce,secret_key_id)
-                VALUES (?,'quiz',?,?,?,?,?,'STARTING','CONNECTING',1,?,?,?) ON CONFLICT DO NOTHING
-                """,
+          activations.capacityLock(0x5155495A00000002L);
+          if (!activations.existsById(id)
+              && activations.countByStatusNot("STOPPED") >= activeCapacity)
+            throw new IllegalStateException("Activation capacity reached");
+          activations.prepare(
               id,
               callId,
               version,
@@ -102,24 +108,12 @@ public final class ActivationService {
     byte[] fingerprint = digest(secret);
     return transactions.execute(
         status -> {
-          jdbc.update(
-              """
-                INSERT INTO activation(id,plugin_id,call_id,secret_fingerprint,status,sdk_status,stopped_at)
-                VALUES (?,'quiz',?,?,'STOPPED','STOPPED',clock_timestamp()) ON CONFLICT DO NOTHING
-                """,
-              id,
-              callId,
-              fingerprint);
+          activations.tombstone(id, callId, fingerprint);
           var row = lock(id);
           checkCommon(row, callId, fingerprint);
           if (!"STOPPED".equals(row.get("status"))) {
-            cancelQuizzes(jdbc, id, "ACTIVATION_STOPPED");
-            jdbc.update(
-                """
-                    UPDATE activation SET status='STOPPED',sdk_status='STOPPED',generation=generation+1,
-                        stopped_at=clock_timestamp() WHERE id=?
-                    """,
-                id);
+            cancelQuizzes(lifecycle, id, "ACTIVATION_STOPPED");
+            activations.stop(id, clock.now());
             ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(
                 notifications,
                 new ru.itmo.plugins.quiz.realtime.MutationNotice(id, null, false, true));
@@ -130,45 +124,27 @@ public final class ActivationService {
   }
 
   public boolean connected(UUID id, long generation) {
-    return jdbc.update(
-            """
-            UPDATE activation SET status='ACTIVE',sdk_status='CONNECTED',recovery_diagnostic=NULL
-            WHERE id=? AND generation=? AND status <> 'STOPPED'
-            """,
-            id,
-            generation)
-        == 1;
+    return activations.connected(id, generation) == 1;
   }
 
   public void markRecovering() {
-    jdbc.update(
-        "UPDATE activation SET sdk_status='CONNECTING',recovery_diagnostic='RECOVERING',sdk_retry_count=0 WHERE status<>'STOPPED'");
+    activations.recovering();
   }
 
   public void recoveryFailed(UUID id, long generation, String code) {
     if (!java.util.Set.of(
             "SDK_FAILURE", "CREDENTIAL_UNAVAILABLE", "RETRY_EXHAUSTED", "ACTIVATION_CAPACITY")
         .contains(code)) throw new IllegalArgumentException("Invalid recovery diagnostic");
-    jdbc.update(
-        "UPDATE activation SET sdk_status='DEGRADED',recovery_diagnostic=?,sdk_retry_count=sdk_retry_count+1 WHERE id=? AND generation=? AND status<>'STOPPED'",
-        code,
-        id,
-        generation);
+    activations.failed(id, generation, code);
   }
 
   public void disconnected(UUID id, long generation) {
-    jdbc.update(
-        "UPDATE activation SET sdk_status='DEGRADED' WHERE id=? AND generation=? AND status <> 'STOPPED'",
-        id,
-        generation);
+    activations.disconnected(id, generation);
   }
 
   public String credential(UUID id, long generation) {
     var rows =
-        jdbc.queryForList(
-            "SELECT * FROM activation WHERE id=? AND generation=? AND status <> 'STOPPED'",
-            id,
-            generation);
+        activations.credential(id, generation).stream().map(ActivationSnapshot::row).toList();
     if (rows.size() != 1) throw new Conflict("ACTIVATION_STOPPED");
     var row = rows.getFirst();
     String plaintext =
@@ -180,8 +156,8 @@ public final class ActivationService {
                 (byte[]) row.get("secret_nonce"),
                 (byte[]) row.get("activation_secret_ciphertext")));
     if (!credentials.activeKeyId().equals(row.get("secret_key_id"))) {
-            // Rotation on bounded startup/recovery work; crypto only, no SDK/HTTP under the lock.
-            transactions.executeWithoutResult(
+      // Rotation on bounded startup/recovery work; crypto only, no SDK/HTTP under the lock.
+      transactions.executeWithoutResult(
           status -> {
             var current = lock(id);
             if ("STOPPED".equals(current.get("status"))
@@ -189,12 +165,7 @@ public final class ActivationService {
               throw new Conflict("ACTIVATION_STOPPED");
             if (!credentials.activeKeyId().equals(current.get("secret_key_id"))) {
               var rotated = credentials.encrypt(id, (String) current.get("call_id"), plaintext);
-              jdbc.update(
-                  "UPDATE activation SET secret_key_id=?,secret_nonce=?,activation_secret_ciphertext=? WHERE id=?",
-                  rotated.keyId(),
-                  rotated.nonce(),
-                  rotated.ciphertext(),
-                  id);
+              activations.rotate(id, rotated.keyId(), rotated.nonce(), rotated.ciphertext());
             }
           });
     }
@@ -202,23 +173,18 @@ public final class ActivationService {
   }
 
   public java.util.List<State> recoverable() {
-    return jdbc.query(
-        "SELECT id,call_id,status,generation FROM activation WHERE status <> 'STOPPED' ORDER BY created_at",
-        (rs, row) ->
-            new State(
-                rs.getObject("id", UUID.class),
-                rs.getString("call_id"),
-                rs.getString("status"),
-                rs.getLong("generation")));
+    return activations.recoverable().stream()
+        .map(row -> new State(row.id(), row.callId(), row.status(), row.generation()))
+        .toList();
   }
 
   public void authorize(LaunchPrincipal principal) {
     transactions.executeWithoutResult(
         status -> {
           var rows =
-              jdbc.queryForList(
-                  "SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE",
-                  principal.activationId());
+              activations.lock(principal.activationId()).stream()
+                  .map(a -> a.snapshot().row())
+                  .toList();
           if (rows.size() != 1) throw new Conflict("ACTIVATION_BINDING_CONFLICT");
           var row = rows.getFirst();
           if (!"ACTIVE".equals(row.get("status"))
@@ -226,47 +192,19 @@ public final class ActivationService {
               || (row.get("room_id") != null && !principal.roomId().equals(row.get("room_id"))))
             throw new Conflict("ACTIVATION_BINDING_CONFLICT");
           if (row.get("room_id") == null)
-            jdbc.update(
-                "UPDATE activation SET room_id=? WHERE id=?",
-                principal.roomId(),
-                principal.activationId());
+            activations.bindRoom(principal.activationId(), principal.roomId());
         });
   }
 
-  public static void cancelQuizzes(JdbcTemplate jdbc, UUID activation, String reason) {
-    var cancelled =
-        jdbc.queryForList(
-            "SELECT id,current_question_id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING') ORDER BY id FOR UPDATE",
-            activation);
-    var now = jdbc.queryForObject("SELECT clock_timestamp()", java.sql.Timestamp.class);
-    jdbc.update(
-        """
-            UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=?
-            WHERE state='OPEN' AND quiz_id IN (SELECT id FROM quiz WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING'))
-            """,
-        now,
-        reason,
-        activation);
-    jdbc.update(
-        """
-            UPDATE quiz SET state='CANCELLED',completed_at=?,quiz_deadline=NULL,end_reason=?,
-                control_version=control_version+1,state_version=state_version+1
-            WHERE activation_id=? AND state IN ('DRAFT','READY','RUNNING')
-            """,
-        now,
-        reason,
-        activation);
-    for (var quiz : cancelled)
+  public static void cancelQuizzes(
+      QuizLifecycleRepository lifecycle, UUID activation, String reason) {
+    for (var cancelled : lifecycle.cancel(activation, reason))
       ru.itmo.plugins.quiz.application.QuizAudit.afterCommit(
-          jdbc,
-          (UUID) quiz.get("id"),
-          (UUID) quiz.get("current_question_id"),
-          "QUIZ_CANCELLED",
-          reason);
+          cancelled.binding(), cancelled.questionId(), "QUIZ_CANCELLED", reason);
   }
 
   private Map<String, Object> lock(UUID id) {
-    return jdbc.queryForMap("SELECT * FROM activation WHERE id=? FOR UPDATE", id);
+    return activations.lock(id).orElseThrow().snapshot().row();
   }
 
   private static void checkCommon(Map<String, Object> row, String callId, byte[] fingerprint) {

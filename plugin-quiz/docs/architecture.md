@@ -26,7 +26,7 @@ flowchart LR
 
 Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
 
-Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Авторинг и библиотека используют JPA; runtime, ответы, receipts и lifecycle пока используют JDBC. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в `frontend/vendor` и lockfile; [происхождение артефакта](../frontend/vendor/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
+Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Весь persistence layer использует JPA repositories, JPQL и DTO projections; PostgreSQL native queries изолированы в repositories. Единственный прямой JDBC — сессионный singleton fence на выделенном соединении. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в `frontend/vendor` и lockfile; [происхождение артефакта](../frontend/vendor/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
 
 ## Запуск и авторизация
 
@@ -76,9 +76,36 @@ PostgreSQL — источник истины для подтверждённог
 
 Уникальность answer задаётся парой question/subject. FK не позволяют выбрать вариант чужого вопроса. `command_receipt` привязан к requestId, activation, subject, операции и hash содержимого: тот же запрос возвращает исходный ACK, другое содержимое под тем же requestId — конфликт. Infrastructure 503 не сохраняется как окончательный отказ, поэтому допустим безопасный повтор после восстановления.
 
-Авторинг использует `QuizRepository`, `QuestionRepository`, `OptionRepository`, библиотека — `QuizTemplateRepository`. Схемой управляет только Flyway: `spring.jpa.hibernate.ddl-auto=validate`, `spring.jpa.open-in-view=false`. Определения читаются двумя DTO projections, без lazy collections и N+1. Создание строк с назначенными UUID использует `Persistable`, чтобы `save` не выполнял предварительный SELECT. Замена определения сначала выполняет bulk delete вопросов с существующими каскадами БД, затем вставляет вопросы и варианты. Flush выполняется до повторного использования ID и ordinal; persistence context очищается после bulk delete и порциями при вставке.
+Схемой управляет только Flyway: `spring.jpa.hibernate.ddl-auto=validate`, `spring.jpa.open-in-view=false`. Entities отображают существующие таблицы и составные ключи; сохранены ограничения и каскады PostgreSQL. Связи агрегатов хранятся как явные IDs, коллекции читаются DTO projections и пакетными запросами. ORM не загружает связанные строки неявно и не выполняет каскадные SELECT/DELETE при retention.
 
-Шаблоны защищены `PESSIMISTIC_WRITE` и `@Version`. Native `clock_timestamp()` находится в `PostgresClock`: серверное время запрашивается до изменения managed entity, чтобы автоматический flush перед native query не создавал дополнительный UPDATE и не увеличивал версию дважды. Явный flush завершает ORM-записи до сохранения JDBC receipt и формирования ACK. JPA и оставшиеся JDBC-операции используют один `JpaTransactionManager` и соединение транзакции. Entity авторинга не сохраняются в контексте между вызовами, поскольку runtime пока выполняет собственные bulk updates.
+| Операции | Persistence |
+|---|---|
+| Авторинг и библиотека | `QuizRepository`, `QuestionRepository`, `OptionRepository`, `QuizTemplateRepository`; определения читаются двумя DTO projections |
+| Ответы и receipts | `AnswerRepository`, `SelectionRepository`, `ReceiptRepository`, `CohortRepository`; новые строки сохраняются через `JpaRepository`, изменение revision — через JPQL compare-and-set |
+| Активации, roster, lifecycle | `ActivationRepository`, `MemberRepository`, `QuizLifecycleRepository`; generation guards, ordered locks и bulk retention |
+| Согласованные представления и audit | `*Snapshot`, `AnswerView`, `SelectionView`, `QuestionCounts`, `AuditBinding`; JPQL/native projections без ResultSet mapping |
+| SSE, deadlines и диагностика | `StreamRepository`, `DeadlineRepository`, `ObservationRepository`; отдельные проекции вместо загрузки агрегатов |
+
+`JpaTransactionManager` обслуживает существующие `TransactionTemplate` границы. Шаблоны защищены `PESSIMISTIC_WRITE` и `@Version`. Ответ имеет `@Version`; revision изменяется атомарным JPQL с условием предыдущей версии, включая замену при неизменном `acceptedAt`. `expectedControlVersion`, `expectedAnswerRevision`, activation generation и receipt hash сохраняют прежние проверки конкуренции и идемпотентности.
+
+Создание строк с назначенными UUID и составными ключами использует `Persistable`, чтобы `save` не выполнял existence SELECT на каждую строку. Roster читает существующих members одним JPQL запросом по activation/subject IDs, затем использует `saveAllAndFlush`; `findAllById` для составных ключей здесь не применяется. Выборки retention загружают только IDs, ответы удаляются перед ключами вариантов; оставшиеся дочерние строки удаляют существующие каскады БД. Для activation применяется `PESSIMISTIC_WRITE` с skip-locked hint.
+
+Все bulk mutations выполняются немедленно через `@Modifying(flushAutomatically=true, clearAutomatically=true)`: persistence context не содержит устаревшие состояния после JPQL/native updates. `saveAndFlush` завершает вставки до последующих FK-зависимых операций и формирования receipt. Замена определения сначала удаляет вопросы с каскадами БД, затем вставляет вопросы и варианты; flush выполняется до повторного использования IDs/ordinal, контекст очищается порциями. ACK и события выдаются после успешного commit.
+
+Native `clock_timestamp()` находится в `PostgresClock` и вызывается после получения необходимых блокировок. Серверное время запрашивается до изменения managed entity, чтобы autoflush не создавал промежуточный UPDATE и повторное увеличение версии.
+
+| Оставшийся native SQL | Причина |
+|---|---|
+| `PostgresClock`, activation capacity advisory lock | Актуальные серверные часы и транзакционная PostgreSQL advisory lock |
+| Activation prepare/tombstone `ON CONFLICT DO NOTHING` | Атомарный stop-before-activate при конкуренции за ещё отсутствующий ID |
+| Admission/cohort `ON CONFLICT`, `INSERT SELECT` | Идемпотентное пакетное добавление участников без SELECT/INSERT на каждого subject |
+| Открытие вопроса через `UPDATE FROM` | Атомарная фиксация времени, roster freshness и исторического cohort basis |
+| Статистика через `array_agg`, cardinality и overlap | Подсчёт точных/частичных ответов в БД без загрузки всех ответов в память |
+| SSE `LATERAL ... LIMIT 1` | Единый согласованный snapshot с индексированным выбором последнего Quiz |
+| Deadline `UNION ALL ... ORDER BY ... LIMIT` | Общий ограниченный sweep двух partial indexes с сохранением порядка |
+| Диагностика, `pg_stat_activity` | PostgreSQL server-time aggregates и наблюдение ожидания блокировок |
+
+В бизнес-сервисах, audit, workers и SSE нет `JdbcTemplate` и SQL. `SingletonFence` использует JDBC для сессионной advisory lock: соединение удерживается на весь срок владения и не возвращается в Hibernate/Hikari pool с активной блокировкой.
 
 Порядок блокировок: activation → quiz → question → answer. `expectedControlVersion` и `expectedAnswerRevision` предотвращают потерю конкурентных изменений. Внешние RPC и отправка SSE не выполняются под DB locks. Read projections используют согласованный `REPEATABLE_READ`; hints и audit переходов формируются после commit. Состояние не зависит от in-memory очереди ответов.
 

@@ -1,16 +1,17 @@
 package ru.itmo.plugins.quiz.runtime;
 
-import java.util.UUID;
 import java.util.concurrent.*;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import ru.itmo.plugins.quiz.application.QuizTimers;
+import ru.itmo.plugins.quiz.persistence.DeadlineRepository;
 
-/** No scheduled task per question. Indexed, bounded sweep; every candidate is rechecked under lock. */
+/**
+ * No scheduled task per question. Indexed, bounded sweep; every candidate is rechecked under lock.
+ */
 @Component
 public final class DeadlineWorker implements SmartLifecycle {
-  private final JdbcTemplate jdbc;
+  private final DeadlineRepository deadlines;
   private final QuizTimers timers;
   private final SingletonFence fence;
   private final io.micrometer.core.instrument.MeterRegistry metrics;
@@ -18,11 +19,11 @@ public final class DeadlineWorker implements SmartLifecycle {
   private volatile boolean running;
 
   public DeadlineWorker(
-      JdbcTemplate jdbc,
+      DeadlineRepository deadlines,
       QuizTimers timers,
       SingletonFence fence,
       io.micrometer.core.instrument.MeterRegistry metrics) {
-    this.jdbc = jdbc;
+    this.deadlines = deadlines;
     this.timers = timers;
     this.fence = fence;
     this.metrics = metrics;
@@ -45,30 +46,15 @@ public final class DeadlineWorker implements SmartLifecycle {
       return;
     }
     try {
-      var now = java.sql.Timestamp.from(timers.now());
-      var due =
-          jdbc.queryForList(
-              """
-                SELECT activation_id,quiz_deadline AS due FROM quiz WHERE state='RUNNING' AND quiz_deadline<=?
-                UNION ALL SELECT q.activation_id,p.deadline AS due FROM question p JOIN quiz q ON q.id=p.quiz_id
-                WHERE q.state='RUNNING' AND p.state='OPEN' AND p.deadline<=?
-                ORDER BY due,activation_id LIMIT 32
-                """,
-              now,
-              now);
+      var now = timers.now();
+      var due = deadlines.due(now, org.springframework.data.domain.PageRequest.of(0, 32));
       long budget = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(200);
       for (var row : due) {
         if (!running || !fence.isRunning() || System.nanoTime() > budget) break;
         metrics
             .summary("quiz.deadline.lag.seconds")
-            .record(
-                Math.max(
-                    0,
-                    java.time.Duration.between(
-                                ((java.sql.Timestamp) row.get("due")).toInstant(), now.toInstant())
-                            .toMillis()
-                        / 1000.0));
-        timers.catchUpActivation((UUID) row.get("activation_id"));
+            .record(Math.max(0, java.time.Duration.between(row.getDue(), now).toMillis() / 1000.0));
+        timers.catchUpActivation(row.getActivationId());
       }
     } catch (RuntimeException failure) {
       metrics.counter("quiz.deadline.sweeps", "outcome", "failed").increment();

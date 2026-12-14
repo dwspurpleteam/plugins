@@ -1,11 +1,15 @@
 package ru.itmo.plugins.quiz.application;
 
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.*;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import ru.itmo.plugins.quiz.persistence.ActivationRepository;
+import ru.itmo.plugins.quiz.persistence.AuditRepository;
+import ru.itmo.plugins.quiz.persistence.CohortRepository;
+import ru.itmo.plugins.quiz.persistence.QuestionRepository;
+import ru.itmo.plugins.quiz.persistence.QuizRepository;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 import ru.itmo.plugins.quiz.realtime.MutationNotice;
 
@@ -13,19 +17,31 @@ import ru.itmo.plugins.quiz.realtime.MutationNotice;
 public final class QuizTimers {
   public record Decision(Map<String, Object> quiz, Instant time) {}
 
-  private final JdbcTemplate jdbc;
+  private final ActivationRepository activations;
+  private final QuizRepository quizzes;
+  private final QuestionRepository questions;
+  private final CohortRepository cohorts;
+  private final AuditRepository audit;
   private final TransactionTemplate transactions;
   private final QuizTime time;
   private final Consumer<MutationNotice> notifications;
   private final BooleanSupplier fence;
 
   public QuizTimers(
-      JdbcTemplate jdbc,
+      ActivationRepository activations,
+      QuizRepository quizzes,
+      QuestionRepository questions,
+      CohortRepository cohorts,
+      AuditRepository audit,
       TransactionTemplate transactions,
       QuizTime time,
       Consumer<MutationNotice> notifications,
       BooleanSupplier fence) {
-    this.jdbc = jdbc;
+    this.activations = activations;
+    this.quizzes = quizzes;
+    this.questions = questions;
+    this.cohorts = cohorts;
+    this.audit = audit;
     this.transactions = transactions;
     this.time = time;
     this.notifications = notifications;
@@ -39,14 +55,11 @@ public final class QuizTimers {
   public void catchUp(LaunchPrincipal principal) {
     transactions.executeWithoutResult(
         status -> {
-          var rows =
-              jdbc.queryForList(
-                  "SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE",
-                  principal.activationId());
-          if (rows.size() != 1
-              || !"ACTIVE".equals(rows.getFirst().get("status"))
-              || !principal.callId().equals(rows.getFirst().get("call_id"))
-              || !principal.roomId().equals(rows.getFirst().get("room_id")))
+          var activation = activations.lock(principal.activationId()).orElse(null);
+          if (activation == null
+              || !"ACTIVE".equals(activation.status)
+              || !principal.callId().equals(activation.callId)
+              || !principal.roomId().equals(activation.roomId))
             throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
           if (!principal.expiresAt().isAfter(Instant.now()))
             throw new QuizFailure(401, "GRANT_EXPIRED");
@@ -57,27 +70,22 @@ public final class QuizTimers {
   public void catchUpActivation(UUID activation) {
     transactions.executeWithoutResult(
         status -> {
-          var rows =
-              jdbc.queryForList("SELECT status FROM activation WHERE id=? FOR UPDATE", activation);
-          if (rows.size() == 1 && "ACTIVE".equals(rows.getFirst().get("status")))
-            catchUpWithinActivation(activation);
+          var locked = activations.lock(activation).orElse(null);
+          if (locked != null && "ACTIVE".equals(locked.status)) catchUpWithinActivation(activation);
         });
   }
-    /** Caller holds activation lock. Never apply fresh roster before this historical progression. */
-    public void catchUpWithinActivation(UUID activation) {
-    for (var row :
-        jdbc.queryForList(
-            "SELECT id FROM quiz WHERE activation_id=? AND state='RUNNING' ORDER BY id FOR UPDATE",
-            activation)) advanceLocked(activation, (UUID) row.get("id"));
+
+  /** Caller holds activation lock. Never apply fresh roster before this historical progression. */
+  public void catchUpWithinActivation(UUID activation) {
+    var ids = quizzes.lockRunning(activation).stream().map(q -> q.id).toList();
+    for (var id : ids) advanceLocked(activation, id);
   }
 
   public Decision advanceLocked(UUID activation, UUID quiz) {
     if (!fence.getAsBoolean()) throw new QuizFailure(503, "RUNTIME_UNAVAILABLE");
-    var row =
-        jdbc.queryForMap(
-            "SELECT * FROM quiz WHERE id=? AND activation_id=? FOR UPDATE", quiz, activation);
+    var row = quizzes.lock(quiz, activation).orElseThrow().snapshot().row();
     Map<String, Object> current = question(row); // Lock question before sampling decisionTime.
-        Instant decision = time.now();
+    Instant decision = time.now();
     int transitions = 0;
     if ("RUNNING".equals(row.get("state"))) {
       if ("GLOBAL".equals(row.get("timer_mode")) && due(row.get("quiz_deadline"), decision)) {
@@ -95,10 +103,10 @@ public final class QuizTimers {
           Instant deadline = instant(current.get("deadline"));
           close((UUID) current.get("id"), deadline, "DEADLINE");
           var next =
-              jdbc.queryForList(
-                  "SELECT id FROM question WHERE quiz_id=? AND ordinal>? ORDER BY ordinal LIMIT 1 FOR UPDATE",
+              questions.lockNext(
                   quiz,
-                  current.get("ordinal"));
+                  ((Number) current.get("ordinal")).intValue(),
+                  org.springframework.data.domain.PageRequest.of(0, 1));
           if (next.isEmpty()) {
             finish(quiz, deadline, "TIME_EXPIRED");
             bump(quiz);
@@ -108,32 +116,31 @@ public final class QuizTimers {
           open(
               activation,
               quiz,
-              (UUID) next.getFirst().get("id"),
+              next.getFirst().id,
               deadline,
               (String) row.get("timer_mode"),
               ((Number) row.get("seconds")).intValue(),
               true);
           bump(quiz);
           transitions++;
-          current =
-              jdbc.queryForMap(
-                  "SELECT * FROM question WHERE id=? FOR UPDATE", next.getFirst().get("id"));
+          current = questions.lock(next.getFirst().id, quiz).orElseThrow().snapshot().row();
           if (transitions > 1000) throw new QuizFailure(503, "INVALID_TIMER_STATE");
         }
       }
     }
     if (transitions > 0)
       MutationNotice.afterCommit(notifications, new MutationNotice(activation, null, false, false));
-    return new Decision(jdbc.queryForMap("SELECT * FROM quiz WHERE id=?", quiz), decision);
+    return new Decision(quizzes.snapshot(quiz, activation).orElseThrow().row(), decision);
   }
 
   private Map<String, Object> question(Map<String, Object> quiz) {
     return quiz.get("current_question_id") == null
         ? null
-        : jdbc.queryForMap(
-            "SELECT * FROM question WHERE id=? AND quiz_id=? FOR UPDATE",
-            quiz.get("current_question_id"),
-            quiz.get("id"));
+        : questions
+            .lock((UUID) quiz.get("current_question_id"), (UUID) quiz.get("id"))
+            .orElseThrow()
+            .snapshot()
+            .row();
   }
 
   public void open(
@@ -144,60 +151,30 @@ public final class QuizTimers {
       String mode,
       Integer seconds,
       boolean historical) {
-    Timestamp deadline =
-        "QUESTION".equals(mode) ? Timestamp.from(opened.plusSeconds(seconds)) : null;
-    jdbc.update(
-        """
-            UPDATE question SET state='OPEN',opened_at=?,deadline=?,cohort_observed_at=a.roster_observed_at,
-                cohort_basis=CASE WHEN NOT ? AND a.roster_observed_at > ?::timestamptz-interval '10 seconds' THEN 'OBSERVED' ELSE 'RECOVERY_LAST_KNOWN' END
-            FROM activation a WHERE question.id=? AND question.quiz_id=? AND a.id=?
-            """,
-        Timestamp.from(opened),
-        deadline,
-        historical,
-        Timestamp.from(opened),
-        question,
-        quiz,
-        activation);
-    jdbc.update("UPDATE quiz SET current_question_id=? WHERE id=?", question, quiz);
-    jdbc.update(
-        """
-            INSERT INTO question_participant(question_id,subject_id,admitted_at)
-            SELECT ?,subject_id,? FROM activation_member WHERE activation_id=? AND present=true ON CONFLICT DO NOTHING
-            """,
-        question,
-        Timestamp.from(opened),
-        activation);
+    Instant deadline = "QUESTION".equals(mode) ? opened.plusSeconds(seconds) : null;
+    questions.open(question, quiz, activation, opened, deadline, historical);
+    quizzes.current(quiz, question);
+    cohorts.open(question, activation, opened);
     QuizAudit.afterCommit(
-        jdbc, quiz, question, "QUESTION_OPENED", historical ? "RECOVERY" : "OPENED");
+        audit.quiz(quiz), question, "QUESTION_OPENED", historical ? "RECOVERY" : "OPENED");
   }
 
   public void close(UUID question, Instant closed, String reason) {
-    jdbc.update(
-        "UPDATE question SET state='CLOSED',closed_at=?,deadline=NULL,close_reason=? WHERE id=?",
-        Timestamp.from(closed),
-        reason,
-        question);
-    QuizAudit.afterCommit(jdbc, null, question, "QUESTION_CLOSED", reason);
+    questions.close(question, closed, reason);
+    QuizAudit.afterCommit(audit.question(question), question, "QUESTION_CLOSED", reason);
   }
 
   public void finish(UUID quiz, Instant completed, String reason) {
-    jdbc.update(
-        "UPDATE quiz SET state='COMPLETED',completed_at=?,quiz_deadline=NULL,end_reason=? WHERE id=?",
-        Timestamp.from(completed),
-        reason,
-        quiz);
-    QuizAudit.afterCommit(jdbc, quiz, null, "QUIZ_COMPLETED", reason);
+    quizzes.finish(quiz, completed, reason);
+    QuizAudit.afterCommit(audit.quiz(quiz), null, "QUIZ_COMPLETED", reason);
   }
 
   private void bump(UUID quiz) {
-    jdbc.update(
-        "UPDATE quiz SET control_version=control_version+1,state_version=state_version+1 WHERE id=?",
-        quiz);
+    quizzes.bump(quiz);
   }
 
   private static Instant instant(Object value) {
-    return ((Timestamp) value).toInstant();
+    return (Instant) value;
   }
 
   private static boolean due(Object value, Instant decision) {

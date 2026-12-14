@@ -1,15 +1,18 @@
 package ru.itmo.plugins.quiz.realtime;
 
 import java.time.*;
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.context.event.EventListener;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import ru.itmo.plugins.quiz.application.QuizFailure;
+import ru.itmo.plugins.quiz.persistence.StreamRepository;
 import ru.itmo.plugins.quiz.platform.*;
 import ru.itmo.plugins.quiz.runtime.SingletonFence;
 
@@ -17,7 +20,7 @@ import ru.itmo.plugins.quiz.runtime.SingletonFence;
 @Component
 public final class NotificationHub implements SmartLifecycle {
   private final MeetContextClient meet;
-  private final JdbcTemplate jdbc;
+  private final StreamRepository versions;
   private final SingletonFence fence;
   private final io.micrometer.core.instrument.MeterRegistry metrics;
   private final ConcurrentMap<UUID, Session> sessions = new ConcurrentHashMap<>();
@@ -27,11 +30,11 @@ public final class NotificationHub implements SmartLifecycle {
 
   public NotificationHub(
       MeetContextClient meet,
-      JdbcTemplate jdbc,
+      StreamRepository versions,
       SingletonFence fence,
       io.micrometer.core.instrument.MeterRegistry metrics) {
     this.meet = meet;
-    this.jdbc = jdbc;
+    this.versions = versions;
     this.fence = fence;
     this.metrics = metrics;
     metrics.gauge("quiz.streams.active", sessions, Map::size);
@@ -82,7 +85,7 @@ public final class NotificationHub implements SmartLifecycle {
     sessions.put(
         session.id,
         session); // Subscribe before sync: subsequent mutations only coalesce, never erase sync.
-        return session.emitter;
+    return session.emitter;
   }
 
   @EventListener
@@ -126,8 +129,9 @@ public final class NotificationHub implements SmartLifecycle {
         try {
           sends.execute(() -> flush(s));
         } catch (RejectedExecutionException full) {
-                    // Each stream already holds only bounded dirty flags. Retry next tick without growing the queue.
-                    s.sending.set(false);
+          // Each stream already holds only bounded dirty flags. Retry next tick without growing the
+          // queue.
+          s.sending.set(false);
           metrics.counter("quiz.streams.deferred").increment();
         }
       }
@@ -169,48 +173,39 @@ public final class NotificationHub implements SmartLifecycle {
           changed = s.dirty.getAndSet(false),
           ending = s.ended.getAndSet(false);
       s.heartbeat.set(false);
-      var rows =
-          jdbc.queryForList(
-              """
-                SELECT a.status,q.id,q.control_version,q.state_version,coalesce(ans.revision,0) AS revision
-                FROM activation a LEFT JOIN LATERAL (SELECT id,current_question_id,control_version,state_version FROM quiz
-                    WHERE activation_id=a.id ORDER BY created_at DESC,id DESC LIMIT 1) q ON true
-                LEFT JOIN answer ans ON ans.question_id=q.current_question_id AND ans.subject_id=?
-                WHERE a.id=? AND a.call_id=? AND a.room_id=?
-                """,
-              s.principal.subjectId(),
-              s.principal.activationId(),
-              s.principal.callId(),
-              s.principal.roomId());
-      if (rows.size() != 1) {
+      var row =
+          versions
+              .version(
+                  s.principal.activationId(),
+                  s.principal.callId(),
+                  s.principal.roomId(),
+                  s.principal.subjectId())
+              .orElse(null);
+      if (row == null) {
         s.close();
         return;
       }
-      var row = rows.getFirst();
-      ending |= "STOPPED".equals(row.get("status"));
+      ending |= "STOPPED".equals(row.getStatus());
       String type =
           ending
               ? "activation.ended"
               : initial ? "sync.required" : changed ? "state.changed" : "heartbeat";
       var data = new HashMap<String, Object>();
       long control =
-          row.get("control_version") == null
-              ? 0
-              : ((Number) row.get("control_version")).longValue();
+          row.getControlVersion() == null ? 0 : ((Number) row.getControlVersion()).longValue();
       String eventId = s.id + ":" + s.sequence.incrementAndGet();
       data.put("schemaVersion", 1);
       data.put("eventId", eventId);
       data.put("type", type);
       data.put("activationId", s.principal.activationId().toString());
-      data.put("quizId", row.get("id") == null ? null : row.get("id").toString());
+      data.put("quizId", row.getId() == null ? null : row.getId().toString());
       data.put("serverTime", Instant.now().toString());
       if (s.principal.permissions().contains("quiz:manage")) {
-        data.put("stateVersion", row.get("state_version") == null ? 0 : row.get("state_version"));
+        data.put("stateVersion", row.getStateVersion() == null ? 0 : row.getStateVersion());
         data.put("controlVersion", control);
       } else
         data.put(
-            "viewVersion",
-            Map.of("controlVersion", control, "answerRevision", row.get("revision")));
+            "viewVersion", Map.of("controlVersion", control, "answerRevision", row.getRevision()));
       data.put(
           "reason",
           ending
@@ -277,7 +272,9 @@ public final class NotificationHub implements SmartLifecycle {
         sessions.remove(id);
         try {
           emitter.complete();
-        } catch (IllegalStateException alreadyCompleted) { /* Concurrent servlet completion already recycled the response. */ }
+        } catch (IllegalStateException alreadyCompleted) {
+          /* Concurrent servlet completion already recycled the response. */
+        }
       }
     }
   }

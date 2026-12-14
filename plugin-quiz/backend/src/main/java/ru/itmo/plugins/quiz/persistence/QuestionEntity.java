@@ -40,6 +40,12 @@ public class QuestionEntity implements org.springframework.data.domain.Persistab
   @Column(name = "close_reason", length = 64)
   public String closeReason;
 
+  @Column(name = "cohort_basis", length = 24, nullable = false)
+  public String cohortBasis = "RECOVERY_LAST_KNOWN";
+
+  @Column(name = "cohort_observed_at")
+  public Instant cohortObservedAt;
+
   @Transient private boolean newEntity = true;
 
   @Override
@@ -56,5 +62,21 @@ public class QuestionEntity implements org.springframework.data.domain.Persistab
   @PostPersist
   private void persisted() {
     newEntity = false;
+  }
+
+  public QuestionSnapshot snapshot() {
+    return new QuestionSnapshot(
+        id,
+        quizId,
+        ordinal,
+        text,
+        choiceType,
+        state,
+        openedAt,
+        closedAt,
+        deadline,
+        closeReason,
+        cohortBasis,
+        cohortObservedAt);
   }
 }

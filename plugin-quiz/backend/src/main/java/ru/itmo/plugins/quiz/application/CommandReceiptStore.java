@@ -5,12 +5,18 @@ import java.security.MessageDigest;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import ru.itmo.plugins.quiz.persistence.ActivationRepository;
+import ru.itmo.plugins.quiz.persistence.ReceiptEntity;
+import ru.itmo.plugins.quiz.persistence.ReceiptId;
+import ru.itmo.plugins.quiz.persistence.ReceiptRepository;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Activation lock serializes receipts and all mutations; failures never acknowledge uncommitted writes. */
+/**
+ * Activation lock serializes receipts and all mutations; failures never acknowledge uncommitted
+ * writes.
+ */
 public final class CommandReceiptStore {
   public record Outcome(int status, String code, Map<String, Object> result) {
     public Outcome {
@@ -32,21 +38,27 @@ public final class CommandReceiptStore {
     this.metrics = metrics;
   }
 
-  private final JdbcTemplate jdbc;
+  private final ActivationRepository activations;
+  private final ReceiptRepository receiptRepository;
   private final TransactionTemplate transactions;
   private final java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice>
       notifications;
   private final JsonMapper json = JsonMapper.builder().build();
 
-  public CommandReceiptStore(JdbcTemplate jdbc, TransactionTemplate transactions) {
-    this(jdbc, transactions, ignored -> {});
+  public CommandReceiptStore(
+      ActivationRepository activations,
+      ReceiptRepository receiptRepository,
+      TransactionTemplate transactions) {
+    this(activations, receiptRepository, transactions, ignored -> {});
   }
 
   public CommandReceiptStore(
-      JdbcTemplate jdbc,
+      ActivationRepository activations,
+      ReceiptRepository receiptRepository,
       TransactionTemplate transactions,
       java.util.function.Consumer<ru.itmo.plugins.quiz.realtime.MutationNotice> notifications) {
-    this.jdbc = jdbc;
+    this.activations = activations;
+    this.receiptRepository = receiptRepository;
     this.transactions = transactions;
     this.notifications = notifications;
   }
@@ -81,40 +93,36 @@ public final class CommandReceiptStore {
         transactions.execute(
             status -> {
               lock(principal);
-              var receipts =
-                  jdbc.queryForList(
-                      "SELECT kind,payload_hash,http_status,outcome_code,result_json::text FROM command_receipt WHERE activation_id=? AND subject_id=? AND request_id=?",
-                      principal.activationId(),
-                      principal.subjectId(),
-                      request);
-              if (!receipts.isEmpty()) {
-                var previous = receipts.getFirst();
-                if (!kind.equals(previous.get("kind"))
-                    || !MessageDigest.isEqual(hash, (byte[]) previous.get("payload_hash")))
+              var previous =
+                  receiptRepository
+                      .findById(
+                          new ReceiptId(principal.activationId(), principal.subjectId(), request))
+                      .orElse(null);
+              if (previous != null) {
+                if (!kind.equals(previous.kind)
+                    || !MessageDigest.isEqual(hash, previous.payloadHash))
                   return Outcome.rejected("REQUEST_ID_REUSED");
                 replayed.set(true);
                 return new Outcome(
-                    ((Number) previous.get("http_status")).intValue(),
-                    (String) previous.get("outcome_code"),
+                    previous.httpStatus,
+                    previous.outcomeCode,
                     json.readValue(
-                        (String) previous.get("result_json"),
+                        previous.resultJson,
                         new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}));
               }
               Outcome result = work.get();
-              if (result.status() < 500)
-                jdbc.update(
-                    """
-                INSERT INTO command_receipt(activation_id,subject_id,request_id,kind,payload_hash,outcome_code,http_status,result_json)
-                VALUES (?,?,?,?,?,?,?,?::jsonb)
-                """,
-                    principal.activationId(),
-                    principal.subjectId(),
-                    request,
-                    kind,
-                    hash,
-                    result.code(),
-                    result.status(),
-                    json.writeValueAsString(result.result()));
+              if (result.status() < 500) {
+                var receipt = new ReceiptEntity();
+                receipt.activationId = principal.activationId();
+                receipt.subjectId = principal.subjectId();
+                receipt.requestId = request;
+                receipt.kind = kind;
+                receipt.payloadHash = hash;
+                receipt.outcomeCode = result.code();
+                receipt.httpStatus = result.status();
+                receipt.resultJson = json.writeValueAsString(result.result());
+                receiptRepository.saveAndFlush(receipt);
+              }
               if (result.status() < 400)
                 ru.itmo.plugins.quiz.realtime.MutationNotice.afterCommit(
                     notifications,
@@ -148,16 +156,13 @@ public final class CommandReceiptStore {
 
   public void lock(LaunchPrincipal principal) {
     long started = System.nanoTime();
-    var rows =
-        jdbc.queryForList(
-            "SELECT status,call_id,room_id FROM activation WHERE id=? FOR UPDATE",
-            principal.activationId());
+    var activation = activations.lock(principal.activationId()).orElse(null);
     if (metrics != null)
       metrics
           .timer("quiz.db.activation.lock.duration")
           .record(System.nanoTime() - started, java.util.concurrent.TimeUnit.NANOSECONDS);
-    if (rows.size() != 1) throw new QuizFailure(404, "ACTIVATION_NOT_FOUND");
-    var row = rows.getFirst();
+    if (activation == null) throw new QuizFailure(404, "ACTIVATION_NOT_FOUND");
+    var row = activation.snapshot().row();
     if (!principal.expiresAt().isAfter(java.time.Instant.now()))
       throw new QuizFailure(401, "GRANT_EXPIRED");
     if (!"ACTIVE".equals(row.get("status"))

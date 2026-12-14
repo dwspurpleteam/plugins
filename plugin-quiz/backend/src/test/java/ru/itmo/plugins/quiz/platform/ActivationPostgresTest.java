@@ -1,6 +1,7 @@
 package ru.itmo.plugins.quiz.platform;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
@@ -13,14 +14,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ru.itmo.plugins.quiz.JpaPersistenceFixture;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
 
 @Tag("postgres")
 class ActivationPostgresTest {
+  @org.junit.jupiter.api.AutoClose JpaPersistenceFixture persistence;
   @TempDir Path temp;
 
   @Test
@@ -32,6 +33,7 @@ class ActivationPostgresTest {
               postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
       Flyway.configure().dataSource(data).load().migrate();
       var jdbc = new JdbcTemplate(data);
+      persistence = new JpaPersistenceFixture(data);
       Path key = temp.resolve("key");
       Files.writeString(key, Base64.getEncoder().encodeToString(new byte[32]));
       try (var store =
@@ -39,7 +41,11 @@ class ActivationPostgresTest {
               new QuizProperties.Encryption("primary", Map.of("primary", key)))) {
         var service =
             new ActivationService(
-                jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), store);
+                persistence.activations,
+                persistence.lifecycle,
+                persistence.clock,
+                persistence.transactions,
+                store);
         UUID id = UUID.randomUUID();
         var first =
             service.prepare(
@@ -72,7 +78,11 @@ class ActivationPostgresTest {
                 new QuizProperties.Encryption("next", Map.of("primary", key, "next", nextKey)))) {
           var rotated =
               new ActivationService(
-                  jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), rotation);
+                  persistence.activations,
+                  persistence.lifecycle,
+                  persistence.clock,
+                  persistence.transactions,
+                  rotation);
           assertEquals("secret", rotated.credential(id, first.generation()));
           assertEquals(
               "next",
@@ -90,8 +100,10 @@ class ActivationPostgresTest {
           assertEquals(
               "secret",
               new ActivationService(
-                      jdbc,
-                      new TransactionTemplate(new DataSourceTransactionManager(data)),
+                      persistence.activations,
+                      persistence.lifecycle,
+                      persistence.clock,
+                      persistence.transactions,
                       nextOnly)
                   .credential(id, first.generation()));
         }
@@ -164,13 +176,22 @@ class ActivationPostgresTest {
         var reconcile =
             new RosterReconciler(
                 meet,
-                jdbc,
-                new TransactionTemplate(new DataSourceTransactionManager(data)),
+                persistence.activations,
+                persistence.members,
+                persistence.quizzes,
+                persistence.cohorts,
+                persistence.lifecycle,
+                persistence.clock,
+                persistence.transactions,
                 fence,
                 new ru.itmo.plugins.quiz.application.QuizTimers(
-                    jdbc,
-                    new TransactionTemplate(new DataSourceTransactionManager(data)),
-                    ru.itmo.plugins.quiz.application.QuizTime.postgres(jdbc),
+                    persistence.activations,
+                    persistence.quizzes,
+                    persistence.questions,
+                    persistence.cohorts,
+                    persistence.audit,
+                    persistence.transactions,
+                    ru.itmo.plugins.quiz.application.QuizTime.postgres(persistence.clock),
                     ignored -> {},
                     () -> true));
         reconcile.reconcile(rosterId);
@@ -223,10 +244,15 @@ class ActivationPostgresTest {
             jdbc.queryForObject(
                 "SELECT status FROM activation WHERE id=?", String.class, rosterId));
 
-                // Reconstruct services against the same DB: persisted credentials and STOPPED decisions survive.
-                var restarted =
+        // Reconstruct services against the same DB: persisted credentials and STOPPED decisions
+        // survive.
+        var restarted =
             new ActivationService(
-                jdbc, new TransactionTemplate(new DataSourceTransactionManager(data)), store);
+                persistence.activations,
+                persistence.lifecycle,
+                persistence.clock,
+                persistence.transactions,
+                store);
         assertEquals(stopped, restarted.stop(id, "call", "secret"));
       }
     }

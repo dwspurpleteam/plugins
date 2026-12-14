@@ -3,12 +3,14 @@ package ru.itmo.plugins.quiz.application;
 import java.util.Map;
 import java.util.UUID;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import ru.itmo.plugins.quiz.persistence.AuditBinding;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 
-/** Fixed metadata only: no bodies, selections, subjects, grants, secret fingerprints or exceptions. */
+/**
+ * Fixed metadata only: no bodies, selections, subjects, grants, secret fingerprints or exceptions.
+ */
 public final class QuizAudit {
   private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(QuizAudit.class);
 
@@ -39,30 +41,14 @@ public final class QuizAudit {
         request);
   }
 
-  public static void afterCommit(
-      JdbcTemplate jdbc, UUID quiz, UUID question, String event, String reason) {
-    var row =
-        quiz != null
-            ? jdbc.queryForMap(
-                "SELECT a.id AS activation_id,a.call_id,q.id AS quiz_id FROM quiz q JOIN activation a ON a.id=q.activation_id WHERE q.id=?",
-                quiz)
-            : jdbc.queryForMap(
-                "SELECT a.id AS activation_id,a.call_id,q.id AS quiz_id FROM question x JOIN quiz q ON q.id=x.quiz_id JOIN activation a ON a.id=q.activation_id WHERE x.id=?",
-                question);
+  public static void afterCommit(AuditBinding row, UUID question, String event, String reason) {
     if (!TransactionSynchronizationManager.isSynchronizationActive())
       throw new IllegalStateException("Audit requires a transaction");
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
           public void afterCommit() {
-            emit(
-                event,
-                (UUID) row.get("activation_id"),
-                (String) row.get("call_id"),
-                (UUID) row.get("quiz_id"),
-                question,
-                reason,
-                null);
+            emit(event, row.activationId(), row.callId(), row.quizId(), question, reason, null);
           }
         });
   }

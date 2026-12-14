@@ -1,22 +1,58 @@
 package ru.itmo.plugins.quiz.application;
 
-import java.sql.Timestamp;
+import static ru.itmo.plugins.quiz.application.QuizViews.*;
+
 import java.time.Instant;
-import java.util.*;
-import org.springframework.jdbc.core.JdbcTemplate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import ru.itmo.plugins.quiz.persistence.ActivationRepository;
+import ru.itmo.plugins.quiz.persistence.AnswerRepository;
+import ru.itmo.plugins.quiz.persistence.OptionRepository;
+import ru.itmo.plugins.quiz.persistence.QuestionRepository;
+import ru.itmo.plugins.quiz.persistence.QuestionSnapshot;
+import ru.itmo.plugins.quiz.persistence.QuizRepository;
+import ru.itmo.plugins.quiz.persistence.SelectionRepository;
+import ru.itmo.plugins.quiz.persistence.StatisticsRepository;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
-import static ru.itmo.plugins.quiz.application.QuizViews.*;
 
 /** Every response is assembled inside a single read-only PostgreSQL repeatable-read snapshot. */
 public final class QuizQueryService {
-  private final JdbcTemplate jdbc;
+  private final ActivationRepository activations;
+  private final QuizRepository quizzes;
+  private final QuestionRepository questions;
+  private final OptionRepository optionRepository;
+  private final AnswerRepository answers;
+  private final SelectionRepository selections;
+  private final StatisticsRepository statistics;
   private final TransactionTemplate reads;
   private final QuizTimers timers;
 
-  public QuizQueryService(JdbcTemplate jdbc, TransactionTemplate transactions, QuizTimers timers) {
-    this.jdbc = jdbc;
+  public QuizQueryService(
+      ActivationRepository activations,
+      QuizRepository quizzes,
+      QuestionRepository questions,
+      OptionRepository optionRepository,
+      AnswerRepository answers,
+      SelectionRepository selections,
+      StatisticsRepository statistics,
+      TransactionTemplate transactions,
+      QuizTimers timers) {
+    this.activations = activations;
+    this.quizzes = quizzes;
+    this.questions = questions;
+    this.optionRepository = optionRepository;
+    this.answers = answers;
+    this.selections = selections;
+    this.statistics = statistics;
     this.timers = timers;
     reads = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
     reads.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -188,86 +224,51 @@ public final class QuizQueryService {
 
   private Map<String, Object> activation(LaunchPrincipal principal) {
     if (!principal.expiresAt().isAfter(Instant.now())) throw new QuizFailure(401, "GRANT_EXPIRED");
-    var rows =
-        jdbc.queryForList(
-            "SELECT * FROM activation WHERE id=? AND call_id=? AND room_id=? AND status='ACTIVE'",
-            principal.activationId(),
-            principal.callId(),
-            principal.roomId());
-    if (rows.size() != 1) throw new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH");
-    return rows.getFirst();
+    return activations
+        .snapshot(principal.activationId())
+        .filter(
+            a ->
+                "ACTIVE".equals(a.status())
+                    && principal.callId().equals(a.callId())
+                    && principal.roomId().equals(a.roomId()))
+        .orElseThrow(() -> new QuizFailure(404, "ACTIVATION_BINDING_MISMATCH"))
+        .row();
   }
 
   private Context context(LaunchPrincipal principal, UUID id, boolean required) {
     var rows =
         id == null
-            ? jdbc.queryForList(
-                "SELECT * FROM quiz WHERE activation_id=? ORDER BY created_at DESC,id DESC LIMIT 1",
-                principal.activationId())
-            : jdbc.queryForList(
-                "SELECT * FROM quiz WHERE id=? AND activation_id=?", id, principal.activationId());
+            ? quizzes.latest(
+                principal.activationId(), org.springframework.data.domain.PageRequest.of(0, 1))
+            : quizzes.snapshot(id, principal.activationId()).stream().toList();
     if (rows.isEmpty()) {
       if (required || id != null) throw new QuizFailure(404, "QUIZ_NOT_FOUND");
       return null;
     }
-    var c = new Context(rows.getFirst());
-    c.questions =
-        jdbc.queryForList(
-            "SELECT * FROM question WHERE quiz_id=? ORDER BY ordinal", c.quiz.get("id"));
-    for (var option :
-        jdbc.queryForList(
-            "SELECT o.* FROM question_option o JOIN question q ON q.id=o.question_id WHERE q.quiz_id=? ORDER BY o.ordinal",
-            c.quiz.get("id")))
+    UUID quiz = rows.getFirst().id();
+    var c = new Context(rows.getFirst().row());
+    c.questions = questions.snapshots(quiz).stream().map(QuestionSnapshot::row).toList();
+    for (var option : optionRepository.snapshots(quiz))
       c.options
-          .computeIfAbsent((UUID) option.get("question_id"), ignored -> new ArrayList<>())
-          .add(option);
-    var selections = new HashMap<UUID, List<String>>();
-    for (var selection :
-        jdbc.queryForList(
-            "SELECT s.question_id,s.option_id FROM answer_selection s JOIN question q ON q.id=s.question_id WHERE q.quiz_id=? AND s.subject_id=? ORDER BY s.option_id",
-            c.quiz.get("id"),
-            principal.subjectId()))
-      selections
-          .computeIfAbsent((UUID) selection.get("question_id"), ignored -> new ArrayList<>())
-          .add(selection.get("option_id").toString());
-    for (var answer :
-        jdbc.queryForList(
-            "SELECT a.* FROM answer a JOIN question q ON q.id=a.question_id WHERE q.quiz_id=? AND a.subject_id=?",
-            c.quiz.get("id"),
-            principal.subjectId())) {
-      UUID question = (UUID) answer.get("question_id");
+          .computeIfAbsent(option.questionId(), ignored -> new ArrayList<>())
+          .add(option.row());
+    var selected = new HashMap<UUID, List<String>>();
+    for (var selection : selections.own(quiz, principal.subjectId()))
+      selected
+          .computeIfAbsent(selection.questionId(), ignored -> new ArrayList<>())
+          .add(selection.optionId().toString());
+    for (var answer : answers.own(quiz, principal.subjectId()))
       c.answers.put(
-          question,
+          answer.questionId(),
           new OwnAnswer(
-              question.toString(),
-              selections.getOrDefault(question, List.of()),
-              number(answer, "revision"),
-              time(answer.get("accepted_at"))));
-    }
+              answer.questionId().toString(),
+              selected.getOrDefault(answer.questionId(), List.of()),
+              answer.revision(),
+              answer.acceptedAt().toString()));
     if (moderator(principal)) {
-      for (var count :
-          jdbc.queryForList(
-              """
-                WITH keys AS (SELECT q.id,coalesce(array_agg(o.id ORDER BY o.id) FILTER(WHERE o.is_correct),ARRAY[]::uuid[]) AS key
-                    FROM question q LEFT JOIN question_option o ON o.question_id=q.id WHERE q.quiz_id=? GROUP BY q.id),
-                selections AS (SELECT s.question_id,s.subject_id,array_agg(s.option_id ORDER BY s.option_id) AS selected
-                    FROM answer_selection s JOIN question q ON q.id=s.question_id WHERE q.quiz_id=? GROUP BY s.question_id,s.subject_id)
-                SELECT k.id,count(p.subject_id) AS expected_count,count(s.subject_id) AS answered_count,
-                    count(p.subject_id) FILTER(WHERE cardinality(k.key)>0) AS graded_count,
-                    count(s.subject_id) FILTER(WHERE cardinality(k.key)>0 AND s.selected=k.key) AS correct_count,
-                    count(s.subject_id) FILTER(WHERE cardinality(k.key)>0 AND s.selected<>k.key AND s.selected && k.key) AS partial_count,
-                    count(s.subject_id) FILTER(WHERE cardinality(k.key)>0 AND NOT(s.selected && k.key)) AS incorrect_count,
-                    count(s.subject_id) FILTER(WHERE cardinality(k.key)=0) AS ungraded_count
-                FROM keys k LEFT JOIN question_participant p ON p.question_id=k.id
-                    LEFT JOIN selections s ON s.question_id=p.question_id AND s.subject_id=p.subject_id GROUP BY k.id
-                """,
-              c.quiz.get("id"),
-              c.quiz.get("id"))) c.counts.put((UUID) count.get("id"), count);
-      for (var count :
-          jdbc.queryForList(
-              "SELECT s.question_id,s.option_id,count(*) AS votes FROM answer_selection s JOIN question q ON q.id=s.question_id WHERE q.quiz_id=? GROUP BY s.question_id,s.option_id",
-              c.quiz.get("id")))
-        c.votes.put(count.get("option_id").toString(), number(count, "votes"));
+      for (var count : statistics.counts(quiz)) c.counts.put(count.getId(), count.row());
+      for (var count : selections.votes(quiz))
+        c.votes.put(count.optionId().toString(), count.votes());
     }
     return c;
   }
@@ -437,7 +438,7 @@ public final class QuizQueryService {
   }
 
   private static String time(Object value) {
-    return value == null ? null : ((Timestamp) value).toInstant().toString();
+    return value == null ? null : ((Instant) value).toString();
   }
 
   private static final class Context {

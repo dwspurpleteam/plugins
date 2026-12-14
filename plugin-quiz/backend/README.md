@@ -1,6 +1,6 @@
 # Backend Quiz: сборка и локальный запуск
 
-Java 25, Spring Boot 4.1.1, Gradle wrapper 9.8.1, PostgreSQL 17.7, Spring Data JPA 4.1.1, Hibernate ORM 7.4.5.Final. Hibernate проверяет схему Flyway (`validate`); OSIV отключён. Авторинг и библиотека используют JPA, остальные persistence-пути пока используют JDBC. Backend упаковывает production UI в `build/libs/plugin-quiz.jar`. Описание реализации: [архитектура](../docs/architecture.md), настройки и безопасность: [эксплуатация](../docs/operations.md).
+Java 25, Spring Boot 4.1.1, Gradle wrapper 9.8.1, PostgreSQL 17.7, Spring Data JPA 4.1.1, Hibernate ORM 7.4.5.Final. Весь persistence layer использует JPA repositories; Hibernate проверяет схему Flyway (`validate`), OSIV отключён. Прямой JDBC остаётся только у singleton fence на выделенном соединении. Backend упаковывает production UI в `build/libs/plugin-quiz.jar`. Описание реализации и оставшиеся PostgreSQL native queries: [архитектура](../docs/architecture.md), настройки и безопасность: [эксплуатация](../docs/operations.md).
 
 Из этой директории:
 

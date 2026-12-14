@@ -3,22 +3,30 @@ package ru.itmo.plugins.quiz.application;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;
 import ru.itmo.plugins.quiz.domain.DefinitionParser;
+import ru.itmo.plugins.quiz.persistence.ActivationRepository;
+import ru.itmo.plugins.quiz.persistence.QuestionRepository;
+import ru.itmo.plugins.quiz.persistence.QuizRepository;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 
 public final class QuizCommandService {
-  private final JdbcTemplate jdbc;
+  private final ActivationRepository activations;
+  private final QuizRepository runs;
+  private final QuestionRepository questions;
   private final CommandReceiptStore receipts;
   private final QuizAuthoringService quizzes;
   private final QuizTimers timers;
 
   public QuizCommandService(
-      JdbcTemplate jdbc,
+      ActivationRepository activations,
+      QuizRepository runs,
+      QuestionRepository questions,
       CommandReceiptStore receipts,
       QuizAuthoringService quizzes,
       QuizTimers timers) {
-    this.jdbc = jdbc;
+    this.activations = activations;
+    this.runs = runs;
+    this.questions = questions;
     this.receipts = receipts;
     this.quizzes = quizzes;
     this.timers = timers;
@@ -54,27 +62,19 @@ public final class QuizCommandService {
           if ("START".equals(type)) {
             if (!"READY".equals(row.get("state")))
               return CommandReceiptStore.Outcome.rejected("QUIZ_NOT_READY");
-            if (!"CONNECTED"
-                .equals(
-                    jdbc.queryForObject(
-                        "SELECT sdk_status FROM activation WHERE id=?",
-                        String.class,
-                        principal.activationId())))
+            if (!"CONNECTED".equals(activations.sdkStatus(principal.activationId())))
               return new CommandReceiptStore.Outcome(503, "SDK_UNAVAILABLE", Map.of());
             new DefinitionParser().requireReady(quizzes.load(row));
             UUID first =
-                jdbc.queryForObject(
-                    "SELECT id FROM question WHERE quiz_id=? ORDER BY ordinal LIMIT 1",
-                    UUID.class,
-                    quiz);
-            jdbc.update(
-                "UPDATE quiz SET state='RUNNING',started_at=?,quiz_deadline=? WHERE id=?",
-                java.sql.Timestamp.from(now),
+                questions
+                    .next(quiz, -1, org.springframework.data.domain.PageRequest.of(0, 1))
+                    .getFirst();
+            runs.start(
+                quiz,
+                now,
                 "GLOBAL".equals(row.get("timer_mode"))
-                    ? java.sql.Timestamp.from(
-                        now.plusSeconds(((Number) row.get("seconds")).intValue()))
-                    : null,
-                quiz);
+                    ? now.plusSeconds(((Number) row.get("seconds")).intValue())
+                    : null);
             timers.open(
                 principal.activationId(),
                 quiz,
@@ -86,11 +86,7 @@ public final class QuizCommandService {
           } else {
             if (!"RUNNING".equals(row.get("state")) || current == null)
               return CommandReceiptStore.Outcome.rejected("QUIZ_NOT_RUNNING");
-            var question =
-                jdbc.queryForMap(
-                    "SELECT state,ordinal FROM question WHERE id=? AND quiz_id=? FOR UPDATE",
-                    current,
-                    quiz);
+            var question = questions.lock(current, quiz).orElseThrow().snapshot().row();
             if ("CLOSE_QUESTION".equals(type)) {
               if (!"OPEN".equals(question.get("state")))
                 return CommandReceiptStore.Outcome.rejected("QUESTION_NOT_OPEN");
@@ -99,16 +95,16 @@ public final class QuizCommandService {
               if (!"CLOSED".equals(question.get("state")))
                 return CommandReceiptStore.Outcome.rejected("QUESTION_NOT_CLOSED");
               var next =
-                  jdbc.queryForList(
-                      "SELECT id FROM question WHERE quiz_id=? AND ordinal>? ORDER BY ordinal LIMIT 1",
+                  questions.next(
                       quiz,
-                      question.get("ordinal"));
+                      ((Number) question.get("ordinal")).intValue(),
+                      org.springframework.data.domain.PageRequest.of(0, 1));
               if (next.isEmpty()) timers.finish(quiz, now, "QUESTIONS_EXHAUSTED");
               else
                 timers.open(
                     principal.activationId(),
                     quiz,
-                    (UUID) next.getFirst().get("id"),
+                    next.getFirst(),
                     now,
                     (String) row.get("timer_mode"),
                     (Integer) row.get("seconds"),
@@ -118,9 +114,7 @@ public final class QuizCommandService {
               timers.finish(quiz, now, "FINISH");
             }
           }
-          jdbc.update(
-              "UPDATE quiz SET control_version=control_version+1,state_version=state_version+1 WHERE id=?",
-              quiz);
+          runs.bump(quiz);
           return CommandReceiptStore.Outcome.success(
               QuizAuthoringService.ack(request, quizzes.quiz(principal, quiz, true)));
         });
