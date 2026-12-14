@@ -92,7 +92,7 @@ public final class AnswerService {
           if (!allowed.containsAll(options))
             return new CommandReceiptStore.Outcome(422, "INVALID_SELECTION", Map.of());
           var previous = answers.lock(question, principal.subjectId()).orElse(null);
-          long revision = previous == null ? 0 : previous.revision;
+          long revision = previous == null ? 0 : previous.revision();
           if (revision != expected)
             return CommandReceiptStore.Outcome.rejected("ANSWER_REVISION_CONFLICT");
           if (revision > 0 && !Boolean.TRUE.equals(row.get("allow_change")))
@@ -107,10 +107,11 @@ public final class AnswerService {
             answer.subjectId = principal.subjectId();
             answer.revision = next;
             answer.acceptedAt = now;
-            answers.saveAndFlush(answer);
+            answers.save(answer);
           } else if (answers.replace(question, principal.subjectId(), revision, now) != 1) {
             throw new org.springframework.orm.ObjectOptimisticLockingFailureException(
-                AnswerEntity.class, previous.getId());
+                AnswerEntity.class,
+                new ru.itmo.plugins.quiz.persistence.AnswerId(question, principal.subjectId()));
           }
           // A new parent cannot have selections: the existing FK enforces this invariant.
           if (previous != null) selections.remove(question, principal.subjectId());
@@ -125,7 +126,9 @@ public final class AnswerService {
                         return selection;
                       })
                   .toList();
-          selections.saveAllAndFlush(selected);
+          selections.saveAll(selected);
+          // This modifying repository method explicitly flushes the answer and selections before
+          // updating the quiz version. Preserve their SQL order without a full flush per INSERT.
           runs.answerChanged(quiz);
           return CommandReceiptStore.Outcome.success(
               Map.of(

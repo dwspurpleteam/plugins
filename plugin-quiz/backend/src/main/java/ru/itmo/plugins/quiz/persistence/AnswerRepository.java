@@ -14,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface AnswerRepository extends JpaRepository<AnswerEntity, AnswerId> {
   @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("select a from AnswerEntity a where a.questionId=:question and a.subjectId=:subject")
-  Optional<AnswerEntity> lock(UUID question, String subject);
+  @Query(
+      "select new ru.itmo.plugins.quiz.persistence.AnswerView(a.questionId,a.revision,a.acceptedAt)"
+          + " from AnswerEntity a where a.questionId=:question and a.subjectId=:subject")
+  Optional<AnswerView> lock(UUID question, String subject);
 
   @Query(
       "select new ru.itmo.plugins.quiz.persistence.AnswerView(a.questionId,a.revision,a.acceptedAt)"

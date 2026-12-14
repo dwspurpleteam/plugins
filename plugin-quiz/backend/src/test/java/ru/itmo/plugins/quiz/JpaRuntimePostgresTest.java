@@ -184,11 +184,32 @@ class JpaRuntimePostgresTest {
         statistics.clear();
         var replaced = answers.answer(principal, replacement);
         assertEquals(12, statistics.getPrepareStatementCount());
+        assertEquals(0, statistics.getEntityLoadCount());
         assertEquals(2, ((Number) replaced.get("answerRevision")).intValue());
         assertEquals(ack.get("acceptedAt"), replaced.get("acceptedAt"));
         statistics.clear();
         assertEquals(replaced, answers.answer(principal, replacement));
         assertEquals(2, statistics.getPrepareStatementCount());
+        assertEquals(0, statistics.getEntityLoadCount());
+        p.transactions.executeWithoutResult(
+            status -> {
+              p.answers.lock(question, principal.subjectId()).orElseThrow();
+              var locked =
+                  assertThrows(
+                      java.sql.SQLException.class,
+                      () -> {
+                        try (var connection = source.getConnection();
+                            var statement =
+                                connection.prepareStatement(
+                                    "select revision from answer where question_id=? and"
+                                        + " subject_id=? for update nowait")) {
+                          statement.setObject(1, question);
+                          statement.setString(2, principal.subjectId());
+                          statement.executeQuery();
+                        }
+                      });
+              assertEquals("55P03", locked.getSQLState());
+            });
         var version = p.streams.version(activation, "call", "room", "s0").orElseThrow();
         assertEquals(2, version.getRevision());
         var counts =

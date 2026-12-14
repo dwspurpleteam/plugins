@@ -8,7 +8,6 @@ import java.util.function.Supplier;
 import org.springframework.transaction.support.TransactionTemplate;
 import ru.itmo.plugins.quiz.persistence.ActivationRepository;
 import ru.itmo.plugins.quiz.persistence.ReceiptEntity;
-import ru.itmo.plugins.quiz.persistence.ReceiptId;
 import ru.itmo.plugins.quiz.persistence.ReceiptRepository;
 import ru.itmo.plugins.quiz.platform.LaunchPrincipal;
 import tools.jackson.databind.json.JsonMapper;
@@ -95,19 +94,18 @@ public final class CommandReceiptStore {
               lock(principal);
               var previous =
                   receiptRepository
-                      .findById(
-                          new ReceiptId(principal.activationId(), principal.subjectId(), request))
+                      .snapshot(principal.activationId(), principal.subjectId(), request)
                       .orElse(null);
               if (previous != null) {
-                if (!kind.equals(previous.kind)
-                    || !MessageDigest.isEqual(hash, previous.payloadHash))
+                if (!kind.equals(previous.kind())
+                    || !MessageDigest.isEqual(hash, previous.payloadHash()))
                   return Outcome.rejected("REQUEST_ID_REUSED");
                 replayed.set(true);
                 return new Outcome(
-                    previous.httpStatus,
-                    previous.outcomeCode,
+                    previous.httpStatus(),
+                    previous.outcomeCode(),
                     json.readValue(
-                        previous.resultJson,
+                        previous.resultJson(),
                         new tools.jackson.core.type.TypeReference<Map<String, Object>>() {}));
               }
               Outcome result = work.get();
