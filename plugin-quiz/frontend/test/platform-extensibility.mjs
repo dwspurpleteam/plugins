@@ -54,14 +54,14 @@ try {
   const probe=await (await page.locator('iframe[title="Synthetic probe"]').elementHandle()).contentFrame(),contexts=await probe.evaluate(()=>window.probeContexts);
   assert.equal(contexts.length,2);assert.notEqual(contexts[0].accessToken,contexts[1].accessToken);
   for(const c of contexts){assert.equal(c.pluginId,'probe');assert.equal(c.apiBaseUrl,origin+'/different-prefix');assert.equal(c.activationId,contexts[0].activationId);}
-  const quizRow=await activate('Quiz','1.0.0');await page.frameLocator('iframe[title="Quiz"]').getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
+  const quizRow=await activate(manifest.name,manifest['plugin-version']);await page.frameLocator(`iframe[title=${JSON.stringify(manifest.name)}]`).getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
   const a=launches.get('quiz'),b=contexts[1];assert.ok(a);assert.notEqual(a.activationId,b.activationId);assert.equal(a.runtimeCallId,b.runtimeCallId);
   assert.equal(service('probe-service-key',b.activationId,'/grants/verify',b.accessToken).status,200);
   assert.equal(service('probe-service-key',a.activationId,'/grants/verify',a.accessToken).status,404);
   assert.equal(service('meet-service-key',b.activationId,'/grants/verify',b.accessToken).status,404);
   for(const path of ['/roster','/lifecycle'])assert.equal(service('meet-service-key',b.activationId,path).status,404);
   assert.equal(service('probe-service-key',b.activationId,'/roster').status,403);
-  await quizRow.locator('button').last().click();await page.locator('iframe[title="Quiz"]').waitFor({state:'detached'});
+  await quizRow.locator('button').last().click();await page.locator(`iframe[title=${JSON.stringify(manifest.name)}]`).waitFor({state:'detached'});
   assert.equal(service('meet-service-key',a.activationId,'/lifecycle').status,200);
   await probeRow.locator('button').last().click();await page.locator('iframe[title="Synthetic probe"]').waitFor({state:'detached'});
   writeFileSync(file+'.extensibility-result',JSON.stringify({result:'PASS',checks:['actual Manager/Registry selection','second pluginId and same-origin different-prefix','published SDK bootstrap and refresh','cross-plugin grants denied both ways','foreign roster/lifecycle denied','missing scope denied','own stopped lifecycle'],fixture:'nginx200 control/health only; no second production backend'}));

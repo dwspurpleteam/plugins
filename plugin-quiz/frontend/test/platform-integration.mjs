@@ -6,6 +6,7 @@ import {dirname,join} from 'node:path';
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+const quizManifest=JSON.parse(readFileSync(new URL('../../manifests/plugin-quiz-1.0.0-manifest-1.1.json',import.meta.url),'utf8'));
 
 const settings=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const {origin}=settings;let {roomId,users}=settings;
@@ -41,11 +42,11 @@ try {
   }
   const moderator=pages[0],speaker=pages[1];
   await moderator.getByTestId('plugins-button').first().click();
-  const row=moderator.locator('article.plugin-row').filter({hasText:'Quiz'});
+  const row=moderator.locator('article.plugin-row').filter({hasText:quizManifest.name});
   await row.waitFor();
   if(await row.locator('.status-active').count()===0) {
     await row.locator('button').last().click();
-    await row.locator('select').selectOption('1.0.0');
+    await row.locator('select').selectOption(quizManifest['plugin-version']);
     await row.locator('button').last().click();
   }
   console.log('PASS: actual Meet join and Manager activation');
