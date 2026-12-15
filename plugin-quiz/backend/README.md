@@ -20,4 +20,4 @@ docker compose -f ../dev/compose.yml up -d
 
 DB слушает localhost:55432; runtime `quiz_app` без DDL, миграции выполняет `quiz_migrator`. Init выполняется только для нового volume; смена password file не ротирует пароль существующей DB. Dev superuser не является образцом production role. Не использовать таблицы/БД Manager или Meet.
 
-После задания обязательных runtime properties из [operations.md](../docs/operations.md) можно выполнить `./gradlew bootRun` или `java -jar build/libs/plugin-quiz.jar`. Control listener включается отдельно только с защищённым ingress. Production provisioning и TLS: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md).
+После задания обязательных runtime properties из [operations.md](../docs/operations.md) можно выполнить `./gradlew bootRun` или `java -jar build/libs/plugin-quiz.jar`. Control listener включается отдельно только с защищённым ingress. Production provisioning и TLS: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).

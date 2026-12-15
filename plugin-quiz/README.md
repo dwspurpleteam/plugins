@@ -13,7 +13,7 @@ Quiz позволяет модератору подготовить и пров�
 | [Нагрузочное тестирование](docs/load-testing.md) | Воспроизведение, окружение, валидные измерения 1×30 и дополнительного 10×30 |
 | [Контракты](contracts/v1/host-integration.md) | Навигация по schemas/OpenAPI, control и portable definition |
 | [Backend](backend/README.md) | Сборка и локальная PostgreSQL |
-| [Развёртывание](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md) | TLS, private/public routing, provisioning и закреплённые образы |
+| [Развёртывание](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md) | TLS, private/public routing, provisioning и закреплённые образы |
 
 Backend — Java 25/Spring Boot/Spring Data JPA/Hibernate/PostgreSQL; frontend — React/TypeScript/Vite, упакованный в backend JAR. Flyway управляет схемой, Hibernate проверяет её, OSIV отключён. Используются существующие Java SDK и frontend SDK. Платформа предоставляет доверенные facts и scoped grants; Quiz самостоятельно вычисляет бизнес-права и eligibility. Авторизация проверяется на backend каждого запроса, данные подтверждённых ответов хранятся транзакционно.
 

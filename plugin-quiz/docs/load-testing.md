@@ -2,7 +2,7 @@
 
 ## Актуальный обязательный профиль 1×30
 
-Весь persistence layer использует Spring Data JPA/Hibernate. Проверенный runtime: `33393df9ff681fae8430ec4a8356b399cfe343c3`, image digest `sha256:49257656d84eda0f2fe806c22281a11cba5934b73efe6b53f3de84e2d62cd669`. [Linux run 49325970528](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528), [platform job 151785142741](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/job/151785142741), [численные результаты 16776685445](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/artifacts/16776685445). Полная сборка, воспроизводимость JAR, functional/security/extensibility, SIGKILL recovery и обязательный профиль — PASS. Flyway-схема, frontend, CI workload и пороги не изменены.
+Слой хранения использует Spring Data JPA/Hibernate. На изолированном стенде проверены сборка, воспроизводимость JAR, функциональность, безопасность, расширяемость, восстановление после SIGKILL и обязательный профиль нагрузки.
 
 | Метрика, мс | До: JDBC | Сейчас: весь persistence layer на JPA/Hibernate |
 |---|---:|---:|
@@ -39,22 +39,6 @@
 
 `scripts/platform-smoke.py` поднимает Meet, Plugin Manager, Plugin Registry, Redis 7, MongoDB 8, LiveKit, StreamAPI, Quiz, PostgreSQL 17.7, MinIO, NATS 2.15.1 и TLS NGINX 1.28.2. Один production Meet moderator browser и минимальные participant clients обращаются через HTTPS loopback proxy (`18443`); LiveKit использует тестовые TCP/UDP порты `7881/7882`. Помимо общей сети применяются изолированные control `/29` и host-service `/29` сети с TCP source ACL. Нагрузка не обходит private authorization paths.
 
-| Компонент | Проверенная версия / исходники |
-|---|---|
-| Meet | `3f918195cabedca9ed178c34b5d305edadae1784` |
-| Quiz, JPA/Hibernate 1×30 | `33393df9ff681fae8430ec4a8356b399cfe343c3` |
-| Quiz, baseline JDBC 1×30 | `4e7a7757398c55bf369df673bfd9ed6ef8a65cf4` |
-| Quiz, 10×30 | `01b236f63cb07208ea4c5334eb70389fc1309251` |
-| Plugin Manager | `612e028c43dcb23dad85f1f470306d19565dd0b9` |
-| Plugin Registry | `e70178151379e010d970d21a882c207998bdad10` |
-| StreamAPI | `06fae98daa073fc72dc5202d8d37ba08036f7aaa` |
-| OpenVidu/LiveKit | `f08b8d3a05826af75d5ce2182127d41b62a0baaa`, LiveKit 1.13.7 по логам |
-| Java SDK | `1.1.0`, source `823626869f944bbc52072401452e7275ca13211e` |
-| Frontend SDK | build `27.1`, source `c05d5f44d7a03be8b3e7bfe707dcab94a580537e` |
-| JVM / приложение | Temurin 25 JRE, Spring Boot 4.1.1 |
-
-Baseline JDBC использовал `application.jar` SHA-256 `ea640fd61c7cd901b21d69120b5f9eb3a3053298579d52194f6723d216133282`. Актуальный опубликованный JAR: SHA-256 `8d960ac2072af38bd641b08969af253dc017590182a3fe732c7927ca0ffb34f3`, runtime `33393df`. Точные актуальные source/package/image pins и результаты приёмки: [integration-pins.json](../contracts/v1/integration-pins.json). Для воспроизведения baseline следует использовать указанные в его таблице refs.
-
 ## Воспроизведение
 
 Требуются Docker с доступом к GHCR, GitHub Packages для сборки Java SDK, Python, OpenSSL, Node 26 и Chrome. Standalone `platform-load.mjs` требует уже работающий полный стенд, поэтому первым запускается platform harness. Не использовать production сертификаты, credentials или общие пользовательские БД. Скрипты создают собственные prefixed resources и private temporary directory вне Git.
@@ -70,11 +54,11 @@ python3 scripts/platform-smoke.py \
   --deployer ../../deployer \
   --meet /tmp/quiz-client-assets \
   --streamapi ../../streamapi \
-  --quiz-image ghcr.io/dwspurpleteam/quiz:33393df9ff681fae8430ec4a8356b399cfe343c3 \
+  --quiz-image "$QUIZ_IMAGE" \
   --keep --load
 ```
 
-`--meet` здесь указывает на каталог с `node_modules/livekit-client/dist/livekit-client.umd.js`, а не обязательно на checkout Meet. Источники и workflow определяют установку остальных зависимостей. При воспроизведении CI используется deployer `909ec80765372198bb89e46be0c2e1410853a3c3` и указанный StreamAPI ref; конфигурация TLS/provisioning соответствует итоговой deployment ветке. Версии source образов приведены выше; текущие scripts и описание CI — [plugin-quiz.yml](../../.github/workflows/plugin-quiz.yml).
+`--meet` здесь указывает на каталог с `node_modules/livekit-client/dist/livekit-client.umd.js`, а не обязательно на checkout Meet. Источники и workflow определяют установку остальных зависимостей. Параметры образов и конфигурацию стенда определяют скрипт и [workflow](../../.github/workflows/plugin-quiz.yml). Задайте `QUIZ_IMAGE` как ссылку на проверяемый опубликованный образ Quiz.
 
 Команда сначала выполняет настоящие functional/security/extensibility сценарии, затем профиль 1×30. Она печатает путь к приватному `browser.json`. На **том же изолированном стенде** профиль можно выбрать явно:
 
@@ -84,7 +68,7 @@ node test/platform-load.mjs /private/quiz-platform-.../browser.json 1
 node test/platform-load.mjs /private/quiz-platform-.../browser.json 10
 ```
 
-`browser.json` содержит credentials: не печатать, не коммитить и не загружать как публичный artifact. Для диагностического повторного прогона сохраняется только обезличенный JSON результатов. `--keep` сохраняет ресурсы для проверки; после работы удаляют только созданные этим запуском контейнеры, сети и файлы, без очистки общих Redis/Mongo collections, counters или данных других плагинов. Подтверждённый актуальный прогон и его artifacts указаны в начале документа.
+`browser.json` содержит credentials: не печатать, не коммитить и не загружать как публичный artifact. Для диагностического повторного прогона сохраняется только обезличенный JSON результатов. `--keep` сохраняет ресурсы для проверки; после работы удаляют только созданные этим запуском контейнеры, сети и файлы, без очистки общих Redis/Mongo collections, counters или данных других плагинов. Результаты каждого прогона сохраняются отдельно от конфигурации и секретов стенда.
 
 ## Методика
 
@@ -134,14 +118,7 @@ Aggregate latency измеряется до изменения **настоящ�
 
 В JDBC baseline 1×30 observer имел max RTT по волнам 55,4/9,5/9,5 мс и max sample gap 104,2/44,5/38,7 мс. Это согласуется с указанной шириной bounds. При baseline 10×30 неопределённость достигает 4,432 с: **4,945 с — консервативная верхняя граница, а не точное измерение app latency**. При этом нижняя граница max 1,783 с сама подтверждает случаи больше секунды. Одних этих данных недостаточно, чтобы весь overhead приписать приложению, авторизации или генератору; профилирование ресурсов не проводилось.
 
-### Источники
-
-| Профиль | CI / commit / artifact |
-|---|---|
-| Итоговый 1×30 | [run 49145135141](https://github.com/dwspurpleteam/plugins/actions/runs/49145135141), [job 151180130219](https://github.com/dwspurpleteam/plugins/actions/runs/49145135141/job/151180130219), [source 4e7a775](https://github.com/dwspurpleteam/plugins/commit/4e7a7757398c55bf369df673bfd9ed6ef8a65cf4), [artifact quiz-platform-load 16689234080](https://github.com/dwspurpleteam/plugins/actions/runs/49145135141/artifacts/16689234080); JSON summary также в job log |
-| Исследовательский 10×30 | [run 49100754992](https://github.com/dwspurpleteam/plugins/actions/runs/49100754992), [job 151039074966](https://github.com/dwspurpleteam/plugins/actions/runs/49100754992/job/151039074966), [source 01b236f](https://github.com/dwspurpleteam/plugins/commit/01b236f63cb07208ea4c5334eb70389fc1309251), [artifact 16671355576](https://github.com/dwspurpleteam/plugins/actions/runs/49100754992/artifacts/16671355576) |
-
-10×30 job остановился на прежнем строгом latency assertion после сбора результатов; correctness/SSE/privacy проверки к этому моменту прошли. Его красный статус не следует представлять как успешную секундную приёмку или как дефект обязательного 1×30 профиля. Артефакты и logs имеют срок хранения GitHub; таблицы сохраняют существенные результаты без credentials. Временные signed download URLs не являются постоянными ссылками и здесь не используются.
+Для профиля 10×30 проверки корректности, SSE и приватности прошли, но критерий секундной задержки не выполнен. Этот результат не является успешной приёмкой по задержке и не меняет выводов обязательного профиля 1×30.
 
 ## Выводы и границы
 

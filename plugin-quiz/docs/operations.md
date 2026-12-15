@@ -1,6 +1,6 @@
 # Эксплуатация и восстановление Quiz
 
-Используется одна реплика backend и PostgreSQL как источник подтверждённого состояния. Обновление выполняется stop/start, не overlapping rollout. Runtime role не имеет DDL; Flyway работает отдельной ролью. Топология TLS/listeners и provisioning: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md); сборка: [backend README](../backend/README.md).
+Используется одна реплика backend и PostgreSQL как источник подтверждённого состояния. Обновление выполняется stop/start, не overlapping rollout. Runtime role не имеет DDL; Flyway работает отдельной ролью. Топология TLS/listeners и provisioning: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md); сборка: [backend README](../backend/README.md).
 
 ## Конфигурация и запуск
 

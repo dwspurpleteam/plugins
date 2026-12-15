@@ -24,7 +24,7 @@ flowchart LR
 | Quiz | Все бизнес-разрешения, eligibility, библиотека, проведение, ответы, подсчёт, таймеры, recovery и retention |
 | Deployer | TLS, секреты, приватные сети, routing и provisioning PostgreSQL |
 
-Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
+Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/HEAD/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
 
 Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Весь persistence layer использует JPA repositories, JPQL и DTO projections; PostgreSQL native queries изолированы в repositories. Единственный прямой JDBC — сессионный singleton fence на выделенном соединении. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в GitHub Packages и lockfile; [происхождение артефакта](../frontend/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
 
@@ -121,7 +121,7 @@ API возвращает безопасные ошибки `application/problem+
 
 Lifecycle проверяется независимо от закрытой SDK subscription, включая собственные STOPPED активации. Только подтверждённый Meet `ENDED` задаёт retention anchor: известный `endedAt` либо первое подтверждение по часам БД. Через 24 часа удаляются runtime, ответы, receipts и credentials; room templates остаются. Неизвестный конец или outage задерживает очистку, а не разрешает удаление по возрасту.
 
-Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: обязательны Manager-exclusive private TLS listener и TCP ACL. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md).
+Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: обязательны Manager-exclusive private TLS listener и TCP ACL. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
 
 ## Эксплуатационные ограничения
 

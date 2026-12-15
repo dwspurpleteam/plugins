@@ -6,9 +6,8 @@
 
 - `host.schema.json`, `host.openapi.json` — универсальные launch context, проверка grant, roster и lifecycle; канонические формы для adapters/fixtures.
 - [browser.openapi.json](browser.openapi.json) — browser API; [definition.schema.json](definition.schema.json) — portable quiz definition; [events.schema.json](events.schema.json) — SSE hints; [control.schema.json](control.schema.json) — Manager control; [policies.json](policies.json) — продуктовые политики; [examples.json](examples.json) — контрактные примеры. Имена файлов и версии используются тестами и сборкой.
-- `integration-pins.json` — закреплённые source/package/image refs. Записанная в нём нагрузочная приёмка относится к первому успешному 1×30 run; последний подтверждённый повтор описан в [нагрузочном отчёте](../../docs/load-testing.md).
 
-Универсальная модель доверия, document proof/MessageChannel, binding grants, service scopes, HTTP paths, roster ordering и lifecycle описаны у владельца API — в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/feature/42/quiz-host-backend/docs/plugin-integration.md). Публичные TypeScript interfaces — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/feature/42/secure-launch-contract/README.md). Эти описания не заменяют runtime validation и backend authorization.
+Универсальная модель доверия, document proof/MessageChannel, binding grants, service scopes, HTTP paths, roster ordering и lifecycle описаны у владельца API — в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/HEAD/docs/plugin-integration.md). Публичные TypeScript interfaces — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md). Эти описания не заменяют runtime validation и backend authorization.
 
 ## Browser API и control
 
@@ -35,4 +34,4 @@ Browser paths относительны доверительному `apiBaseUrl`
 
 Roster применяется только с большей observation version в том же call; capturedAt/observedAt не являются атомарным историческим census. Admission дополняется пока вопрос открыт, leave его не удаляет; closed cohort не достраивается задним числом. Ошибка authority не подтверждает call end. Собственный STOPPED lifecycle опрашивается независимо от SDK и задаёт retention anchor только после авторитетного ENDED; room templates не удаляются вместе с run.
 
-Первый Manager activationSecret сам по себе не удостоверяет отправителя: обязательны private HTTPS listener и TCP source ACL без public/direct/shared ingress bypass. Secrets сохраняются зашифрованными; scope service credential не заменяет object-level ownership check. Бизнес-правила и данные: [архитектура Quiz](../../docs/architecture.md); TLS/сети: [deployer](https://github.com/dwspurpleteam/deployer/blob/feature/42/quiz-deployment/docs/quiz-deployment.md); проверка: [testing.md](../../docs/testing.md).
+Первый Manager activationSecret сам по себе не удостоверяет отправителя: обязательны private HTTPS listener и TCP source ACL без public/direct/shared ingress bypass. Secrets сохраняются зашифрованными; scope service credential не заменяет object-level ownership check. Бизнес-правила и данные: [архитектура Quiz](../../docs/architecture.md); TLS/сети: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md); проверка: [testing.md](../../docs/testing.md).

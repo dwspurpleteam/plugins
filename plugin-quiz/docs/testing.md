@@ -49,26 +49,26 @@ npm run build
 
 ## Что делает CI
 
-[plugin-quiz.yml](../../.github/workflows/plugin-quiz.yml) выполняет `clean check bootJar`, 28 frontend tests, TypeScript/Vite build, schema/OpenAPI checks и реальный PostgreSQL Testcontainers. Проверяются упакованный UI и Java SDK в JAR, повторная сборка JAR и совпадение hash. Branch pipeline публикует Docker image без production deployment.
+[plugin-quiz.yml](../../.github/workflows/plugin-quiz.yml) выполняет `clean check bootJar`, 28 frontend tests, TypeScript/Vite build, schema/OpenAPI checks и реальный PostgreSQL Testcontainers. Проверяются упакованный UI и Java SDK в JAR, повторная сборка JAR и совпадение hash. Pipeline публикует Docker image без production deployment.
 
-Отдельная branch job `platform-acceptance` поднимает настоящий полный стек, запускает production-browser functional/security сценарии, минимальный второй клиент, SIGKILL recovery и профиль 1×30. Этот job требует Docker/доступ к образам и не эквивалентен unit или fixture job. Полный PostgreSQL dump/restore и Attendance smoke имеют отдельные подтверждённые запуски на изолированном стенде, но не выполняются автоматически при каждом CI run. [Артефакт quiz-test-reports](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/artifacts/16774514094) содержит результаты Java/PG и отчёты Quiz; [quiz-platform-load](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528/artifacts/16776685445) — обезличенные нагрузочные показатели. У артефактов ограниченный срок хранения.
+Отдельная job `platform-acceptance` поднимает настоящий полный стек, запускает production-browser functional/security сценарии, минимальный второй клиент, SIGKILL recovery и профиль 1×30. Этот job требует Docker/доступ к образам и не эквивалентен unit или fixture job. Полный PostgreSQL dump/restore и Attendance smoke имеют отдельные подтверждённые запуски на изолированном стенде, но не выполняются автоматически при каждом CI run. Отчёты Java/PostgreSQL и обезличенные нагрузочные показатели сохраняются в артефактах CI с ограниченным сроком хранения.
 
 ## Подтверждённые результаты
 
-Срез проверенной реализации: Plugins `33393df9ff681fae8430ec4a8356b399cfe343c3`, Meet `3f918195cabedca9ed178c34b5d305edadae1784`, frontend SDK `c05d5f44d7a03be8b3e7bfe707dcab94a580537e`. Source/runtime закреплён независимо от последующих изменений документации. Полный PostgreSQL dump/restore, Attendance regression и дополнительный platform 10×30 ниже относятся к прежнему JDBC runtime и для текущего image отдельно не повторялись.
+Полный PostgreSQL dump/restore, Attendance regression и дополнительный профиль 10×30 относятся к прежней реализации на JDBC и для реализации на JPA отдельно не повторялись.
 
 | Проверка | Фактический результат и источник |
 |---|---|
-| Java/PG/frontend/contracts/package + image + full platform | Успешный [run 49325970528](https://github.com/dwspurpleteam/plugins/actions/runs/49325970528), platform job `151785142741`; 31 unit + 14 PostgreSQL + 28 frontend/contract checks, воспроизводимый JAR и опубликованный image |
+| Java/PG/frontend/contracts/package + image + full platform | 31 unit + 14 PostgreSQL + 28 frontend/contract checks, воспроизводимый JAR и полный стенд — PASS |
 | Реальная функциональность/security | Production moderator/participant UI; все 9 сочетаний timer/reveal, локальный Continue, replacement/receipt replay, refresh/reconnect, role downgrade/revocation/deactivation, navigation/sibling spoof и JSON privacy — PASS в том же platform job |
 | Минимальный второй клиент | Другой pluginId, тот же origin и другой API prefix, context/refresh, cross-grant/activation denial, scopes и собственный STOPPED lifecycle — PASS; control backend клиента — минимальный echo handler, не второй production-плагин |
 | 1×30 / AC-020 | 90 ответов + 90 точных повторов, 30 устойчивых SSE; консервативная верхняя граница acceptedAt → moderator DOM: p95 430,2 мс, max 606,5 мс — PASS; сравнение с baseline, методика и погрешность в нагрузочном отчёте |
 | SIGKILL | На том же полном стенде подтверждённый ответ и receipt восстановлены; стендовое наблюдение 12,851 с, без гарантии production RTO |
 | PostgreSQL backup/restore | Реальный полный стенд на JDBC baseline: 10 точных fingerprints таблиц, encrypted activation credentials, answers/selections/receipts/library, SDK reconnect и новый timed run — PASS; наблюдение около 28 с. Для текущего JPA image отдельно не повторялся; это не автоматический тест каждого CI run |
-| Attendance regression | Неизменённый образ Attendance 1.0.2 (`8c6a86c7decece64778d5187e125b12b69b4e1b8`, digest `393915a8009896bbd2815672b20b9c672215113c0fd8e7b1628e7d71cc0cfe3f`) и SDK build 17.1: реальный Manager activate/deactivate, StreamAPI join/leave, legacy launch/identity и CSV bytes — PASS. CSV запускался DOM button click; проверки координатного клика не заявляются |
+| Attendance regression | Неизменённый образ Attendance 1.0.2 и совместимый frontend SDK: реальный Manager activate/deactivate, StreamAPI join/leave, legacy launch/identity и CSV bytes — PASS. CSV запускался DOM button click; проверки координатного клика не заявляются |
 | 10×30, JDBC baseline | 900 ответов + 900 точных повторов, 300 устойчивых SSE, корректные агрегаты/приватность; задержка больше секунды. Дополнительная характеристика, не незакрытый обязательный gate; [данные и ограничения](load-testing.md) |
 
-Разовые локальные restore/Attendance наблюдения не имеют отдельного публичного CI artifact; они не должны трактоваться как регулярно исполняемый pipeline. Проверяемые image/source pins находятся в [integration-pins.json](../contracts/v1/integration-pins.json) и deployment runbook. Часть ранних измерений с несогласованными часами непригодна для latency acceptance и не включена в итоговые показатели.
+Разовые локальные restore/Attendance наблюдения не имеют отдельного публичного CI artifact; они не должны трактоваться как регулярно исполняемый pipeline. Часть ранних измерений с несогласованными часами непригодна для latency acceptance и не включена в итоговые показатели.
 
 ## Матрица требований и тестов
 
