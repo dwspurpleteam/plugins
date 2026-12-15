@@ -1,40 +1,31 @@
 {
   "schemaVersion": 1,
   "checkedAt": "2026-12-14",
-  "pluginsWorkingBranch": "feature/42/plugin-quiz-backend",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
   "source": "Full Spring Data JPA/Hibernate persistence layer. Native Linux clean check, reproducible jar, real platform and mandatory 1x30 PASS in run 49325970528. Direct JDBC only for the session singleton fence. No production deployment.",
   "repositories": {
     "openvidu-meet": {
-      "ref": "dev",
       "commit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2"
     },
     "frontend-sdk": {
-      "ref": "dev",
       "commit": "bc56d30759459cf86d1ba6854939bb951ad22c4c"
     },
     "plugin-manager-service": {
-      "ref": "dev",
       "commit": "612e028c43dcb23dad85f1f470306d19565dd0b9"
     },
     "plugin-registry": {
-      "ref": "dev",
       "commit": "e70178151379e010d970d21a882c207998bdad10"
     },
     "streamapi": {
-      "ref": "main",
       "commit": "06fae98daa073fc72dc5202d8d37ba08036f7aaa"
     },
     "plugin-sdk-java": {
-      "ref": "main / v1.1.0",
       "commit": "823626869f944bbc52072401452e7275ca13211e"
     },
     "plugins": {
-      "ref": "main",
       "commit": "8c6a86c7decece64778d5187e125b12b69b4e1b8"
     },
     "deployer": {
-      "ref": "main",
       "commit": "329eae0a284fe53e593b52590453495d023989c1"
     }
   },
@@ -69,23 +60,20 @@
   },
   "implementations": {
     "meetSecureHost": {
-      "ref": "feature/42/quiz-host-backend",
       "commit": "3f918195cabedca9ed178c34b5d305edadae1784",
       "runtimeCommit": "3f918195cabedca9ed178c34b5d305edadae1784",
       "deployed": false,
       "sourceAclRequired": true
     },
     "secureFrontendSdk": {
-      "ref": "feature/42/secure-launch-contract",
       "runtimeCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
       "commit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
       "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
       "version": "0.1.0-build.27.1",
       "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
-      "consumer": "Meet and Quiz use the same published branch artifact; Quiz installs it from GitHub Packages"
+      "consumer": "Meet and Quiz use the shared frontend SDK from GitHub Packages"
     },
     "deployerQuiz": {
-      "ref": "feature/42/quiz-deployment",
       "commit": "74d5a288771709a7654bbd3929a6e409fcd8926c",
       "enabled": false
     }

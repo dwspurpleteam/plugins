@@ -62,12 +62,12 @@ jobs:
       directory: plugin-quiz
       artifact: quiz-runtime
       artifact-path: plugin-quiz/backend/build/libs
-      # Empty service intentionally suppresses deployer dispatch; branch artifact publication only.
+
       service: ''
     secrets: inherit
 
   platform-acceptance:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/42/plugin-quiz-backend'
+    if: github.event_name == 'push'
     needs: [check, image]
     runs-on: ubuntu-latest
     timeout-minutes: 30
