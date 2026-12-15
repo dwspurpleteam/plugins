@@ -118,7 +118,7 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
         return json.loads(docker('exec',meet,'node','--input-type=module','-e',script))
     wait(lambda:internal('http://registry:8080/health')['status']==200)
     phase('register actual Quiz manifest and provision two identified members')
-    manifest=json.loads((root/'manifests/plugin-quiz-0.1.0-manifest-1.1.json').read_text())
+    manifest=json.loads((root/'manifests/plugin-quiz-1.0.0-manifest-1.1.json').read_text())
     result=internal('http://registry:8080/v1/plugins',{'id':'quiz','name':manifest['name'],'description':manifest['description']});assert result['status']==201,result
     manifest['frontend']['url-web']=origin+'/apps/plugin-quiz/'
     # Manager health checks must use a private reachable URL; the normal control proxy exposes only /control.

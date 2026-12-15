@@ -1,9 +1,9 @@
 {
   "manifest-version": "1.1",
   "plugin-id": "quiz",
-  "plugin-version": "0.1.0",
-  "name": "Quiz",
-  "description": "Server-authoritative call quizzes",
+  "plugin-version": "1.0.0",
+  "name": "Плагин викторин",
+  "description": "Создавайте и проводите викторины во время звонка: задавайте вопросы, собирайте ответы участников и просматривайте результаты.",
   "frontend": {
     "url-web": "https://calls.vareonix.cc/apps/plugin-quiz/",
     "sdk-version": "0.1.0-build.27.1"

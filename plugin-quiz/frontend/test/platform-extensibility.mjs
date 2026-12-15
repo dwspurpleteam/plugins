@@ -39,7 +39,7 @@ function service(key,activation,path,grant) {
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});
 try {
   const context=await browser.newContext({ignoreHTTPSErrors:true,permissions:['camera','microphone'],viewport:{width:1600,height:1000}}),admin={'x-api-key':apiKey};
-  const manifest=JSON.parse(readFileSync(new URL('../../manifests/plugin-quiz-0.1.0-manifest-1.1.json',import.meta.url),'utf8'));
+  const manifest=JSON.parse(readFileSync(new URL('../../manifests/plugin-quiz-1.0.0-manifest-1.1.json',import.meta.url),'utf8'));
   Object.assign(manifest,{'plugin-id':'probe','plugin-version':'0.0.1',name:'Synthetic probe',description:'Test client only'});manifest.frontend['url-web']=origin+'/test-probe.html';
   Object.assign(manifest.backend,{'health-url':'https://quiz-stage.test/probe/health','control-url':'https://quiz-stage.test/probe/control','initial-state':[],events:{'available-event-types':['call.ended']}});
   const registration=await context.request.post(origin+'/v1/plugins',{data:{id:'probe',name:manifest.name,description:manifest.description}});assert.ok([201,409].includes(registration.status()));
@@ -54,7 +54,7 @@ try {
   const probe=await (await page.locator('iframe[title="Synthetic probe"]').elementHandle()).contentFrame(),contexts=await probe.evaluate(()=>window.probeContexts);
   assert.equal(contexts.length,2);assert.notEqual(contexts[0].accessToken,contexts[1].accessToken);
   for(const c of contexts){assert.equal(c.pluginId,'probe');assert.equal(c.apiBaseUrl,origin+'/different-prefix');assert.equal(c.activationId,contexts[0].activationId);}
-  const quizRow=await activate('Quiz','0.1.0');await page.frameLocator('iframe[title="Quiz"]').getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
+  const quizRow=await activate('Quiz','1.0.0');await page.frameLocator('iframe[title="Quiz"]').getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
   const a=launches.get('quiz'),b=contexts[1];assert.ok(a);assert.notEqual(a.activationId,b.activationId);assert.equal(a.runtimeCallId,b.runtimeCallId);
   assert.equal(service('probe-service-key',b.activationId,'/grants/verify',b.accessToken).status,200);
   assert.equal(service('probe-service-key',a.activationId,'/grants/verify',a.accessToken).status,404);

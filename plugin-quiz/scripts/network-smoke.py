@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         def save_context():
             (seed/'context.json').write_text(json.dumps({'serviceKey':service,'activationSecret':activationSecret,'activationId':activation,'principals':{grant:principal}}))
         save_context()
-        shutil.copyfile(root/'manifests/plugin-quiz-0.1.0-manifest-1.1.json',seed/'manifest.json')
+        shutil.copyfile(root/'manifests/plugin-quiz-1.0.0-manifest-1.1.json',seed/'manifest.json')
         shared=prefix+'-shared';control=prefix+'-control';host=prefix+'-host'
         for name,subnet in [(shared,None),(control,'172.30.42.0/29'),(host,'172.30.43.0/29')]:
             docker('network','create',*(['--internal','--subnet',subnet] if subnet else []),name);networks.append(name)
@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         base='https://calls.vareonix.cc/apps/plugin-quiz/api/v1/activations/'+activation
         wait_for(lambda:curl('https://calls.vareonix.cc/apps/plugin-quiz/actuator/health/readiness')[0]==200)
         stage='prove private control caller ACL and public path isolation'
-        command={'schemaVersion':'1.0','activationId':activation,'pluginId':'quiz','pluginVersion':'0.1.0','registryId':'test','callId':'RM_network','activationSecret':activationSecret,'initialContext':{}}
+        command={'schemaVersion':'1.0','activationId':activation,'pluginId':'quiz','pluginVersion':'1.0.0','registryId':'test','callId':'RM_network','activationSecret':activationSecret,'initialContext':{}}
         curl('https://quiz-control.vareonix.cc/control',command,private=True,ip='172.30.42.4',expected=403)
         curl('https://calls.vareonix.cc/apps/plugin-quiz/control',command,expected=401)
         for path in ['/meet/internal-api/v1/plugin-services/activations/'+activation+'/grants/verify','/meet/INTERNAL-API/v1/PLUGIN-SERVICES/activations/'+activation+'/lifecycle','/meet//internal-api/v1/plugin-services/activations/'+activation+'/grants/verify']:
@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
             managerApp=create(prefix+'-manager','--network',shared,'--network-alias','pluginmanager','--env-file',str(managerenv),'-v',str(appsecrets)+':/run/secrets:ro',manager)
             docker('network','connect','--ip','172.30.42.2',control,managerApp);docker('start',managerApp)
             wait_for(lambda:curl('http://pluginmanager:8080/q/openapi')[0]==200,timeout=60)
-            _,registered=curl('http://pluginmanager:8080/v1/activations',{'callId':'RM_network','pluginId':'quiz','pluginVersion':'0.1.0','pluginRegistryId':'local','requestedBy':'network-test','idempotencyKey':str(uuid.uuid4())},expected=202)
+            _,registered=curl('http://pluginmanager:8080/v1/activations',{'callId':'RM_network','pluginId':'quiz','pluginVersion':'1.0.0','pluginRegistryId':'local','requestedBy':'network-test','idempotencyKey':str(uuid.uuid4())},expected=202)
             activation=registered['activationId'];principal['activationId']=activation
             activationSecret=base64.urlsafe_b64encode(hmac.new(managerKey.encode(),(activation+'\0RM_network').encode(),hashlib.sha256).digest()).decode().rstrip('=');sensitive.append(activationSecret);save_context()
             base='https://calls.vareonix.cc/apps/plugin-quiz/api/v1/activations/'+activation

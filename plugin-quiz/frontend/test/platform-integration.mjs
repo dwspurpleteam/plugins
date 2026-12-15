@@ -45,7 +45,7 @@ try {
   await row.waitFor();
   if(await row.locator('.status-active').count()===0) {
     await row.locator('button').last().click();
-    await row.locator('select').selectOption('0.1.0');
+    await row.locator('select').selectOption('1.0.0');
     await row.locator('button').last().click();
   }
   console.log('PASS: actual Meet join and Manager activation');

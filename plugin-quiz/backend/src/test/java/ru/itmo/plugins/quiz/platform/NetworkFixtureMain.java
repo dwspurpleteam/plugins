@@ -79,14 +79,14 @@ public final class NetworkFixtureMain {
           byte[] response;
           int status = 200;
           String path = exchange.getRequestURI().getPath();
-          if (path.equals("/v1/plugins/quiz/versions/0.1.0/manifest"))
+          if (path.equals("/v1/plugins/quiz/versions/1.0.0/manifest"))
             response = Files.readAllBytes(context.getParent().resolve("manifest.json"));
           else if (path.equals("/v1/plugins/quiz/versions"))
             response =
                 json.writeValueAsBytes(
                     Map.of(
                         "items",
-                        List.of(Map.of("version", "0.1.0")),
+                        List.of(Map.of("version", "1.0.0")),
                         "page",
                         1,
                         "limit",

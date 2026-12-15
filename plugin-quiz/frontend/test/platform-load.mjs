@@ -104,7 +104,7 @@ try {
     await page.goto(origin+'/meet/room/'+call.roomId+'?secret='+call.members[0].memberId);
     await page.locator('#participant-name-submit').click();await page.locator('#join-button').click();
     await page.getByTestId('plugins-button').first().click();
-    const row=page.locator('article.plugin-row').filter({hasText:'Quiz'});await row.waitFor();if(await row.locator('.status-active').count()===0){await row.locator('button').last().click();await row.locator('select').selectOption('0.1.0');await row.locator('button').last().click();}
+    const row=page.locator('article.plugin-row').filter({hasText:'Quiz'});await row.waitFor();if(await row.locator('.status-active').count()===0){await row.locator('button').last().click();await row.locator('select').selectOption('1.0.0');await row.locator('button').last().click();}
     await page.locator('ov-window-shell.local_participant [data-window-action="minimize"]').click();
     await page.frameLocator('ov-plugin-iframe-window iframe').first().getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
     call.frame=await (await page.locator('ov-plugin-iframe-window iframe').first().elementHandle()).contentFrame();
