@@ -2,7 +2,6 @@ name: plugin-attendance
 
 on:
   push:
-    branches: ["**"]
     paths:
       - plugin-attendance/**
       - .github/workflows/plugin-attendance.yml
@@ -23,7 +22,7 @@ jobs:
       artifact-path: plugin-attendance/backend/build/libs/plugin-attendance.jar
 
   image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     uses: dwspurpleteam/.github/.github/workflows/image.yml@main
     with:

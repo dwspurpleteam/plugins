@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "eligibility": ["identified_account", "identified_personal_guest"],
+  "roles": ["speaker", "moderator"],
+  "moderatorCanAnswer": true,
+  "cohort": {"admission": "CONFIRMED_OBSERVATION_COMMITTED_WHILE_OPEN", "leaveRemoves": false, "closedBackfill": false, "catchUp": "RECOVERY_LAST_KNOWN"},
+  "storage": "PostgreSQL",
+  "replicas": 1,
+  "library": {"scope": "room", "requiresActiveCall": true, "role": "moderator", "retention": "UNTIL_EXPLICIT_DELETE", "runSnapshotIndependent": true},
+  "grading": {"exactSet": "CORRECT", "nonemptyIntersection": "PARTIAL", "noKey": "UNGRADED", "partialPoints": 0, "percentageDenominator": "OPENED_GRADED_QUESTIONS_INCLUDING_UNANSWERED", "rounding": "HALF_UP"},
+  "reveal": {"AFTER_QUESTION": "AFTER_COMMON_CLOSE", "AFTER_QUIZ": "AFTER_COMPLETED", "NEVER": "HIDE_KEY_GRADE_PERSONAL_SCORE_FROM_NON_MODERATOR", "continueAdvancesQuestion": false},
+  "timers": {"modes": ["MANUAL", "GLOBAL", "QUESTION"], "acceptance": "decisionTime < deadline", "catchUp": "ORIGINAL_ABSOLUTE_TIMELINE", "manualClose": "CLEAR_QUESTION_DEADLINE_ONLY"},
+  "termination": {"finish": "COMPLETED", "callEnd": "CANCELLED", "activationStop": "CANCELLED", "moderatorLeavePauses": false},
+  "retention": {"runHoursAfterCallEnd": 24, "unknownEndTimestampAnchor": "FIRST_AUTHORITATIVE_END_CONFIRMATION", "inactiveActivationLifecyclePollSeconds": 60},
+  "limits": {"portableJsonBytes": 1048576, "httpEnvelopeBytes": 16777216, "questions": 1000, "optionsPerQuestion": 100, "titleChars": 200, "questionChars": 4000, "optionChars": 1000, "secondsMin": 1, "secondsMax": 86400},
+  "loadGate": {"calls": 10, "participantsPerCallIncludingModerators": 30, "healthyCommitToAggregateTargetMillis": 1000},
+  "auth": {"grantBits": 256, "grantMaxTtlSeconds": 300, "verifyEveryRequest": true, "cache": false, "sseReverifyMaxSeconds": 15, "managerSourceChanges": false}
+}
