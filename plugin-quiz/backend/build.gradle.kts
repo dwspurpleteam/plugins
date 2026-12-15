@@ -72,9 +72,8 @@ val frontendBuild = tasks.register<NpmTask>("frontendBuild") {
     npmCommand = listOf("run", "build")
     inputs.dir(frontendDir.dir("src"))
     inputs.dir(frontendDir.dir("public"))
-    inputs.dir(frontendDir.dir("vendor"))
     inputs.files(frontendDir.file("package-lock.json"), frontendDir.file("package.json"),
-        frontendDir.file("tsconfig.json"), frontendDir.file("vite.config.ts"), frontendDir.file("index.html"))
+        frontendDir.file(".npmrc"), frontendDir.file("tsconfig.json"), frontendDir.file("vite.config.ts"), frontendDir.file("index.html"))
     outputs.dir(frontendDir.dir("dist"))
 }
 tasks.check { dependsOn(frontendTest) }

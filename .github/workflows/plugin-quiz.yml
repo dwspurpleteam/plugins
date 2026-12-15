@@ -24,6 +24,7 @@ jobs:
       - name: Clean build with both real SDKs and PostgreSQL
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
         run: bash ./gradlew clean check bootJar --no-daemon
       - name: Check packaging and reproducible archive
         run: |
@@ -34,6 +35,7 @@ jobs:
           sha256sum --check build/first.sha256
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ github.token }}
       - name: Package verified runtime
         uses: actions/upload-artifact@v7
         with:
@@ -90,6 +92,8 @@ jobs:
         with:
           node-version: 26
       - name: Supply existing browser harness and exact LiveKit test asset
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
         run: |
           npm ci --prefix plugin-quiz/frontend
           npm install --prefix "$RUNNER_TEMP/quiz-client-assets" --ignore-scripts --no-save --no-audit --fund=false livekit-client@2.22.3

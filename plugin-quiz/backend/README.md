@@ -10,7 +10,7 @@ Java 25, Spring Boot 4.1.1, Gradle wrapper 9.8.1, PostgreSQL 17.7, Spring Data J
 
 Windows: `gradlew.bat`. `check` включает Java unit/security, frontend/contract checks и реальные PostgreSQL Testcontainers; требуется Docker. Для входящего в `check` browser integration нужны Chrome, `node` в PATH и OpenSSL (в Windows — Git for Windows). Отдельный `./gradlew test` исключает postgres-tagged suites и не заменяет полную проверку. [Prerequisites, покрытие и результаты](../docs/testing.md).
 
-Java SDK загружается из GitHub Packages: `GITHUB_ACTOR`/`GITHUB_USERNAME` и `GITHUB_TOKEN` с `read:packages`, либо private `gpr.user`/`gpr.key` в Gradle user home. Не передавать секреты в CLI или tracked properties. Workflow должен иметь доступ к пакету. Node 24.22.1 загружается Gradle; frontend SDK находится в [vendor](../frontend/vendor/README.md), внешние SDK checkouts для сборки не нужны.
+Java SDK загружается из GitHub Packages: `GITHUB_ACTOR`/`GITHUB_USERNAME` и `GITHUB_TOKEN` с `read:packages`, либо private `gpr.user`/`gpr.key` в Gradle user home. Не передавать секреты в CLI или tracked properties. Workflow должен иметь доступ к пакету. Node 24.22.1 загружается Gradle; frontend SDK находится в [GitHub Packages](../frontend/README.md), внешние SDK checkouts для сборки не нужны.
 
 Для development PostgreSQL создайте password files вне Git и задайте `QUIZ_DEV_MIGRATION_PASSWORD_FILE`, `QUIZ_DEV_APP_PASSWORD_FILE`, затем:
 
