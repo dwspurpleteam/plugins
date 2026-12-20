@@ -26,12 +26,12 @@ flowchart LR
 
 Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/HEAD/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
 
-Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Весь persistence layer использует JPA repositories, JPQL и DTO projections; PostgreSQL native queries изолированы в repositories. Единственный прямой JDBC — сессионный singleton fence на выделенном соединении. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в GitHub Packages и lockfile; [происхождение артефакта](../frontend/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
+Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spring Data JPA 4.1.1 и Hibernate ORM 7.4.5.Final. Весь persistence layer использует JPA repositories, JPQL и DTO projections; PostgreSQL native queries изолированы в repositories. Единственный прямой JDBC — сессионный singleton fence на выделенном соединении. Frontend: React 19.1, TypeScript 5.9, Vite 7. Используется Java SDK `pluginsdk:plugin-sdk:1.1.0`. Frontend SDK закреплён в frontend/vendor и lockfile; [происхождение артефакта](../frontend/README.md). Работает одна реплика backend; дополнительного брокера, Redis-клиента Quiz или отдельного сервиса авторизации нет.
 
 ## Запуск и авторизация
 
 1. Manager доставляет activate на приватный control listener. Quiz сохраняет binding активации и зашифрованные credentials, подключает Java SDK и запускает reconciliation.
-2. Meet открывает зарегистрированный frontend в sandbox. SDK получает secure context v2 через MessageChannel. Основной room-member token остаётся в Meet.
+2. Meet открывает зарегистрированный frontend в sandbox. SDK запрашивает расширенные параметры через getLaunchParams() и MessageChannel v2. Meet вычисляет apiBaseUrl относительно каталога frontend.url-web выбранной версии плагина. Основной room-member token остаётся в Meet.
 3. UI использует только доверенный `apiBaseUrl` из контекста и передаёт opaque grant в API Quiz. Redirects и изменение destination не допускаются.
 4. `LaunchAuthenticationFilter` вызывает `MeetContextClient` для каждого REST-запроса и подключения SSE. Meet проверяет актуальные membership, role, permissions, revocation и состояние активации. Положительного межзапросного authorization cache нет.
 5. Quiz сверяет plugin/activation/room/call bindings с локальным состоянием. `QuizAccessPolicy` преобразует платформенные facts в локальные `quiz:read`, `quiz:answer`, `quiz:manage`.

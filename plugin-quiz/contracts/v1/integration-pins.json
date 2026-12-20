@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-12-14",
+  "checkedAt": "2026-12-20",
   "pluginsInitialCommit": "c8e69dfbfd29a46ab4bb2f15ff8a7f9fe7e58a20",
-  "source": "Full Spring Data JPA/Hibernate persistence layer. Native Linux clean check, reproducible jar, real platform and mandatory 1x30 PASS in run 49325970528. Direct JDBC only for the session singleton fence. No production deployment.",
+  "source": "MessageChannel v2. Earlier acceptance results in run 49325970528 predate this change. CI supplies the Quiz image for the current commit. No production deployment.",
   "repositories": {
     "openvidu-meet": {
       "commit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2"
@@ -41,16 +41,16 @@
       "resolvedGuava": "33.7.2-jre"
     },
     "frontend": {
-      "name": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
-      "version": "0.1.0-build.27.1",
-      "sourceCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
-      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
+      "name": "@dwspurpleteam/plugin-frontend-sdk",
+      "version": "0.2.0",
+      "sourceCommit": "e41a95a7edfd1d6e0558b8f2b74fc3a069ac5e9e",
+      "sha256": "f6ca764ab03c4b4857ae7fbd1af0a2b4df8ad2572b4ffe519620494a76fcf22b",
       "secureContextAvailable": true,
-      "registry": "https://npm.pkg.github.com"
+      "file": "frontend/vendor/plugin-frontend-sdk-0.2.0.tgz"
     }
   },
   "deploymentImages": {
-    "meet": "ghcr.io/dwspurpleteam/meet:3f918195cabedca9ed178c34b5d305edadae1784",
+    "meet": "ghcr.io/dwspurpleteam/meet:a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
     "manager": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
     "registry": "ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10",
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
@@ -60,18 +60,18 @@
   },
   "implementations": {
     "meetSecureHost": {
-      "commit": "3f918195cabedca9ed178c34b5d305edadae1784",
-      "runtimeCommit": "3f918195cabedca9ed178c34b5d305edadae1784",
+      "commit": "a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
+      "runtimeCommit": "a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
       "deployed": false,
       "sourceAclRequired": true
     },
     "secureFrontendSdk": {
-      "runtimeCommit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
-      "commit": "c05d5f44d7a03be8b3e7bfe707dcab94a580537e",
-      "artifactName": "@dwspurpleteam/plugin-frontend-sdk-feature-42-secure-launch-contract-0.1.0",
-      "version": "0.1.0-build.27.1",
-      "sha256": "150affbd831c73328ac09fbecf295d0e26e2b47c283025e6318881d3551e3db9",
-      "consumer": "Meet and Quiz use the shared frontend SDK from GitHub Packages"
+      "runtimeCommit": "e41a95a7edfd1d6e0558b8f2b74fc3a069ac5e9e",
+      "commit": "e41a95a7edfd1d6e0558b8f2b74fc3a069ac5e9e",
+      "artifactName": "@dwspurpleteam/plugin-frontend-sdk",
+      "version": "0.2.0",
+      "sha256": "f6ca764ab03c4b4857ae7fbd1af0a2b4df8ad2572b4ffe519620494a76fcf22b",
+      "consumer": "Meet, Quiz and Attendance use the same local SDK archive"
     },
     "deployerQuiz": {
       "commit": "74d5a288771709a7654bbd3929a6e409fcd8926c",

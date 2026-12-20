@@ -1,5 +1,8 @@
 # Тестирование Quiz
 
+Для MessageChannel v2 используйте согласованные сборки Meet, Attendance и Quiz с SDK 0.2.0. Отчёты прежних прогонов с исходным Attendance ниже относятся к версии до миграции. Сценарий platform-attendance.mjs проверяет базовый запрос с портом без выдачи токена и загрузки srcdoc.
+
+
 Документ описывает существующие проверки, их границы и подтверждённые результаты. Исходные формулировки REQ/AC находятся в [requirements.md](requirements.md), численные нагрузочные результаты и методика — в [load-testing.md](load-testing.md). Проценты покрытия строк и ветвлений инструментально не измерялись; перечисление сценариев не заменяет такое измерение.
 
 Проверка полного перехода persistence layer на JPA/Hibernate (14 декабря 2026): локальный `gradlew.bat check bootJar` и Linux `./gradlew clean check bootJar` — PASS; 31 backend unit test, 14 PostgreSQL integration tests, 28 frontend/contract checks, без пропусков. Assertions существующих сценариев сохранены; fixtures используют production Spring Data repository proxies и `JpaTransactionManager`. JDBC в тестах применяется для независимых проверок состояния и управления конкурирующими соединениями. Реальная схема V1–V5 проходит Hibernate validation; RuntimePostgresTest проверяет запуск с runtime role без DDL и singleton fence.

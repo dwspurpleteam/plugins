@@ -138,7 +138,6 @@ export function useQuizSession(activationId: string, hostOrigin: string) {
       if (!document.hidden) hint();
     };
     document.addEventListener('visibilitychange', visibility);
-    void sdk.getLaunchParams().catch(() => { });
     void sync();
     void connect();
     return () => {

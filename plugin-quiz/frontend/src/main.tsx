@@ -27,10 +27,12 @@ function BrowserDemo() {
       const frame = Array.from(host.current?.querySelectorAll('iframe') ?? []).find(
         (f) => f.contentWindow === e.source,
       );
-      frame?.contentWindow?.postMessage(
-        { type: 'PluginGetLaunchParamsResult', requestId: e.data.requestId, data: demoContext },
-        location.origin,
-      );
+      if (!frame || e.ports.length !== 1 || e.data.schemaVersion !== 2 || e.data.activationId) return;
+      const { requestId, nonce } = e.data;
+      e.ports[0].postMessage({
+        type: 'PluginGetLaunchParamsResult', schemaVersion: 2, requestId, nonce, data: demoContext
+      });
+      e.ports[0].close();
     }
     window.addEventListener('message', reply);
     setListening(true);

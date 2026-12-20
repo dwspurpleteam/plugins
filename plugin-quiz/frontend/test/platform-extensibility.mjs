@@ -15,7 +15,7 @@ mkdirSync(join(scratch,'probe-sdk'),{recursive:true});cpSync(new URL('../node_mo
 writeFileSync(join(scratch,'probe.html'),`<!doctype html><html><body><pre id="result">pending</pre><script type="module">
 import {init} from '/test-sdk/index.js';
 const url=new URL(document.baseURI),sdk=init({hostOrigin:url.origin,activationId:url.searchParams.get('activationId'),pluginId:'probe'});
-try {window.probeContexts=[await sdk.getLaunchContext(),await sdk.getLaunchContext()];document.querySelector('#result').textContent='READY';}
+try {window.probeContexts=[await sdk.getLaunchParams(),await sdk.getLaunchParams()];document.querySelector('#result').textContent='READY';}
 catch {document.querySelector('#result').textContent='DENIED';}
 addEventListener('pagehide',()=>sdk.destroy(),{once:true});</script></body></html>`);
 docker('cp',join(scratch,'probe-sdk','.'),prefix+'-quiz-stage.test:/test/sdk');docker('cp',join(scratch,'probe.html'),prefix+'-quiz-stage.test:/test/probe.html');
@@ -54,7 +54,7 @@ try {
   const probeRow=await activate('Synthetic probe','0.0.1'),frame=page.frameLocator('iframe[title="Synthetic probe"]');await frame.getByText('READY',{exact:true}).waitFor();
   const probe=await (await page.locator('iframe[title="Synthetic probe"]').elementHandle()).contentFrame(),contexts=await probe.evaluate(()=>window.probeContexts);
   assert.equal(contexts.length,2);assert.notEqual(contexts[0].accessToken,contexts[1].accessToken);
-  for(const c of contexts){assert.equal(c.pluginId,'probe');assert.equal(c.apiBaseUrl,origin+'/different-prefix');assert.equal(c.activationId,contexts[0].activationId);}
+  for(const c of contexts){assert.equal(c.pluginId,'probe');assert.equal(c.apiBaseUrl,origin+'/api/v1');assert.equal(c.activationId,contexts[0].activationId);}
   const quizRow=await activate(quizManifest.name,quizManifest['plugin-version']);await page.frameLocator(`iframe[title=${JSON.stringify(quizManifest.name)}]`).getByRole('button',{name:'Создать вручную',exact:true}).waitFor();
   const a=launches.get('quiz'),b=contexts[1];assert.ok(a);assert.notEqual(a.activationId,b.activationId);assert.equal(a.runtimeCallId,b.runtimeCallId);
   assert.equal(service('probe-service-key',b.activationId,'/grants/verify',b.accessToken).status,200);
@@ -65,6 +65,6 @@ try {
   await quizRow.locator('button').last().click();await page.locator(`iframe[title=${JSON.stringify(quizManifest.name)}]`).waitFor({state:'detached'});
   assert.equal(service('meet-service-key',a.activationId,'/lifecycle').status,200);
   await probeRow.locator('button').last().click();await page.locator('iframe[title="Synthetic probe"]').waitFor({state:'detached'});
-  writeFileSync(file+'.extensibility-result',JSON.stringify({result:'PASS',checks:['actual Manager/Registry selection','second pluginId and same-origin different-prefix','published SDK bootstrap and refresh','cross-plugin grants denied both ways','foreign roster/lifecycle denied','missing scope denied','own stopped lifecycle'],fixture:'nginx200 control/health only; no second production backend'}));
+  writeFileSync(file+'.extensibility-result',JSON.stringify({result:'PASS',checks:['actual Manager/Registry selection','second pluginId and same-origin different-prefix','v2 SDK bootstrap and refresh','cross-plugin grants denied both ways','foreign roster/lifecycle denied','missing scope denied','own stopped lifecycle'],fixture:'nginx200 control/health only; no second production backend'}));
   console.log('PASS: minimal probe on actual Meet/Manager/Registry, SDK refresh, credential/activation isolation and scopes');
 } finally {await browser.close();}

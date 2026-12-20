@@ -24,7 +24,7 @@ test('role quiz and session invalidation rejects previously authorized delayed d
 });
 
 const launch = token => ({schemaVersion:2,activationId:'799f032c-0260-4b80-b9ad-7b05ab39a2cb',roomId:'room',runtimeCallId:'call',subjectId:'own',apiBaseUrl:'https://meet.example/apps/plugin-quiz/api/v1',accessToken:token.repeat(43),expiresAt:new Date(Date.now()+120000).toISOString(),pluginId:'quiz', session:{id:'device'}, identity:{kind:'account',identified:true}, platformRole:'moderator', platformPermissions:{meetingJoin:true}});
-const sdk = values => ({getLaunchContext:async()=>values.length>1 ? values.shift() : values[0],getLaunchParams:async()=>({}),destroy(){this.destroyed=true;}});
+const sdk = values => ({getLaunchParams:async()=>values.length>1 ? values.shift() : values[0],destroy(){this.destroyed=true;}});
 test('incremental SSE parses CRLF split at every boundary and multiline data without leaking buffers',()=>{
  const text=': comment\r\nevent: state.changed\r\ndata: {"schemaVersion":1,\r\ndata: "type":"state.changed"}\r\n\r\n';
  for(let split=0;split<=text.length;split++){const parser=new SseParser();const frames=[...parser.feed(text.slice(0,split)),...parser.feed(text.slice(split))];assert.equal(frames.length,1);assert.equal(JSON.parse(frames[0]).type,'state.changed');}
@@ -64,7 +64,7 @@ test('destroy aborts pending requests and prevents late grant completion from re
  const ready=new Promise(resolve=>started=resolve);
  globalThis.fetch=async(url,options)=>new Promise((resolve,reject)=>{started();options.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});});
  try {const pending=api.request('/state');await ready;api.destroy();await assert.rejects(pending,/aborted/);await assert.rejects(api.launch(),/SESSION_CLOSED/);}finally{globalThis.fetch=original;}
- let deliver; const slow={...bridge,getLaunchContext:()=>new Promise(resolve=>deliver=resolve)};const late=new QuizApi(slow,'https://meet.example');const pending=late.launch();late.destroy();deliver(launch('a'));await assert.rejects(pending,/SESSION_CLOSED/);
+ let deliver; const slow={...bridge,getLaunchParams:()=>new Promise(resolve=>deliver=resolve)};const late=new QuizApi(slow,'https://meet.example');const pending=late.launch();late.destroy();deliver(launch('a'));await assert.rejects(pending,/SESSION_CLOSED/);
 });
 test('stream obtains fresh grant, validates activation and cleans up its reader on abort',async()=>{
  const original=globalThis.fetch; const bridge=sdk([launch('a')]); const api=new QuizApi(bridge,'https://meet.example'); let cancel=false,optionsSeen;

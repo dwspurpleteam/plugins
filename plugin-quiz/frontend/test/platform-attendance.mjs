@@ -1,4 +1,4 @@
-// Regression smoke for the unchanged published Attendance and its original frontend SDK.
+// Regression smoke for the Attendance built with the same v2 frontend SDK as Meet.
 // Requires only the isolated Registry entry/proxy prepared on the platform-smoke stack.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -8,7 +8,7 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-
 const contexts=[],diagnostics=[];let page;
 try {
   const admin=await browser.newContext({ignoreHTTPSErrors:true});contexts.push(admin);
-  const r=await admin.request.post(origin+'/meet/api/v1/rooms',{headers:{'x-api-key':apiKey},data:{roomName:'Legacy attendance regression'}});assert.equal(r.status(),201);const room=await r.json();
+  const r=await admin.request.post(origin+'/meet/api/v1/rooms',{headers:{'x-api-key':apiKey},data:{roomName:'Attendance v2 regression'}});assert.equal(r.status(),201);const room=await r.json();
   const users=[];
   for(const [name,baseRole] of [['AttendanceModerator','moderator'],['AttendanceGuest','speaker']]){
     const r=await admin.request.post(origin+'/meet/api/v1/rooms/'+room.roomId+'/members',{headers:{'x-api-key':apiKey},data:{name,baseRole}});assert.equal(r.status(),201);users.push(await r.json());
@@ -21,7 +21,7 @@ try {
   page=await join(users[0]);
   page.on('console',message=>{if(message.type()==='error')diagnostics.push(message.text().slice(0,600));});
   page.on('response',response=>{if(new URL(response.url()).pathname.endsWith('/report'))diagnostics.push('report HTTP '+response.status());});
-  await page.evaluate(()=>{window.legacyRequests=0;window.secureRequests=0;addEventListener('message',e=>{if(e.data?.type==='PluginGetLaunchParams')window.legacyRequests++;if(e.data?.type==='PluginGetLaunchContext')window.secureRequests++;});});
+  await page.evaluate(()=>{window.basicRequests=0;window.secureRequests=0;addEventListener('message',e=>{if(e.data?.type!=='PluginGetLaunchParams'||e.data.schemaVersion!==2||e.ports.length!==1)return;if(e.data.activationId)window.secureRequests++;else window.basicRequests++;});});
   await page.getByTestId('plugins-button').first().click();const row=page.locator('article.plugin-row').filter({hasText:'Плагин посещаемости'});
   await row.locator('button').last().click();await row.locator('select').selectOption('1.0.2');await row.locator('button').last().click();
   const iframe=page.locator('ov-plugin-iframe-window iframe').first(),frame=page.frameLocator('ov-plugin-iframe-window iframe').first();
@@ -38,8 +38,8 @@ try {
   await frame.locator('select#report-format').selectOption('csv');const download=page.waitForEvent('download',{timeout:15000});await frame.getByRole('button',{name:'Скачать',exact:true}).evaluate(button=>button.click());
   const report=await download;assert.ok(report.suggestedFilename().endsWith('.csv'));assert.ok(readFileSync(await report.path(),'utf8').includes('Участник'));
   await guest.context().close();await frame.locator('details.left').click();await frame.locator('li.person.gone[title="'+guestSubject+'"]').waitFor();
-  assert.ok(await page.evaluate(()=>window.legacyRequests>0));assert.equal(await page.evaluate(()=>window.secureRequests),0);assert.equal(await iframe.getAttribute('srcdoc'),null);
+  assert.ok(await page.evaluate(()=>window.basicRequests>0));assert.equal(await page.evaluate(()=>window.secureRequests),0);assert.equal(await iframe.getAttribute('srcdoc'),null);
   await row.locator('button').last().click();await iframe.waitFor({state:'detached'});
-  writeFileSync(file+'.attendance-result',JSON.stringify({result:'PASS',source:'published unchanged Attendance8c6a86c + original SDK build17.1',checks:['real Manager activate','StreamAPI join/leave','legacy launch params and own identity','CSV download','deactivate'],secureBootstrapRequests:0}));
-  console.log('PASS: unchanged Attendance image/SDK, real activation/events, legacy iframe identity, CSV and deactivation');
+  writeFileSync(file+'.attendance-result',JSON.stringify({result:'PASS',source:'Attendance with v2 SDK',checks:['real Manager activate','StreamAPI join/leave','basic v2 launch params and own identity','CSV download','deactivate'],secureBootstrapRequests:0}));
+  console.log('PASS: Attendance v2, real activation/events, basic iframe identity, CSV and deactivation');
 } catch(error){if(page)await page.screenshot({path:file+'.attendance-failure.png',fullPage:true});console.error(JSON.stringify({diagnostics}));throw error;}finally{await browser.close();}

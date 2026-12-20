@@ -1,4 +1,4 @@
-import type { PluginSdk, SecureLaunchContext } from '@dwspurpleteam/plugin-frontend-sdk';
+import type { PluginSdk, SecureLaunchParams, SecureLaunchContext } from '@dwspurpleteam/plugin-frontend-sdk';
 
 export class ApiFailure extends Error {
   readonly status: number;
@@ -167,7 +167,7 @@ export function newerSnapshot(previous: Snapshot | null, incoming: Snapshot): bo
 
 /** Grant only in memory and Authorization. Every retry preserves the exact requestId and payload. */
 export class QuizApi {
-  private readonly sdk: PluginSdk;
+  private readonly sdk: PluginSdk<SecureLaunchParams>;
   private readonly origin: string;
   private context: SecureLaunchContext | null = null;
   private refreshing: Promise<SecureLaunchContext> | null = null;
@@ -179,7 +179,7 @@ export class QuizApi {
     for (const controller of this.controllers)
       if (controller !== except) controller.abort(new ApiFailure(409, 'STALE_RESPONSE'));
   }
-  constructor(sdk: PluginSdk, trustedHostOrigin: string) {
+  constructor(sdk: PluginSdk<SecureLaunchParams>, trustedHostOrigin: string) {
     this.sdk = sdk;
     this.origin = trustedHostOrigin;
   }
@@ -189,7 +189,7 @@ export class QuizApi {
       return this.context;
     if (!this.refreshing)
       this.refreshing = this.sdk
-        .getLaunchContext()
+        .getLaunchParams()
         .then(next => {
           if (this.closed) throw new ApiFailure(503, 'SESSION_CLOSED');
           const old = this.context;

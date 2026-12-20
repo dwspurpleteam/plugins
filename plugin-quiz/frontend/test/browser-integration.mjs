@@ -64,7 +64,7 @@ try {
       res.setHeader('content-type','text/html');res.end(`<script type="module">
         import {init} from '/test-sdk/index.js';
         const sdk=init({hostOrigin:location.origin==='null'?new URL(document.baseURI).origin:location.origin,activationId:'${activationId}',pluginId:'${probe?'probe':'quiz'}',timeoutMs:1000});
-        try { const a=await sdk.getLaunchContext(); const b=await sdk.getLaunchContext(); parent.postMessage({type:'${probe?'probe-ready':'attacker-grant'}',pluginId:b.pluginId,apiBaseUrl:b.apiBaseUrl},new URL(document.baseURI).origin); }
+        try { const a=await sdk.getLaunchParams(); const b=await sdk.getLaunchParams(); parent.postMessage({type:'${probe?'probe-ready':'attacker-grant'}',pluginId:b.pluginId,apiBaseUrl:b.apiBaseUrl},new URL(document.baseURI).origin); }
         catch {parent.postMessage({type:'attack-denied'},new URL(document.baseURI).origin);}
       </script>`);return;
     }
@@ -72,7 +72,7 @@ try {
       const actor=url.searchParams.get('actor')==='moderator'?'moderator':'speaker';
       const probe=url.searchParams.has('probe');const pluginId=probe?'probe':'quiz';
       const entry=origin+(url.searchParams.has('redirect')?'/redirect-entry':probe?'/probe/':'/apps/plugin-quiz/')+'?activationId='+activationId;
-      const context={schemaVersion:2,pluginId,activationId,roomId:'room',runtimeCallId:'call',subjectId:actor,
+      const context={schemaVersion:2,pluginId,activationId,roomId:'room',runtimeCallId:'call',call:{id:'call',name:'Quiz'},user:{id:actor,displayName:actor,isGuest:false},subjectId:actor,
         identity:{kind:'account',identified:true},platformRole:actor==='moderator'?'moderator':'speaker',platformPermissions:{meetingJoin:true},
         apiBaseUrl:origin+(probe?'/apps/probe/api/v1':'/apps/plugin-quiz/api/v1'),session:{id:'device-'+actor},
         accessToken:(actor==='moderator'?'a':'b').repeat(43),expiresAt:new Date(Date.now()+180000).toISOString()};
@@ -83,7 +83,7 @@ try {
           if(e.source!==frame.contentWindow||e.origin!=='null')return;
           if(e.data?.type==='attacker-grant'){window.attackerGrants++;return;}
           if(e.data?.type==='probe-ready'){window.probeResult=e.data;return;}
-          if(e.data?.type!=='PluginGetLaunchContext'||e.data.activationId!==context.activationId||e.ports.length!==1)return;
+          if(e.data?.type!=='PluginGetLaunchParams'||e.data.activationId!==context.activationId||e.ports.length!==1)return;
           const port=e.ports[0];
           if(!proof||e.data.documentNonce!==proof){
             port.close();if(loading)return;loading=true;
@@ -98,7 +98,7 @@ try {
               frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;
             }catch{window.bootstrapFailures++;}finally{loading=false;}return;
           }
-          window.grants++;port.postMessage({type:'PluginGetLaunchContextResult',schemaVersion:2,requestId:e.data.requestId,nonce:e.data.nonce,data:context});port.close();
+          window.grants++;port.postMessage({type:'PluginGetLaunchParamsResult',schemaVersion:2,requestId:e.data.requestId,nonce:e.data.nonce,data:context});port.close();
         });</script>`);return;
     }
     const name = url.pathname === '/apps/plugin-quiz/' ? 'index.html' : url.pathname.replace('/apps/plugin-quiz/','');
