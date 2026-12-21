@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import org.springframework.stereotype.Component;
 
-/** Fail before accepting traffic; secret contents never become configuration properties or diagnostics. */
+/** Validate credentials before accepting traffic without logging their values. */
 @Component
 public final class SecretFiles {
   public SecretFiles(QuizProperties properties) {
@@ -48,7 +48,30 @@ public final class SecretFiles {
     }
   }
 
+  public static String readText(Path path) {
+    byte[] bytes = read(path);
+    try {
+      return new String(bytes, StandardCharsets.UTF_8).strip();
+    } finally {
+      Arrays.fill(bytes, (byte) 0);
+    }
+  }
+
   private static byte[] read(Path path) {
+    String variable = switch (path.toString()) {
+      case "env:QUIZ_MEET_SERVICE_KEY" -> "QUIZ_MEET_SERVICE_KEY";
+      case "env:QUIZ_ENCRYPTION_KEY" -> "QUIZ_ENCRYPTION_KEY";
+      default -> null;
+    };
+    if (variable != null) {
+      String value = System.getenv(variable);
+      if (value == null || value.isBlank() || value.length() > 4096) {
+        throw new IllegalStateException("Missing or invalid " + variable);
+      }
+      return value.getBytes(StandardCharsets.UTF_8);
+    }
+
+
     try (var input = Files.newInputStream(path)) {
       byte[] bytes = input.readNBytes(4097);
       if (bytes.length > 4096) throw new IOException();

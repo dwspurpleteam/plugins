@@ -6,11 +6,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
+import ru.itmo.plugins.quiz.configuration.SecretFiles;
 import tools.jackson.databind.json.JsonMapper;
 
 /** No response cache. Uses default JVM trust and hostname verification, never follows redirects. */
@@ -44,7 +44,7 @@ public final class MeetContextClient implements AutoCloseable {
         verificationSlots,
         slots -> VERIFICATION_CONCURRENCY - slots.availablePermits());
     try {
-      serviceKey = Files.readString(host.serviceKeyFile(), StandardCharsets.UTF_8).strip();
+      serviceKey = SecretFiles.readText(host.serviceKeyFile());
       if (!serviceKey.matches("[A-Za-z0-9_-]{43}")) throw new IllegalArgumentException();
     } catch (Exception exception) {
       throw new IllegalStateException("Cannot load Meet service credential");

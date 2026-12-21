@@ -1,7 +1,6 @@
 package ru.itmo.plugins.quiz.platform;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
@@ -12,6 +11,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import ru.itmo.plugins.quiz.configuration.QuizProperties;
+import ru.itmo.plugins.quiz.configuration.SecretFiles;
 
 /** Encrypted values only go to PostgreSQL; keys come exclusively from configured secret files. */
 public final class ActivationCredentialStore implements AutoCloseable {
@@ -58,7 +58,7 @@ public final class ActivationCredentialStore implements AutoCloseable {
     activeKey = settings.activeKeyId();
     try {
       for (var entry : settings.keyFiles().entrySet()) {
-        byte[] key = Base64.getDecoder().decode(Files.readString(entry.getValue()).strip());
+        byte[] key = Base64.getDecoder().decode(SecretFiles.readText(entry.getValue()));
         if (key.length != 32) {
           Arrays.fill(key, (byte) 0);
           throw new IllegalArgumentException();

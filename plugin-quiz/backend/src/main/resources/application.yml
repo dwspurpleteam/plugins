@@ -66,7 +66,7 @@ quiz:
   host:
     base-url: ${QUIZ_MEET_BASE_URL}
     api-base-url: ${QUIZ_PUBLIC_API_BASE_URL}
-    service-key-file: ${QUIZ_MEET_SERVICE_KEY_FILE}
+    service-key-file: ${QUIZ_MEET_SERVICE_KEY_FILE:env:QUIZ_MEET_SERVICE_KEY}
     connect-timeout: 1s
     request-timeout: 2s
   stream-api:
@@ -76,4 +76,4 @@ quiz:
   encryption:
     active-key-id: primary
     key-files:
-      primary: ${QUIZ_ENCRYPTION_KEY_FILE}
+      primary: ${QUIZ_ENCRYPTION_KEY_FILE:env:QUIZ_ENCRYPTION_KEY}

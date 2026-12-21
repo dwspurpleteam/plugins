@@ -6,22 +6,23 @@
 
 | Переменная | Назначение |
 |---|---|
-| `QUIZ_DB_URL` | JDBC PostgreSQL; production `sslmode=verify-full` и доверенный CA |
+| `QUIZ_DB_URL` | В общей сети Docker Quiz подключается к PostgreSQL с `sslmode=disable` |
 | `QUIZ_DB_USER` / `QUIZ_DB_PASSWORD` | Runtime role, только DML |
 | `QUIZ_MIGRATION_USER` / `QUIZ_MIGRATION_PASSWORD` | Отдельная migration role |
 | `QUIZ_MEET_BASE_URL` | В сети GitSail используйте `http://meet:6080/meet`. Для остальных адресов нужен HTTPS |
 | `QUIZ_PUBLIC_API_BASE_URL` | Доверенный canonical public API base Quiz, должен совпадать с audience host context |
-| `QUIZ_MEET_SERVICE_KEY_FILE` | Отдельный scoped service credential; не admin key Meet |
+| `QUIZ_MEET_SERVICE_KEY` | Ключ Quiz для доступа к Meet, 32 случайных байта в base64url без заполнения |
 | `QUIZ_STREAM_API_TARGET` | `host:port` с TLS и JVM truststore |
-| `QUIZ_ENCRYPTION_KEY_FILE` | Base64 AES-256 key; default keyId `primary` |
-| `SPRING_CONFIG_IMPORT` | Например `configtree:/run/secrets/` для password files без секретов в CLI |
+| `QUIZ_ENCRYPTION_KEY` | Ключ шифрования `primary`, 32 байта в base64 |
 | `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` | Прием команд в общей сети на `quiz:8082` |
 | `QUIZ_CONTROL_INGRESS` / `QUIZ_CONTROL_MANAGER` | Имена ingress и Manager в общей сети Docker. Quiz проверяет оба адреса |
 
 
-Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA StreamAPI и внешнего Meet при подключении по HTTPS; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
+Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). GitSail формирует один `service.env` для Quiz. Пароли и ключи видны пользователям с доступом к `docker inspect`. Для установок с файлами сохранена поддержка `QUIZ_MEET_SERVICE_KEY_FILE` и `QUIZ_ENCRYPTION_KEY_FILE`. Путь к файлу имеет приоритет над значением из окружения.
 
-1. Подготовить PostgreSQL, runtime/migration roles, service key, encryption key files, TLS и сети.
+JVM truststore должен доверять CA StreamAPI и внешнего Meet при подключении по HTTPS; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
+
+1. Подготовить PostgreSQL, runtime/migration roles, ключ Meet и ключ шифрования, TLS и сети.
 2. Запустить backend: Flyway и advisory fence предшествуют workers. Повторный backend не проходит startup. SDK получает `CONNECTING`, persisted активации подключаются с bounded retries/generation guards и roster reconciliation.
 3. Дождаться readiness: DB, migrations, singleton fence, Boot. Liveness не зависит от Meet. Outage authority означает degraded/503, а не завершение звонка; подтверждённые данные сохраняются. Новый START требует `CONNECTED` SDK.
 4. Проверять moderator `platformStatus` и metadata `activation.recovery_diagnostic`: `RECOVERING`, `SDK_FAILURE`, `CREDENTIAL_UNAVAILABLE`, `RETRY_EXHAUSTED`, `ACTIVATION_CAPACITY`. Исправить CA/сеть/ключи до перезапуска exhausted recovery; не скрывать ошибку созданием пустого проведения.
@@ -34,7 +35,7 @@
 
 Проверять только metadata: `SELECT secret_key_id,count(*) FROM activation GROUP BY secret_key_id;`. Не выводить ciphertext, nonce, fingerprints, service keys или plaintext secrets. STOPPED rows и backups могут требовать старый ключ: хранить его до истечения всех таких данных. Ключи резервировать отдельно от DB. Потеря ключа блокирует соответствующие подписки/новый START, но не удаляет сохранённые викторины.
 
-Service credentials ротируются согласованной заменой файлов Meet/Quiz и restart; hot reload и несколько параллельных credentials не предусмотрены. На каждый plugin — отдельный секрет и минимальные scopes. После выключения launch retain lifecycle credential до подтверждённого конца собственных звонков.
+При ротации обновите ключ в Meet и Quiz одновременно и перезапустите оба сервиса; hot reload и несколько параллельных credentials не предусмотрены. На каждый plugin — отдельный секрет и минимальные scopes. После выключения launch retain lifecycle credential до подтверждённого конца собственных звонков.
 
 ## Lifecycle и retention
 
