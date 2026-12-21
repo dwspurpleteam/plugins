@@ -122,7 +122,7 @@ API возвращает безопасные ошибки `application/problem+
 
 Lifecycle проверяется независимо от закрытой SDK subscription, включая собственные STOPPED активации. Только подтверждённый Meet `ENDED` задаёт retention anchor: известный `endedAt` либо первое подтверждение по часам БД. Через 24 часа удаляются runtime, ответы, receipts и credentials; room templates остаются. Неизвестный конец или outage задерживает очистку, а не разрешает удаление по возрасту.
 
-Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: Quiz принимает команды только от общего ingress и сверяет адрес отправителя с адресом Manager в закрытой сети. Ingress заменяет входящий заголовок `X-Control-Source` адресом TCP соединения. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
+Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: Quiz принимает команды только от общего ingress и сверяет адрес отправителя с адресом Manager в общей сети Docker. Ingress заменяет входящий заголовок `X-Control-Source` адресом TCP соединения. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
 
 ## Эксплуатационные ограничения
 

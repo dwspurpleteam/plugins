@@ -15,8 +15,8 @@
 | `QUIZ_STREAM_API_TARGET` | `host:port` с TLS и JVM truststore |
 | `QUIZ_ENCRYPTION_KEY_FILE` | Base64 AES-256 key; default keyId `primary` |
 | `SPRING_CONFIG_IMPORT` | Например `configtree:/run/secrets/` для password files без секретов в CLI |
-| `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` | Прием команд в закрытой сети на `quizcontrol:8082` |
-| `QUIZ_CONTROL_INGRESS` / `QUIZ_CONTROL_MANAGER` | Имена ingress и Manager в сети управления. Quiz проверяет оба адреса |
+| `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` | Прием команд в общей сети на `quiz:8082` |
+| `QUIZ_CONTROL_INGRESS` / `QUIZ_CONTROL_MANAGER` | Имена ingress и Manager в общей сети Docker. Quiz проверяет оба адреса |
 
 
 Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA StreamAPI и внешнего Meet при подключении по HTTPS; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.

@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         (scratch/'empty.env').write_text('');compose=compose.replace('./configs/service.env',json.dumps((scratch/'empty.env').as_posix()))
         cfg=json.loads(run('docker','compose','-f','-','config','--format','json','--no-path-resolution',input=compose))
         assert all(not service.get('ports') for service in cfg['services'].values())
-        assert cfg['networks']['quiz_control']['internal']
+        assert set(cfg['networks']) == {'default'}
         assert set(cfg['services']) == {'quiz'}
         fixture=root/'backend/build/libs/quiz-network-fixture.jar';assert fixture.is_file(),'Run Gradle networkFixtureJar first'
         stage='generate temporary CA and external secrets'
@@ -62,10 +62,9 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
             (seed/'context.json').write_text(json.dumps({'serviceKey':service,'activationSecret':activationSecret,'activationId':activation,'principals':{grant:principal}}))
         save_context()
         shutil.copyfile(root/'manifests/plugin-quiz-1.0.0-manifest-1.1.json',seed/'manifest.json')
-        shared=prefix+'-shared';control=prefix+'-control'
-        for network in (shared, control):
-            docker('network', 'create', *([] if network == shared else ['--internal']), network)
-            networks.append(network)
+        shared=prefix+'-shared'
+        docker('network', 'create', shared)
+        networks.append(shared)
 
         stage='provision isolated PostgreSQL with verify-full TLS and least-privilege roles'
         pg=create(prefix+'-pg','--network',shared,'--network-alias','postgres','-v',str(seed)+':/seed:ro','-e','POSTGRES_PASSWORD_FILE=/seed/admin-password','postgres:17.7-alpine');docker('start',pg)
@@ -83,10 +82,10 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         peer=create(prefix+'-peer','--network',shared,'--network-alias','quiz-streamapi.vareonix.cc','--network-alias','quiz-peers','--network-alias','meet','-v',str(seed)+':/seed:ro','-v',str(fixture)+':/fixture.jar:ro','--entrypoint','java',jre,'-jar','/fixture.jar','/seed/server.crt','/seed/server.key','/seed/context.json')
         docker('start',peer)
 
-        def proxy(name, config, network, alias=None):
-            aliases = ['--network-alias', alias] if alias else []
+        def proxy(name, config, network):
             container = create(
-                name, '--network', network, *aliases, '--user', '101:101',
+                name, '--network', network, '--network-alias', 'ingress',
+                '--network-alias', 'calls.vareonix.cc', '--user', '101:101',
                 '-v', str(config) + ':/etc/nginx/nginx.conf:ro',
                 '-v', str(tls) + ':/run/tls:ro', 'nginx:1.28.2-alpine',
             )
@@ -98,10 +97,9 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         def start_backend(database='plugin_quiz'):
             envfile=scratch/'backend.env';envfile.write_text('\n'.join([
                 'SPRING_CONFIG_IMPORT=configtree:/run/secrets/','QUIZ_DB_URL=jdbc:postgresql://postgres:5432/'+database+'?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER=quiz_app','QUIZ_MIGRATION_USER=quiz_migrator',
-                'QUIZ_PUBLIC_API_BASE_URL=https://calls.vareonix.cc/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL=http://meet:6080/meet','QUIZ_MEET_SERVICE_KEY_FILE=/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET=quiz-streamapi.vareonix.cc:443','QUIZ_ENCRYPTION_KEY_FILE=/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED=true','QUIZ_CONTROL_BIND_ADDRESS=quizcontrol','QUIZ_CONTROL_INGRESS=quizgateway','QUIZ_CONTROL_MANAGER=quizmanager',
+                'QUIZ_PUBLIC_API_BASE_URL=https://calls.vareonix.cc/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL=http://meet:6080/meet','QUIZ_MEET_SERVICE_KEY_FILE=/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET=quiz-streamapi.vareonix.cc:443','QUIZ_ENCRYPTION_KEY_FILE=/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED=true','QUIZ_CONTROL_BIND_ADDRESS=quiz','QUIZ_CONTROL_INGRESS=ingress','QUIZ_CONTROL_MANAGER=pluginmanager',
                 'JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70.0 -XX:+ExitOnOutOfMemoryError -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'])+'\n')
             create(backend,'--network',shared,'--network-alias','quiz','--env-file',str(envfile),'-v',str(appsecrets)+':/run/secrets:ro',args.image)
-            docker('network','connect','--alias','quizcontrol',control,backend)
             docker('start',backend)
 
         start_backend()
@@ -109,17 +107,14 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         block='  # Never expose scoped Meet service operations'+block;block=re.sub(r'{{.*?}}','',block,flags=re.S)
         block=block.replace('/var/log/nginx/access.log quiz_safe','/dev/stdout quiz_safe')
         public.write_text("""worker_processes 1;pid /tmp/nginx.pid;events{worker_connections 256;}http{client_body_temp_path /tmp/body;proxy_temp_path /tmp/proxy;fastcgi_temp_path /tmp/fastcgi;uwsgi_temp_path /tmp/uwsgi;scgi_temp_path /tmp/scgi;log_format quiz_safe '"$request_method $uri" $status';resolver 127.0.0.11 valid=5s;upstream quiz_http{zone quiz_http 64k;server quiz:8081 resolve;}server{listen 443 ssl;ssl_certificate /run/tls/public.crt;ssl_certificate_key /run/tls/public.key;"""+control_route(deployer)+block+'location /{return 404;}}}')
-        publicproxy=proxy(prefix+'-public',public,shared,alias='public')
-        docker('network', 'connect', '--alias', 'quizgateway', '--alias', 'calls.vareonix.cc', control, publicproxy)
+        proxy(prefix + '-public', public, shared)
 
-        def curl(url,body=None,private=False,network=None,bearer=False,expected=None):
+        def curl(url,body=None,private=False,bearer=False,expected=None):
             conf=['silent','show-error','connect-timeout = 2','max-time = 8','cacert = "/client/ca.crt"','url = "'+url+'"','write-out = "\\n%{http_code}"']
-            if not private and url.startswith('https://calls.vareonix.cc/'):
-                conf.append('connect-to = "calls.vareonix.cc:443:public:443"')
             if bearer:conf.append('header = "Authorization: Bearer '+grant+'"')
             if body is not None:(client/'body.json').write_text(json.dumps(body));conf.extend(['header = "Content-Type: application/json"','data-binary = "@/client/body.json"'])
-            (client/'curl.conf').write_text('\n'.join(conf)+'\n');n=network or (control if private else shared)
-            response=docker('run','--rm','--network',n,*(['--network-alias','quizmanager'] if private else []),'-v',str(client)+':/client:ro','--entrypoint','curl',manager,'--config','/client/curl.conf')
+            (client/'curl.conf').write_text('\n'.join(conf)+'\n')
+            response=docker('run','--rm','--network',shared,*(['--network-alias','pluginmanager'] if private else []),'-v',str(client)+':/client:ro','--entrypoint','curl',manager,'--config','/client/curl.conf')
             raw,code=response.rsplit('\n',1);status=int(code.strip())
             assert all(value not in raw for value in sensitive),'Sensitive response body'
             if expected is not None:assert status==expected,'Unexpected HTTP '+str(status)+' in '+stage
@@ -129,12 +124,8 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
         stage = 'check control network and public path isolation'
         command={'schemaVersion':'1.0','activationId':activation,'pluginId':'quiz','pluginVersion':'1.0.0','registryId':'test','callId':'RM_network','activationSecret':activationSecret,'initialContext':{}}
 
-        # The private listener must not bind to the shared interface.
-        denied = docker(
-            'run', '--rm', '--network', shared, '--entrypoint', 'curl', manager,
-            '--connect-timeout', '3', 'http://quiz:8082/control', check=False,
-        )
-        assert denied.returncode == 7, 'Control listener reachable on shared network'
+        # A caller on the same network cannot impersonate the ingress.
+        curl('http://quiz:8082/control', command, expected=403)
 
         for path in ['/meet/internal-api/v1/plugin-services/activations/'+activation+'/grants/verify','/meet/INTERNAL-API/v1/PLUGIN-SERVICES/activations/'+activation+'/lifecycle','/meet//internal-api/v1/plugin-services/activations/'+activation+'/grants/verify']:
             curl('https://calls.vareonix.cc'+path,expected=404)
@@ -149,7 +140,6 @@ with tempfile.TemporaryDirectory(prefix='quiz-network-smoke-') as scratch:
                 'PLUGIN_MANAGER_REGISTRIES_LOCAL_URL=http://quiz-peers:6080','PLUGIN_MANAGER_WORKER_POLL_INTERVAL=PT5S',
                 'JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'])+'\n')
             managerApp=create(prefix+'-manager','--network',shared,'--network-alias','pluginmanager','--env-file',str(managerenv),'-v',str(appsecrets)+':/run/secrets:ro',manager)
-            docker('network','connect','--alias','quizmanager',control,managerApp)
             docker('start',managerApp)
             wait_for(lambda:curl('http://pluginmanager:8080/q/openapi')[0]==200,timeout=60)
             _,registered=curl('http://pluginmanager:8080/v1/activations',{'callId':'RM_network','pluginId':'quiz','pluginVersion':'1.0.0','pluginRegistryId':'local','requestedBy':'network-test','idempotencyKey':str(uuid.uuid4())},expected=202)

@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: dwspurpleteam/deployer
-          ref: 6a0cfca50b3f5a6b389069ded9940cda8da4df73
+          ref: c81c6bd11b57270265b96d82f0eb3a9e4fda41ba
           path: ci-deployer
           persist-credentials: false
       - uses: actions/checkout@v7

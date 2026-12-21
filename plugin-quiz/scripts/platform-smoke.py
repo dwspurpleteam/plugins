@@ -13,7 +13,7 @@ pins=json.loads((pathlib.Path(__file__).resolve().parents[1]/'contracts/v1/integ
 p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default=pins['deploymentImages']['meet']);p.add_argument('--quiz-image',default=pins['deploymentImages']['quiz']);p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];scratch=pathlib.Path(tempfile.mkdtemp(prefix='quiz-platform-'));prefix='quiz-platform-'+uuid.uuid4().hex[:8];owned=[];networks=[];sensitive=[];stage='initialization'
 args.meet=args.meet.resolve();args.deployer=args.deployer.resolve();args.streamapi=args.streamapi.resolve()
-origin='https://127.0.0.1:'+str(args.port);shared=prefix+'-shared';control=prefix+'-control'
+origin='https://127.0.0.1:'+str(args.port);shared=prefix+'-shared'
 jre='eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a'
 def redact(s):
     for value in sensitive:s=s.replace(value,'[redacted]')
@@ -41,10 +41,9 @@ def phase(value):
     global stage
     stage=value;print('Stage: '+value,flush=True)
 try:
-    phase('dedicated networks and temporary CA/secrets')
-    for network in (shared, control):
-        docker('network', 'create', *([] if network == shared else ['--internal']), network)
-        networks.append(network)
+    phase('shared network and temporary CA/secrets')
+    docker('network', 'create', shared)
+    networks.append(shared)
 
     tls=scratch/'tls';tls.mkdir();seed=scratch/'seed';seed.mkdir();keys=scratch/'secrets';keys.mkdir()
     openssl=shutil.which('openssl') or str(pathlib.Path(shutil.which('git')).parent.parent/'usr/bin/openssl.exe')
@@ -84,7 +83,6 @@ try:
     phase('actual Registry and Manager')
     registry=start('registry','ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10',env=envfile('registry',{'DB_URL':'jdbc:postgresql://postgres:5432/plugin_registry','DB_USERNAME':'postgres','DB_PASSWORD':admin}))
     manager=start('pluginmanager','ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9','-v',str(keys)+':/run/secrets:ro',env=envfile('manager',{'DB_HOST':'postgres','DB_NAME':'plugin_manager','DB_USERNAME':'postgres','DB_PASSWORD':admin,'DB_MIGRATION_USERNAME':'postgres','DB_MIGRATION_PASSWORD':admin,'REDIS_URL':'redis://redis:6379','QUARKUS_REDIS_HOSTS':'redis://redis:6379','PLUGIN_MANAGER_ACTIVATION_SECRET_KEY':managerKey,'PLUGIN_MANAGER_REGISTRIES_LOCAL_URL':'http://registry:8080','PLUGIN_MANAGER_WORKER_POLL_INTERVAL':'PT5S','JAVA_TOOL_OPTIONS':'-Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect','--alias','quizmanager',control,manager)
     phase('actual LiveKit, StreamAPI, Meet and Quiz')
     (scratch/'livekit.yaml').write_text('port: 7880\nkeys:\n  stage: '+livekitSecret+'\nrtc:\n  node_ip: 127.0.0.1\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nwebhook:\n  api_key: stage\n  urls:\n    - http://meet:6080/livekit/webhook\n    - http://streamapi:19080/webhooks/livekit\n')
     livekit=prefix+'-openvidu';docker('create','--name',livekit,'--network',shared,'--network-alias','openvidu','-p','127.0.0.1:7881:7881','-p','127.0.0.1:7882:7882/udp','-v',str(scratch/'livekit.yaml')+':/config.yaml:ro','ghcr.io/dwspurpleteam/openvidu:f08b8d3a05826af75d5ce2182127d41b62a0baaa','--config','/config.yaml');owned.append(livekit);docker('start',livekit)
@@ -111,8 +109,7 @@ try:
 
     meet=start('meet',args.meet_image,'-v',str(keys)+':/run/secrets:ro','-v',str(scratch/'integration.json')+':/run/plugin-integration.json:ro',env=envfile('meet',{'SERVER_PORT':6080,'MEET_BASE_PATH':'/meet','MEET_BASE_URL':origin,'MEET_INITIAL_ADMIN_USER':'stageadmin','MEET_INITIAL_ADMIN_PASSWORD':admin,'MEET_INITIAL_API_KEY':apiKey,'MEET_MONGO_URI':'mongodb://mongo:27017','MEET_MONGO_DB_NAME':'quiz-platform','MEET_REDIS_HOST':'redis','MEET_REDIS_PASSWORD':'','MEET_PLUGIN_MANAGER_URL':'http://pluginmanager:8080','MEET_PLUGIN_INTEGRATION_CONFIG_FILE':'/run/plugin-integration.json','MEET_PLUGIN_ACTIVATION_MOCK':'false','LIVEKIT_URL':origin.replace('https:','wss:')+'/livekit','LIVEKIT_URL_PRIVATE':'ws://openvidu:7880','LIVEKIT_API_KEY':'stage','LIVEKIT_API_SECRET':livekitSecret,'MEET_S3_SERVICE_ENDPOINT':'http://minio:9000','MEET_S3_ACCESS_KEY':'stageadmin','MEET_S3_SECRET_KEY':admin,'MEET_S3_BUCKET':'openvidu-appdata','MEET_AWS_REGION':'us-east-1','MEET_S3_WITH_PATH_STYLE_ACCESS':'true','MEET_INITIAL_WEBHOOK_ENABLED':'false','MEET_CAPTIONS_ENABLED':'false'}))
 
-    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'http://meet:6080/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'quizcontrol','QUIZ_CONTROL_INGRESS':'quizgateway','QUIZ_CONTROL_MANAGER':'quizmanager','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect','--alias','quizcontrol',control,quiz)
+    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'http://meet:6080/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'quiz','QUIZ_CONTROL_INGRESS':'ingress','QUIZ_CONTROL_MANAGER':'pluginmanager','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
 
     phase('public TLS proxy, frontend and real dependency readiness')
     client=args.meet/'node_modules/livekit-client/dist/livekit-client.umd.js'
@@ -126,8 +123,7 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     proxyconf.write_text(proxyconf.read_text().replace(
         'http2 on;', 'http2 on; resolver 127.0.0.11 valid=5s ipv6=off; ' + control_route(args.deployer)
     ))
-    public=start('quiz-stage.test','nginx:1.28.2-alpine','-p','127.0.0.1:'+str(args.port)+':443','-v',str(proxyconf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro','-v',str(client)+':/test/livekit.js:ro','-v',str(scratch/'test.html')+':/test/test.html:ro')
-    docker('network', 'connect', '--alias', 'quizgateway', '--alias', 'calls.vareonix.cc', control, public)
+    public=start('quiz-stage.test','nginx:1.28.2-alpine','--network-alias','ingress','--network-alias','calls.vareonix.cc','-p','127.0.0.1:'+str(args.port)+':443','-v',str(proxyconf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro','-v',str(client)+':/test/livekit.js:ro','-v',str(scratch/'test.html')+':/test/test.html:ro')
     ctx=ssl.create_default_context(cafile=str(scratch/'ca.crt'))
     ctx.verify_flags|=ssl.VERIFY_X509_STRICT
     local_http=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ctx))
@@ -139,12 +135,15 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     wait(lambda:request('/meet/api/v1/rooms',headers={'x-api-key':apiKey})[0]==200,timeout=120)
     wait(lambda:request('/apps/plugin-quiz/actuator/health/readiness')[0]==200)
     # Internal HTTP clients run inside the owned network; no service port is publicly mapped.
-    status, _ = request('/apps/plugin-quiz/control', {}, headers={'X-Control-Source': 'quizmanager'})
+    status, _ = request('/apps/plugin-quiz/control', {}, headers={'X-Control-Source': 'pluginmanager'})
     assert status == 403, 'Public control request was not rejected'
 
     def internal(url,body=None):
         script='const r=await fetch('+json.dumps(url)+','+json.dumps({'method':'POST','headers':{'content-type':'application/json'},'body':json.dumps(body)} if body is not None else {})+');console.log(JSON.stringify({status:r.status,body:await r.text()}));'
         return json.loads(docker('exec',meet,'node','--input-type=module','-e',script))
+    direct = internal('http://quiz:8082/control', {})
+    assert direct['status'] == 403, 'Direct control request from Meet was not rejected'
+
     wait(lambda:internal('http://registry:8080/health')['status']==200)
     phase('register actual Quiz manifest and provision two identified members')
     manifest=json.loads((root/'manifests/plugin-quiz-1.0.0-manifest-1.1.json').read_text())
