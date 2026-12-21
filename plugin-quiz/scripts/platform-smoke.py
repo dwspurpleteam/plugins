@@ -5,7 +5,7 @@ is a dedicated container; cleanup is restricted to names recorded by this invoca
 No platform source or production configuration is changed. Browser assertions live in
 the existing frontend test directory. --keep is for local diagnosis only.
 """
-import argparse, base64, json, os, pathlib, secrets, shutil, ssl, subprocess, tempfile, time, urllib.error, urllib.request, uuid
+import argparse, base64, json, os, pathlib, re, secrets, shutil, ssl, subprocess, tempfile, time, urllib.error, urllib.request, uuid
 
 from smoke_support import control_route, prepare_postgres
 
@@ -134,6 +134,23 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
         except urllib.error.HTTPError as error:return error.code,error.read().decode()[:1500]
     wait(lambda:request('/meet/api/v1/rooms',headers={'x-api-key':apiKey})[0]==200,timeout=120)
     wait(lambda:request('/apps/plugin-quiz/actuator/health/readiness')[0]==200)
+    # Direct navigation sends the public origin. Meet's sandbox sends the opaque origin.
+    base = origin + '/apps/plugin-quiz/'
+    with local_http.open(base, timeout=5) as page:
+        assets = re.findall(r'(?:href|src)="[.]/assets/([A-Za-z0-9_.-]+[.](?:js|css))"', page.read().decode())
+    assert {name.split('.')[-1] for name in assets} == {'css', 'js'}
+    for name in assets:
+        for source in (origin, 'null'):
+            req = urllib.request.Request(base + 'assets/' + name, headers={'Origin': source})
+            with local_http.open(req, timeout=5) as res:
+                assert res.status == 200 and res.read()
+                expected = ('text/css',) if name.endswith('.css') else ('text/javascript', 'application/javascript')
+                assert res.headers.get_content_type() in expected
+
+    assert request('/apps/plugin-quiz/assets/' + assets[0], headers={'Origin': 'https://other.invalid'})[0] == 403
+    api_path = '/apps/plugin-quiz/api/v1/activations/' + str(uuid.uuid4()) + '/state'
+    assert request(api_path, headers={'Origin': origin})[0] == 403
+
     # Internal HTTP clients run inside the owned network; no service port is publicly mapped.
     status, _ = request('/apps/plugin-quiz/control', {}, headers={'X-Control-Source': 'pluginmanager'})
     assert status == 403, 'Public control request was not rejected'

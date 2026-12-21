@@ -18,6 +18,7 @@ public class SecurityConfiguration {
   @Bean
   SecurityFilterChain security(
       HttpSecurity http,
+      ObjectProvider<QuizProperties> properties,
       ObjectProvider<LaunchAuthenticationFilter> filters,
       ObjectProvider<ru.itmo.plugins.quiz.web.PrincipalRateLimitFilter> limits)
       throws Exception {
@@ -34,14 +35,24 @@ public class SecurityConfiguration {
     cors.setAllowedHeaders(java.util.List.of("Authorization", "Content-Type"));
     cors.setExposedHeaders(java.util.List.of("X-Correlation-ID"));
     cors.setMaxAge(300L);
+    var assets = new CorsConfiguration(cors);
+    properties.ifAvailable(
+        settings -> {
+          var url = settings.host().apiBaseUrl();
+          assets.setAllowedOrigins(java.util.List.of("null", url.getScheme() + "://" + url.getRawAuthority()));
+        });
+
     CorsConfigurationSource source =
-        request ->
-            request
-                    .getRequestURI()
-                    .matches(
-                        "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?|/|/index\\.html|/web-platforms\\.json|/assets/[A-Za-z0-9_.-]+")
-                ? cors
-                : null;
+        request -> {
+          String path = request.getRequestURI();
+          if (path.matches("/assets/[A-Za-z0-9_.-]+")) {
+            return HttpMethod.GET.matches(request.getMethod()) ? assets : cors;
+          }
+          return path.matches(
+                  "/api/v1/activations/[0-9a-fA-F-]{36}(?:/.*)?|/|/index\\.html|/web-platforms\\.json")
+              ? cors
+              : null;
+        };
     http.cors(config -> config.configurationSource(source));
     return http
                 // Packaged UI is embedded by Meet on the same trusted public origin.
