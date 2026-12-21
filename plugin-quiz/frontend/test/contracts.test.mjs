@@ -65,14 +65,14 @@ test('library access and participant snapshot remain separate from moderator pro
   }
 });
 
-test('Quiz manifest1.1 uses exact SDK versions events and a dedicated HTTPS control authority',()=>{
+test('Quiz manifest1.1 uses exact SDK versions events and the shared HTTPS ingress',()=>{
   const schema=read('registry-manifest.schema.json');const registry=new Ajv2020({strict:false});
   registry.addFormat('https-uri',{validate:value=>{try{return new URL(value).protocol==='https:';}catch{return false;}}});
   registry.addFormat('public-https-uri',{validate:value=>{try{const url=new URL(value);return url.protocol==='https:' && url.hostname.endsWith('.vareonix.cc') && !url.username && !url.password && !url.hash;}catch{return false;}}});
   const manifest=JSON.parse(readFileSync(new URL('../../manifests/plugin-quiz-1.0.0-manifest-1.1.json',import.meta.url),'utf8'));
   const validate=registry.compile(schema);assert.equal(validate(manifest),true,JSON.stringify(validate.errors));
   assert.equal(manifest['plugin-id'],'quiz');assert.equal(manifest.frontend['sdk-version'],'0.2.0');assert.equal(manifest.backend['sdk-version'],'1.1.0');
-  assert.equal(new URL(manifest.backend['control-url']).hostname,'quiz-control.vareonix.cc');assert.equal(new URL(manifest.backend['control-url']).pathname,'/control');
+  assert.equal(manifest.backend['control-url'], 'https://calls.vareonix.cc/apps/plugin-quiz/control');
   assert.deepEqual(manifest.backend.media,{input:[],output:[]});assert.equal(Object.hasOwn(manifest.backend,'actions'),false);
   assert.deepEqual(manifest.backend.events['available-event-types'],['participant.joined','participant.left','participant.connection_aborted','participant.reconnecting','participant.reconnected','participant.kicked','call.ended']);
 });

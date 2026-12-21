@@ -15,7 +15,9 @@
 | `QUIZ_STREAM_API_TARGET` | `host:port` с TLS и JVM truststore |
 | `QUIZ_ENCRYPTION_KEY_FILE` | Base64 AES-256 key; default keyId `primary` |
 | `SPRING_CONFIG_IMPORT` | Например `configtree:/run/secrets/` для password files без секретов в CLI |
-| `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` / `QUIZ_CONTROL_ALLOWED_SOURCES` | Включение только изолированного Manager control ingress; public API — порт 8081, private listener обычно loopback 8082 |
+| `QUIZ_CONTROL_ENABLED` / `QUIZ_CONTROL_BIND_ADDRESS` / `QUIZ_CONTROL_PORT` | Прием команд в закрытой сети на `quizcontrol:8082` |
+| `QUIZ_CONTROL_INGRESS` / `QUIZ_CONTROL_MANAGER` | Имена ingress и Manager в сети управления. Quiz проверяет оба адреса |
+
 
 Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA Meet и StreamAPI; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
 
@@ -24,7 +26,7 @@
 3. Дождаться readiness: DB, migrations, singleton fence, Boot. Liveness не зависит от Meet. Outage authority означает degraded/503, а не завершение звонка; подтверждённые данные сохраняются. Новый START требует `CONNECTED` SDK.
 4. Проверять moderator `platformStatus` и metadata `activation.recovery_diagnostic`: `RECOVERING`, `SDK_FAILURE`, `CREDENTIAL_UNAVAILABLE`, `RETRY_EXHAUSTED`, `ACTIVATION_CAPACITY`. Исправить CA/сеть/ключи до перезапуска exhausted recovery; не скрывать ошибку созданием пустого проведения.
 
-Потеря fence останавливает работу/закрывает streams и даёт 503, без автоматического переизбрания. Остановить старый процесс, установить авторитетную DB и запустить одну замену. Graceful shutdown приложения — 20 с, контейнера — 30 с. Пересоздать control TLS sidecar после Quiz, поскольку он использует network namespace основного контейнера; сохранить mounts полного nginx.conf и `/run/tls`, обновить proxies и проверить реальный Manager control.
+Потеря fence останавливает работу/закрывает streams и даёт 503, без автоматического переизбрания. Остановить старый процесс, установить авторитетную DB и запустить одну замену. Graceful shutdown приложения — 20 с, контейнера — 30 с. После обновления проверьте запуск и остановку викторины через Manager
 
 ## Ключи и ротация
 

@@ -1,4 +1,4 @@
-"""Initialize an empty Postgres container shared by the Quiz smoke tests."""
+"""Shared fixtures for the Quiz smoke tests."""
 
 import os
 
@@ -31,3 +31,8 @@ def prepare_postgres(docker, container, admin, password, migration):
         'psql', '-X', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
         input=sql, env=env,
     )
+
+def control_route(deployer):
+    template = (deployer / 'apps/ingress/nginx/configs/nginx.conf.tmpl').read_text()
+    route = template.split('{{ if get .Vars.app "quiz_control" }}', 1)[1].split('{{ end }}', 1)[0]
+    return 'set $environment_backend env_prod; ' + route

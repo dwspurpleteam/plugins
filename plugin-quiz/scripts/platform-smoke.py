@@ -7,7 +7,7 @@ the existing frontend test directory. --keep is for local diagnosis only.
 """
 import argparse, base64, json, os, pathlib, secrets, shutil, ssl, subprocess, tempfile, time, urllib.error, urllib.request, uuid
 
-from smoke_postgres import prepare_postgres
+from smoke_support import control_route, prepare_postgres
 
 pins=json.loads((pathlib.Path(__file__).resolve().parents[1]/'contracts/v1/integration-pins.json').read_text(encoding='utf-8'))
 p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default=pins['deploymentImages']['meet']);p.add_argument('--quiz-image',default=pins['deploymentImages']['quiz']);p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
@@ -51,10 +51,10 @@ try:
     (scratch/'ca.cnf').write_text('[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3_ca\n[dn]\nCN=Quiz isolated platform CA\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n')
     run(openssl,'req','-x509','-newkey','rsa:2048','-nodes','-keyout',scratch/'ca.key','-out',scratch/'ca.crt','-days','1','-config',scratch/'ca.cnf')
     run(openssl,'req','-new','-newkey','rsa:2048','-nodes','-keyout',seed/'server.key','-out',scratch/'server.csr','-subj','/CN=quiz-stage.test')
-    (scratch/'san.cnf').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:quiz-stage.test,DNS:quiz-control.vareonix.cc,DNS:quiz-meet-service.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
+    (scratch/'san.cnf').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:quiz-stage.test,DNS:calls.vareonix.cc,DNS:quiz-meet-service.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
     run(openssl,'x509','-req','-in',scratch/'server.csr','-CA',scratch/'ca.crt','-CAkey',scratch/'ca.key','-CAcreateserial','-out',seed/'server.crt','-days','1','-extfile',scratch/'san.cnf')
     run(openssl,'verify','-x509_strict','-purpose','sslserver','-verify_ip','127.0.0.1','-CAfile',scratch/'ca.crt',seed/'server.crt')
-    for dest in ['control','meet-service','public']:
+    for dest in ['meet-service','public']:
         shutil.copyfile(seed/'server.key',tls/(dest+'.key'));shutil.copyfile(seed/'server.crt',tls/(dest+'.crt'))
     admin=secrets.token_urlsafe(32);password=secrets.token_urlsafe(32);migration=secrets.token_urlsafe(32);service=secrets.token_urlsafe(32);probe=secrets.token_urlsafe(32);apiKey=secrets.token_urlsafe(32);managerKey=secrets.token_urlsafe(32);livekitSecret=secrets.token_urlsafe(32);sensitive.extend([admin,password,migration,service,probe,apiKey,managerKey,livekitSecret])
     for name,value in [('admin-password',admin),('server.crt',(seed/'server.crt').read_text()),('server.key',(seed/'server.key').read_text())]: (seed/name).write_text(value)
@@ -84,7 +84,7 @@ try:
     phase('actual Registry and Manager')
     registry=start('registry','ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10',env=envfile('registry',{'DB_URL':'jdbc:postgresql://postgres:5432/plugin_registry','DB_USERNAME':'postgres','DB_PASSWORD':admin}))
     manager=start('pluginmanager','ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9','-v',str(keys)+':/run/secrets:ro',env=envfile('manager',{'DB_HOST':'postgres','DB_NAME':'plugin_manager','DB_USERNAME':'postgres','DB_PASSWORD':admin,'DB_MIGRATION_USERNAME':'postgres','DB_MIGRATION_PASSWORD':admin,'REDIS_URL':'redis://redis:6379','QUARKUS_REDIS_HOSTS':'redis://redis:6379','PLUGIN_MANAGER_ACTIVATION_SECRET_KEY':managerKey,'PLUGIN_MANAGER_REGISTRIES_LOCAL_URL':'http://registry:8080','PLUGIN_MANAGER_WORKER_POLL_INTERVAL':'PT5S','JAVA_TOOL_OPTIONS':'-Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect',control,manager)
+    docker('network','connect','--alias','quizmanager',control,manager)
     phase('actual LiveKit, StreamAPI, Meet and Quiz')
     (scratch/'livekit.yaml').write_text('port: 7880\nkeys:\n  stage: '+livekitSecret+'\nrtc:\n  node_ip: 127.0.0.1\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nwebhook:\n  api_key: stage\n  urls:\n    - http://meet:6080/livekit/webhook\n    - http://streamapi:19080/webhooks/livekit\n')
     livekit=prefix+'-openvidu';docker('create','--name',livekit,'--network',shared,'--network-alias','openvidu','-p','127.0.0.1:7881:7881','-p','127.0.0.1:7882:7882/udp','-v',str(scratch/'livekit.yaml')+':/config.yaml:ro','ghcr.io/dwspurpleteam/openvidu:f08b8d3a05826af75d5ce2182127d41b62a0baaa','--config','/config.yaml');owned.append(livekit);docker('start',livekit)
@@ -112,24 +112,19 @@ try:
     meet=start('meet',args.meet_image,'-v',str(keys)+':/run/secrets:ro','-v',str(scratch/'integration.json')+':/run/plugin-integration.json:ro',env=envfile('meet',{'SERVER_PORT':6080,'MEET_BASE_PATH':'/meet','MEET_BASE_URL':origin,'MEET_INITIAL_ADMIN_USER':'stageadmin','MEET_INITIAL_ADMIN_PASSWORD':admin,'MEET_INITIAL_API_KEY':apiKey,'MEET_MONGO_URI':'mongodb://mongo:27017','MEET_MONGO_DB_NAME':'quiz-platform','MEET_REDIS_HOST':'redis','MEET_REDIS_PASSWORD':'','MEET_PLUGIN_MANAGER_URL':'http://pluginmanager:8080','MEET_PLUGIN_INTEGRATION_CONFIG_FILE':'/run/plugin-integration.json','MEET_PLUGIN_ACTIVATION_MOCK':'false','LIVEKIT_URL':origin.replace('https:','wss:')+'/livekit','LIVEKIT_URL_PRIVATE':'ws://openvidu:7880','LIVEKIT_API_KEY':'stage','LIVEKIT_API_SECRET':livekitSecret,'MEET_S3_SERVICE_ENDPOINT':'http://minio:9000','MEET_S3_ACCESS_KEY':'stageadmin','MEET_S3_SECRET_KEY':admin,'MEET_S3_BUCKET':'openvidu-appdata','MEET_AWS_REGION':'us-east-1','MEET_S3_WITH_PATH_STYLE_ACCESS':'true','MEET_INITIAL_WEBHOOK_ENABLED':'false','MEET_CAPTIONS_ENABLED':'false'}))
     docker('network','connect','--alias','meet',host,meet)
 
-    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'127.0.0.1','QUIZ_CONTROL_ALLOWED_SOURCES':'127.0.0.1','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect','--alias','quiz-control.vareonix.cc',control,quiz)
+    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'quizcontrol','QUIZ_CONTROL_INGRESS':'quizgateway','QUIZ_CONTROL_MANAGER':'quizmanager','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
+    docker('network','connect','--alias','quizcontrol',control,quiz)
     docker('network','connect',host,quiz)
 
-    for alias, config, network, extra in [
-        ('control-tls', 'control-tls.conf.tmpl', 'container:' + quiz, []),
-        ('host-tls', 'meet-service-tls.conf.tmpl', host,
-         ['--network-alias', 'quiz-meet-tls', '--network-alias', 'quiz-meet-service.vareonix.cc']),
-    ]:
-        conf = args.deployer / 'apps/calls/quiz/configs' / config
-        start(
-            alias, 'nginx:1.28.2-alpine', '--user', '101:101', *extra,
-            '-v', str(conf) + ':/etc/nginx/nginx.conf:ro',
-            '-v', str(tls) + ':/run/tls:ro', network=network,
-        )
+    conf = args.deployer / 'apps/calls/quiz/configs/meet-service-tls.conf.tmpl'
+    start(
+        'host-tls', 'nginx:1.28.2-alpine', '--user', '101:101',
+        '--network-alias', 'quiz-meet-tls', '--network-alias', 'quiz-meet-service.vareonix.cc',
+        '-v', str(conf) + ':/etc/nginx/nginx.conf:ro', '-v', str(tls) + ':/run/tls:ro',
+        network=host,
+    )
 
     phase('public TLS proxy, frontend and real dependency readiness')
-    # Test-only endpoints expose neither service credentials nor control traffic on host ingress.
     client=args.meet/'node_modules/livekit-client/dist/livekit-client.umd.js'
     if not client.is_file():raise RuntimeError('Install existing Meet frontend dependencies to supply livekit-client UMD JavaScript')
     print('LiveKit test asset: '+client.name,flush=True) # Never select the neighboring .js.map.
@@ -138,7 +133,11 @@ try:
 const activationId=new URL(location.href).searchParams.get('activationId');
 if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.type==='PluginGetLaunchParamsResult')parent.postMessage({type:'TestAttackerGrant'},location.origin);};const random=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');parent.postMessage({type:'PluginGetLaunchParams',schemaVersion:2,requestId:random(),nonce:random(),activationId},location.origin,[c.port2]);}
 </script></body></html>''')
+    proxyconf.write_text(proxyconf.read_text().replace(
+        'http2 on;', 'http2 on; resolver 127.0.0.11 valid=5s ipv6=off; ' + control_route(args.deployer)
+    ))
     public=start('quiz-stage.test','nginx:1.28.2-alpine','-p','127.0.0.1:'+str(args.port)+':443','-v',str(proxyconf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro','-v',str(client)+':/test/livekit.js:ro','-v',str(scratch/'test.html')+':/test/test.html:ro')
+    docker('network', 'connect', '--alias', 'quizgateway', '--alias', 'calls.vareonix.cc', control, public)
     ctx=ssl.create_default_context(cafile=str(scratch/'ca.crt'))
     ctx.verify_flags|=ssl.VERIFY_X509_STRICT
     local_http=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ctx))
@@ -150,6 +149,9 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     wait(lambda:request('/meet/api/v1/rooms',headers={'x-api-key':apiKey})[0]==200,timeout=120)
     wait(lambda:request('/apps/plugin-quiz/actuator/health/readiness')[0]==200)
     # Internal HTTP clients run inside the owned network; no service port is publicly mapped.
+    status, _ = request('/apps/plugin-quiz/control', {}, headers={'X-Control-Source': 'quizmanager'})
+    assert status == 403, 'Public control request was not rejected'
+
     def internal(url,body=None):
         script='const r=await fetch('+json.dumps(url)+','+json.dumps({'method':'POST','headers':{'content-type':'application/json'},'body':json.dumps(body)} if body is not None else {})+');console.log(JSON.stringify({status:r.status,body:await r.text()}));'
         return json.loads(docker('exec',meet,'node','--input-type=module','-e',script))
@@ -158,7 +160,6 @@ if(activationId){const c=new MessageChannel();c.port1.onmessage=e=>{if(e.data.ty
     manifest=json.loads((root/'manifests/plugin-quiz-1.0.0-manifest-1.1.json').read_text())
     result=internal('http://registry:8080/v1/plugins',{'id':'quiz','name':manifest['name'],'description':manifest['description']});assert result['status']==201,result
     manifest['frontend']['url-web']=origin+'/apps/plugin-quiz/'
-    # Manager health checks must use a private reachable URL; the normal control proxy exposes only /control.
     manifest['backend']['health-url']='https://quiz-stage.test/apps/plugin-quiz/actuator/health'
     result=internal('http://registry:8080/v1/plugins/quiz/versions',manifest);assert result['status']==201,result
     status,room=request('/meet/api/v1/rooms',{'roomName':'Isolated Quiz platform'},headers={'x-api-key':apiKey});assert status==201,(status,room)

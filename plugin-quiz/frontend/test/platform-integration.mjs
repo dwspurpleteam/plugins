@@ -126,16 +126,16 @@ try {
   if(settings.prefix) {
     assert.match(settings.prefix,/^quiz-platform-[a-f0-9]{8}$/);
     const began=Date.now();execFileSync('docker',['kill','--signal','KILL',settings.prefix+'-quiz']);
-    execFileSync('docker',['start',settings.prefix+'-quiz']);execFileSync('docker',['restart',settings.prefix+'-control-tls']);
+    execFileSync('docker',['start',settings.prefix+'-quiz']);
     for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200)break;}catch{}assert.ok(Date.now()-began<60000,'Actual Quiz recovery deadline');await new Promise(r=>setTimeout(r,500));}
     assert.ok(receipts.length>=2);for(const receipt of receipts)assert.deepEqual(await api(receipt.index,'/answers',receipt.body),receipt.ack);
     recoveryMillis=Date.now()-began;console.log('PASS: actual SIGKILL recovery and exact accepted receipt replay in '+recoveryMillis+'ms');
   }
   if(process.argv.includes('--restore')) {
     assert.match(settings.prefix,/^quiz-platform-[a-f0-9]{8}$/);
-    const prefix=settings.prefix,pg=prefix+'-postgres',quiz=prefix+'-quiz',sidecar=prefix+'-control-tls';
+    const prefix=settings.prefix,pg=prefix+'-postgres',quiz=prefix+'-quiz';
     const docker=(...args)=>execFileSync('docker',args,{encoding:'utf8',maxBuffer:1024*1024});
-    const image=JSON.parse(docker('inspect',quiz))[0],proxy=JSON.parse(docker('inspect',sidecar))[0];
+    const image=JSON.parse(docker('inspect',quiz))[0];
     const privateEnv=join(dirname(process.argv[2]),'quiz.env'),env=readFileSync(privateEnv,'utf8');
     const jdbc=env.match(/^QUIZ_DB_URL=jdbc:(.+)$/m);assert.ok(jdbc);const dbUrl=new URL(jdbc[1]);
     assert.equal(dbUrl.hostname,'postgres');const original=dbUrl.pathname.slice(1);assert.match(original,/^plugin_quiz(?:_restore_[a-f0-9]{8})?$/);
@@ -145,20 +145,20 @@ try {
     const fingerprints=db=>Object.fromEntries(tables.map(table=>[table,sql(db,"SELECT count(*),md5(coalesce(string_agg(row_to_json(t)::text,'' ORDER BY row_to_json(t)::text),'')) FROM "+table+' t')]));
     const template=await api(0,'/library/templates',{requestId:randomUUID(),format:'import-v1',saveAs:'READY',definition:{title:'Restore library',questions:[{text:'Restored question',multiple:false,options:['A','B'],correct:[0]}],rules:{mode:'total',seconds:3,allowChange:true,reveal:'final'}}},201);
     const library=await api(0,'/library/templates/'+template.templateId);
-    const began=Date.now();docker('stop',sidecar);docker('stop',quiz);const before=fingerprints(original);
+    const began=Date.now();docker('stop',quiz);const before=fingerprints(original);
     // New dedicated restore target in the EXISTING isolated PG. Original Quiz, Manager, Registry
     // and Attendance data remain untouched; no DROP/clean/shared collection operation is used.
     docker('exec',pg,'pg_dump','-U','postgres','-Fc','-f',dump,original);docker('exec',pg,'chmod','600',dump);
     sql('postgres','CREATE DATABASE '+restored+' OWNER quiz_migrator');sql('postgres','REVOKE ALL ON DATABASE '+restored+' FROM PUBLIC');sql('postgres','GRANT CONNECT ON DATABASE '+restored+' TO quiz_app,quiz_migrator');
     docker('exec',pg,'pg_restore','-U','postgres','--exit-on-error','-d',restored,dump);assert.deepEqual(fingerprints(restored),before);
     dbUrl.pathname='/'+restored;writeFileSync(privateEnv,env.replace(/^QUIZ_DB_URL=.+$/m,'QUIZ_DB_URL=jdbc:'+dbUrl.href));
-    docker('rm',sidecar);docker('rm',quiz);
+    docker('rm',quiz);
     let args=['create','--name',quiz,'--network',prefix+'-shared','--network-alias','quiz','--ip',image.NetworkSettings.Networks[prefix+'-shared'].IPAddress,'--memory','1g','--env-file',privateEnv];
     for(const bind of image.HostConfig.Binds)args.push('-v',bind);docker(...args,image.Config.Image);
-    docker('network','connect','--alias','quiz-control.vareonix.cc',prefix+'-control',quiz);
+    docker('network','connect','--alias','quizcontrol',prefix+'-control',quiz);
     docker('network','connect',prefix+'-host',quiz);
     docker('start',quiz);
-    args=['run','-d','--name',sidecar,'--network','container:'+quiz];for(const bind of proxy.HostConfig.Binds)args.push('-v',bind);docker(...args,'nginx:1.28.2-alpine');docker('exec',prefix+'-quiz-stage.test','nginx','-s','reload');
+    docker('exec',prefix+'-quiz-stage.test','nginx','-s','reload');
     for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200&&(await r.json()).platformStatus.sdkStatus==='CONNECTED')break;}catch{}assert.ok(Date.now()-began<60000,'Full-chain restore recovery deadline');await new Promise(r=>setTimeout(r,500));}
     assert.deepEqual(await api(0,'/library/templates/'+template.templateId),library);
     for(const receipt of receipts)assert.deepEqual(await api(receipt.index,'/answers',receipt.body),receipt.ack);

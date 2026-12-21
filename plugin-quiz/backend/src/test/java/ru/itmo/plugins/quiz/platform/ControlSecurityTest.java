@@ -8,7 +8,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import ru.itmo.plugins.quiz.configuration.ControlProperties;
@@ -20,10 +19,10 @@ class ControlSecurityTest {
       throws Exception {
     assertThrows(
         IllegalArgumentException.class,
-        () -> new ControlProperties(true, "0.0.0.0", 8082, Set.of("127.0.0.1")));
+        () -> new ControlProperties(true, "0.0.0.0", 8082, "127.0.0.1", "127.0.0.3"));
     assertThrows(
         IllegalArgumentException.class,
-        () -> new ControlProperties(true, "127.0.0.1", 8082, Set.of()));
+        () -> new ControlProperties(true, "127.0.0.1", 8082, null, null));
     var fence = mock(SingletonFence.class);
     when(fence.isRunning()).thenReturn(true);
     var controller = mock(ControlController.class);
@@ -33,13 +32,13 @@ class ControlSecurityTest {
     }
     var denied =
         new ControlServer(
-            new ControlProperties(true, "127.0.0.1", port, Set.of("127.0.0.2")), controller, fence);
+            new ControlProperties(true, "127.0.0.1", port, "127.0.0.2", "127.0.0.3"), controller, fence);
     denied.start();
     try (var http = HttpClient.newHttpClient()) {
       var response =
           http.send(
               HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/control"))
-                  .header("X-Forwarded-For", "127.0.0.2")
+                  .header("X-Control-Source", "127.0.0.3")
                   .POST(HttpRequest.BodyPublishers.ofString("secret"))
                   .build(),
               HttpResponse.BodyHandlers.ofString());
@@ -52,13 +51,24 @@ class ControlSecurityTest {
     assertFalse(denied.isRunning());
     var allowed =
         new ControlServer(
-            new ControlProperties(true, "127.0.0.1", port, Set.of("127.0.0.1")), controller, fence);
+            new ControlProperties(true, "127.0.0.1", port, "127.0.0.1", "127.0.0.3"), controller, fence);
     when(controller.handle(anyMap()))
         .thenReturn(new ControlController.Reply(UUID.randomUUID(), "call", "STOPPED"));
     allowed.start();
     try (var http = HttpClient.newHttpClient()) {
+      var endpoint = URI.create("http://127.0.0.1:" + port + "/control");
+      for (String source : List.of("127.0.0.2", "localhost", "127.0.0.3, 127.0.0.1")) {
+        var forged = HttpRequest.newBuilder(endpoint)
+            .header("X-Control-Source", source)
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build();
+        assertEquals(403, http.send(forged, HttpResponse.BodyHandlers.discarding()).statusCode());
+      }
+      verifyNoInteractions(controller);
+
       var request =
-          HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/control"))
+          HttpRequest.newBuilder(endpoint)
+              .header("X-Control-Source", "127.0.0.3")
               .POST(HttpRequest.BodyPublishers.ofString("{\"operation\":\"deactivate\"}"))
               .build();
       assertEquals(200, http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode());

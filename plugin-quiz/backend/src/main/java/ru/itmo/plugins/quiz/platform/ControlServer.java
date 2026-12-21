@@ -1,9 +1,9 @@
 package ru.itmo.plugins.quiz.platform;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.springframework.context.SmartLifecycle;
@@ -11,12 +11,11 @@ import ru.itmo.plugins.quiz.configuration.ControlProperties;
 import ru.itmo.plugins.quiz.runtime.SingletonFence;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Separate private HTTP backend for a Manager-exclusive TLS ingress. Disabled until provisioned. */
+/** Private HTTP listener for commands forwarded by the shared ingress. Disabled until provisioned. */
 public final class ControlServer implements SmartLifecycle {
   private final ControlProperties settings;
   private final ControlController controller;
   private final SingletonFence fence;
-  private final Set<java.net.InetAddress> allowed;
   private HttpServer server;
   private ThreadPoolExecutor workers;
   private final JsonMapper json = JsonMapper.builder().build();
@@ -26,10 +25,21 @@ public final class ControlServer implements SmartLifecycle {
     this.settings = settings;
     this.controller = controller;
     this.fence = fence;
-    allowed =
-        settings.allowedSources().stream()
-            .map(ControlProperties::privateAddress)
-            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+  }
+
+  private boolean fromManager(HttpExchange exchange) {
+    var peer = exchange.getRemoteAddress().getAddress();
+    if (!peer.equals(ControlProperties.privateAddress(settings.ingress()))) {
+      return false;
+    }
+
+    // Only the ingress supplies this header. Never resolve a name from a request.
+    var sources = exchange.getRequestHeaders().get("X-Control-Source");
+    return sources != null
+        && sources.size() == 1
+        && ControlProperties.privateAddress(settings.manager())
+            .getHostAddress()
+            .equals(sources.getFirst());
   }
 
   @Override
@@ -59,7 +69,7 @@ public final class ControlServer implements SmartLifecycle {
             try {
               exchange.getResponseHeaders().set("Cache-Control", "no-store");
               exchange.getResponseHeaders().set("Content-Type", "application/json");
-              if (!allowed.contains(exchange.getRemoteAddress().getAddress())) {
+              if (!fromManager(exchange)) {
                 status = 403;
                 response = json.writeValueAsBytes(Map.of("code", "CONTROL_SOURCE_DENIED"));
               } else if (!fence.isRunning()) {

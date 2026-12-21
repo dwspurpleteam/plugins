@@ -26,7 +26,7 @@
       "commit": "8c6a86c7decece64778d5187e125b12b69b4e1b8"
     },
     "deployer": {
-      "commit": "6b7c8adfc498fb8c76eed75a5b7c5039132777f9"
+      "commit": "2f0cc7cefada81f24f6f405244054a3393b5e941"
     }
   },
   "sdkArtifacts": {
@@ -74,7 +74,7 @@
       "consumer": "Meet, Quiz and Attendance use the same local SDK archive"
     },
     "deployerQuiz": {
-      "commit": "6b7c8adfc498fb8c76eed75a5b7c5039132777f9",
+      "commit": "2f0cc7cefada81f24f6f405244054a3393b5e941",
       "enabled": false
     }
   },

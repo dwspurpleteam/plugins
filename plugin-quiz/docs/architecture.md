@@ -9,7 +9,8 @@ flowchart LR
     M[Meet: пользователь и звонок] -->|MessageChannel: secure context v2| UI[Quiz UI]
     UI -->|HTTPS: grant / REST / SSE| Q[Quiz backend]
     Q -->|service credential: verify / roster / lifecycle| M
-    PM[Plugin Manager] -->|private HTTPS: activate / deactivate| Q
+    PM[Plugin Manager] -->|HTTPS| I[Ingress]
+    I -->|activate / deactivate| Q
     R[Plugin Registry] -->|manifest / frontend URL| PM
     Q -->|Java SDK: события активации| S[StreamAPI]
     Q --> PG[(PostgreSQL)]
@@ -30,7 +31,7 @@ Backend: Java 25, Spring Boot 4.1.1, Gradle 9.8.1, PostgreSQL 17.7, Flyway, Spri
 
 ## Запуск и авторизация
 
-1. Manager доставляет activate на приватный control listener. Quiz сохраняет binding активации и зашифрованные credentials, подключает Java SDK и запускает reconciliation.
+1. Manager отправляет команду на `https://calls.vareonix.cc/apps/plugin-quiz/control` через общий ingress. Quiz сохраняет binding активации и зашифрованные credentials, подключает Java SDK и запускает reconciliation.
 2. Meet открывает зарегистрированный frontend в sandbox. SDK запрашивает расширенные параметры через getLaunchParams() и MessageChannel v2. Meet вычисляет apiBaseUrl относительно каталога frontend.url-web выбранной версии плагина. Основной room-member token остаётся в Meet.
 3. UI использует только доверенный `apiBaseUrl` из контекста и передаёт opaque grant в API Quiz. Redirects и изменение destination не допускаются.
 4. `LaunchAuthenticationFilter` вызывает `MeetContextClient` для каждого REST-запроса и подключения SSE. Meet проверяет актуальные membership, role, permissions, revocation и состояние активации. Положительного межзапросного authorization cache нет.
@@ -121,7 +122,7 @@ API возвращает безопасные ошибки `application/problem+
 
 Lifecycle проверяется независимо от закрытой SDK subscription, включая собственные STOPPED активации. Только подтверждённый Meet `ENDED` задаёт retention anchor: известный `endedAt` либо первое подтверждение по часам БД. Через 24 часа удаляются runtime, ответы, receipts и credentials; room templates остаются. Неизвестный конец или outage задерживает очистку, а не разрешает удаление по возрасту.
 
-Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: команды принимаются по HTTPS в закрытой сети, в которую подключены только Manager и Quiz. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
+Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: Quiz принимает команды только от общего ingress и сверяет адрес отправителя с адресом Manager в закрытой сети. Ingress заменяет входящий заголовок `X-Control-Source` адресом TCP соединения. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
 
 ## Эксплуатационные ограничения
 
