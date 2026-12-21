@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.invalid/quiz/v1/definition.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "multiple": {
+            "type": "boolean"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            },
+            "maxItems": 100,
+            "minItems": 2
+          },
+          "correct": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "maxItems": 100,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "text",
+          "multiple",
+          "options"
+        ],
+        "additionalProperties": true
+      },
+      "maxItems": 1000,
+      "minItems": 1
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "total",
+            "question"
+          ]
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "allowChange": {
+          "type": "boolean"
+        },
+        "reveal": {
+          "type": "string",
+          "enum": [
+            "question",
+            "final",
+            "never"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "title",
+    "questions"
+  ],
+  "additionalProperties": true,
+  "description": "Portable import/export. Unknown fields produce warnings and are discarded. Semantic validator also enforces trimmed nonempty text, correct indices < options.length, SINGLE at most one key; empty key = UNGRADED. File UTF-8 limit 1048576 bytes. manual seconds ignored and normalized to 60 on export."
+}

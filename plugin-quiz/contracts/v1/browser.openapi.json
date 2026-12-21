@@ -1,0 +1,4639 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Quiz browser API (contract; implementation E2–E10)",
+    "version": "1.0.0",
+    "description": "Architecture §6 and host-integration.md are normative semantic constraints. All mutations require durable receipts. No identity in client body. Templates are room scoped, available only during active call. JSON UTC, UUID IDs. HTTP body budget 16 MiB including authoring UUID overhead; portable import <=1 MiB. No endpoint implemented by E0 contracts."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "MeetGrant": []
+    }
+  ],
+  "paths": {
+    "/activations/{activationId}/state": {
+      "get": {
+        "operationId": "getState",
+        "summary": "getState",
+        "description": "Current identified speaker or moderator in this activation/call.",
+        "x-permission": "P",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/events": {
+      "get": {
+        "operationId": "events",
+        "summary": "events",
+        "description": "Current identified speaker or moderator in this activation/call.",
+        "x-permission": "P",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "v1 events.schema.json envelopes; hints only. No business replay. fetch bearer; reverify <=15s and expiry; heartbeat 15s. Participant never receives others answer/cohort hints. Coalesce <=100ms, queue <=8; initial sync after registration; GET on reconnect, every 5s, fallback 1s."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quiz/validate": {
+      "post": {
+        "operationId": "validateImport",
+        "summary": "validateImport",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "definition": {
+                    "$ref": "#/components/schemas/ImportDefinition"
+                  }
+                },
+                "required": [
+                  "definition"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes": {
+      "post": {
+        "operationId": "createQuiz",
+        "summary": "createQuiz",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationAck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateQuiz"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes/{quizId}/definition": {
+      "get": {
+        "operationId": "getDefinition",
+        "summary": "getDefinition",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "definition": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "maxLength": 200
+                        },
+                        "questions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "text": {
+                                "type": "string",
+                                "maxLength": 4000
+                              },
+                              "choiceType": {
+                                "type": "string",
+                                "enum": [
+                                  "SINGLE",
+                                  "MULTIPLE"
+                                ]
+                              },
+                              "options": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 1000
+                                    },
+                                    "correct": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [],
+                                  "additionalProperties": false
+                                },
+                                "maxItems": 100,
+                                "minItems": 0
+                              }
+                            },
+                            "required": [
+                              "options"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 1000,
+                          "minItems": 0
+                        },
+                        "rules": {
+                          "type": "object",
+                          "properties": {
+                            "timerMode": {
+                              "type": "string",
+                              "enum": [
+                                "MANUAL",
+                                "GLOBAL",
+                                "QUESTION"
+                              ]
+                            },
+                            "seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "maximum": 86400
+                            },
+                            "allowChange": {
+                              "type": "boolean"
+                            },
+                            "revealPolicy": {
+                              "type": "string",
+                              "enum": [
+                                "AFTER_QUESTION",
+                                "AFTER_QUIZ",
+                                "NEVER"
+                              ]
+                            }
+                          },
+                          "required": [],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "questions"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "controlVersion": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stateVersion": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "definition",
+                    "controlVersion",
+                    "stateVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceDefinition",
+        "summary": "replaceDefinition",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationAck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedControlVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "definition": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "questions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "choiceType": {
+                              "type": "string",
+                              "enum": [
+                                "SINGLE",
+                                "MULTIPLE"
+                              ]
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "correct": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 100,
+                              "minItems": 0
+                            }
+                          },
+                          "required": [
+                            "options"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 1000,
+                        "minItems": 0
+                      },
+                      "rules": {
+                        "type": "object",
+                        "properties": {
+                          "timerMode": {
+                            "type": "string",
+                            "enum": [
+                              "MANUAL",
+                              "GLOBAL",
+                              "QUESTION"
+                            ]
+                          },
+                          "seconds": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 86400
+                          },
+                          "allowChange": {
+                            "type": "boolean"
+                          },
+                          "revealPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "AFTER_QUESTION",
+                              "AFTER_QUIZ",
+                              "NEVER"
+                            ]
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "expectedControlVersion",
+                  "definition"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes/{quizId}/ready": {
+      "post": {
+        "operationId": "readyQuiz",
+        "summary": "readyQuiz",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationAck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedControlVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "expectedControlVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes/{quizId}/export": {
+      "get": {
+        "operationId": "exportQuiz",
+        "summary": "exportQuiz",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDefinition"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/library/templates": {
+      "get": {
+        "operationId": "listTemplates",
+        "summary": "listTemplates",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "templateId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "DRAFT",
+                              "READY"
+                            ]
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "templateId",
+                          "title",
+                          "state",
+                          "version",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 50,
+                      "minItems": 0
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTemplate",
+        "summary": "createTemplate",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "definition": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "schemaVersion": {
+                            "const": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "questions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4000
+                                },
+                                "multiple": {
+                                  "type": "boolean"
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 1000
+                                  },
+                                  "maxItems": 100,
+                                  "minItems": 2
+                                },
+                                "correct": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 99
+                                  },
+                                  "maxItems": 100,
+                                  "minItems": 0,
+                                  "uniqueItems": true
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "multiple",
+                                "options"
+                              ],
+                              "additionalProperties": true
+                            },
+                            "maxItems": 1000,
+                            "minItems": 1
+                          },
+                          "rules": {
+                            "type": "object",
+                            "properties": {
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "total",
+                                  "question"
+                                ]
+                              },
+                              "seconds": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 86400
+                              },
+                              "allowChange": {
+                                "type": "boolean"
+                              },
+                              "reveal": {
+                                "type": "string",
+                                "enum": [
+                                  "question",
+                                  "final",
+                                  "never"
+                                ]
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "questions"
+                        ],
+                        "additionalProperties": true,
+                        "description": "Portable import/export. Unknown fields produce warnings and are discarded. Semantic validator also enforces trimmed nonempty text, correct indices < options.length, SINGLE at most one key; empty key = UNGRADED. File UTF-8 limit 1048576 bytes. manual seconds ignored and normalized to 60 on export."
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "questions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "choiceType": {
+                                  "type": "string",
+                                  "enum": [
+                                    "SINGLE",
+                                    "MULTIPLE"
+                                  ]
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      },
+                                      "correct": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 100,
+                                  "minItems": 0
+                                }
+                              },
+                              "required": [
+                                "options"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "maxItems": 1000,
+                            "minItems": 0
+                          },
+                          "rules": {
+                            "type": "object",
+                            "properties": {
+                              "timerMode": {
+                                "type": "string",
+                                "enum": [
+                                  "MANUAL",
+                                  "GLOBAL",
+                                  "QUESTION"
+                                ]
+                              },
+                              "seconds": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 86400
+                              },
+                              "allowChange": {
+                                "type": "boolean"
+                              },
+                              "revealPolicy": {
+                                "type": "string",
+                                "enum": [
+                                  "AFTER_QUESTION",
+                                  "AFTER_QUIZ",
+                                  "NEVER"
+                                ]
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "questions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "import-v1",
+                      "authoring-v1"
+                    ]
+                  },
+                  "saveAs": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "READY"
+                    ]
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "definition",
+                  "format",
+                  "saveAs"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/library/templates/{templateId}": {
+      "get": {
+        "operationId": "getTemplate",
+        "summary": "getTemplate",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceTemplate",
+        "summary": "replaceTemplate",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedTemplateVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "definition": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "questions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 4000
+                            },
+                            "choiceType": {
+                              "type": "string",
+                              "enum": [
+                                "SINGLE",
+                                "MULTIPLE"
+                              ]
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "correct": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 100,
+                              "minItems": 0
+                            }
+                          },
+                          "required": [
+                            "options"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "maxItems": 1000,
+                        "minItems": 0
+                      },
+                      "rules": {
+                        "type": "object",
+                        "properties": {
+                          "timerMode": {
+                            "type": "string",
+                            "enum": [
+                              "MANUAL",
+                              "GLOBAL",
+                              "QUESTION"
+                            ]
+                          },
+                          "seconds": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 1,
+                            "maximum": 86400
+                          },
+                          "allowChange": {
+                            "type": "boolean"
+                          },
+                          "revealPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "AFTER_QUESTION",
+                              "AFTER_QUIZ",
+                              "NEVER"
+                            ]
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "saveAs": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "READY"
+                    ]
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "expectedTemplateVersion",
+                  "definition",
+                  "saveAs"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/library/templates/{templateId}/delete": {
+      "post": {
+        "operationId": "deleteTemplate",
+        "summary": "deleteTemplate",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedTemplateVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "expectedTemplateVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/library/templates/{templateId}/export": {
+      "get": {
+        "operationId": "exportTemplate",
+        "summary": "exportTemplate",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "templateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportDefinition"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/commands": {
+      "post": {
+        "operationId": "command",
+        "summary": "command",
+        "description": "Current identified moderator in active call and same room.",
+        "x-permission": "M",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationAck"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedControlVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "quizId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "START",
+                      "CLOSE_QUESTION",
+                      "NEXT_QUESTION",
+                      "FINISH"
+                    ]
+                  },
+                  "questionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "quizId",
+                  "type",
+                  "expectedControlVersion"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/answers": {
+      "post": {
+        "operationId": "answer",
+        "summary": "answer",
+        "description": "Current identified speaker or moderator in this activation/call.",
+        "x-permission": "P",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "questionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "acceptedOptionIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "maxItems": 100,
+                      "minItems": 1,
+                      "uniqueItems": true
+                    },
+                    "answerRevision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "acceptedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "viewVersion": {
+                      "type": "object",
+                      "properties": {
+                        "controlVersion": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "answerRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "controlVersion",
+                        "answerRevision"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "questionId",
+                    "acceptedOptionIds",
+                    "answerRevision",
+                    "acceptedAt",
+                    "viewVersion"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "quizId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "questionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "optionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "expectedAnswerRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "quizId",
+                  "questionId",
+                  "optionIds",
+                  "expectedAnswerRevision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes/{quizId}/feedback-history": {
+      "get": {
+        "operationId": "feedbackHistory",
+        "summary": "feedbackHistory",
+        "description": "Current identified speaker or moderator in this activation/call.",
+        "x-permission": "P",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "beforeOrdinal",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "questionId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "ordinal": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000
+                          },
+                          "choiceType": {
+                            "type": "string",
+                            "enum": [
+                              "SINGLE",
+                              "MULTIPLE"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 1000
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "maxItems": 100,
+                            "minItems": 2
+                          },
+                          "closeReason": {
+                            "type": "string",
+                            "enum": [
+                              "MODERATOR",
+                              "DEADLINE",
+                              "QUIZ_FINISHED",
+                              "CALL_ENDED",
+                              "ACTIVATION_STOPPED"
+                            ]
+                          },
+                          "ownAnswer": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "questionId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "optionIds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "maxItems": 100,
+                                    "minItems": 1,
+                                    "uniqueItems": true
+                                  },
+                                  "revision": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "acceptedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "questionId",
+                                  "optionIds",
+                                  "revision",
+                                  "acceptedAt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "feedback": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "CORRECT",
+                                      "PARTIAL",
+                                      "INCORRECT",
+                                      "UNANSWERED",
+                                      "UNGRADED"
+                                    ]
+                                  },
+                                  "correctOptionIds": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "maxItems": 100,
+                                    "minItems": 0
+                                  }
+                                },
+                                "required": [
+                                  "status"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "questionId",
+                          "ordinal",
+                          "text",
+                          "choiceType",
+                          "options",
+                          "closeReason",
+                          "ownAnswer",
+                          "feedback"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 20,
+                      "minItems": 0
+                    },
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextBeforeOrdinal": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "hasMore",
+                        "nextBeforeOrdinal"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/activations/{activationId}/quizzes/{quizId}/results": {
+      "get": {
+        "operationId": "results",
+        "summary": "results",
+        "description": "Current identified speaker or moderator in this activation/call.",
+        "x-permission": "P",
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "quizId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "questionId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Results"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "quizId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "questions": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "questionId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "ordinal": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "stats": {
+                                "type": "object",
+                                "properties": {
+                                  "expectedCount": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "answeredCount": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "pendingCount": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "correctCount": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "minimum": 0
+                                  },
+                                  "partialCount": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "minimum": 0
+                                  },
+                                  "incorrectCount": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ],
+                                    "minimum": 0
+                                  },
+                                  "ungradedCount": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "cohortBasis": {
+                                    "type": "string",
+                                    "enum": [
+                                      "OBSERVED",
+                                      "RECOVERY_LAST_KNOWN"
+                                    ],
+                                    "description": "Present for per-question counts; never claims historical census."
+                                  },
+                                  "cohortObservedAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "expectedCount",
+                                  "answeredCount",
+                                  "pendingCount",
+                                  "correctCount",
+                                  "partialCount",
+                                  "incorrectCount",
+                                  "ungradedCount"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "NOT_OPENED",
+                                  "OPEN",
+                                  "CLOSED"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "questionId",
+                              "ordinal",
+                              "stats",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "maxItems": 1000,
+                          "minItems": 0
+                        },
+                        "stats": {
+                          "type": "object",
+                          "properties": {
+                            "expectedCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "answeredCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "pendingCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "correctCount": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            },
+                            "partialCount": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            },
+                            "incorrectCount": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 0
+                            },
+                            "ungradedCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "optionCounts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "optionId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "optionId",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "maxItems": 100,
+                              "minItems": 0
+                            },
+                            "openedQuestionCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "closedQuestionCount": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "cohortBasis": {
+                              "type": "string",
+                              "enum": [
+                                "OBSERVED",
+                                "RECOVERY_LAST_KNOWN"
+                              ],
+                              "description": "Present for per-question counts; never claims historical census."
+                            },
+                            "cohortObservedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "expectedCount",
+                            "answeredCount",
+                            "pendingCount",
+                            "correctCount",
+                            "partialCount",
+                            "incorrectCount",
+                            "ungradedCount",
+                            "optionCounts",
+                            "openedQuestionCount",
+                            "closedQuestionCount"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "gradedOpportunityCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "exactCorrectOpportunityCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "percentage": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "questionDetail": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "questionId",
+                            "stats"
+                          ],
+                          "properties": {
+                            "questionId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "stats": {
+                              "type": "object",
+                              "properties": {
+                                "expectedCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "answeredCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "pendingCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "correctCount": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0
+                                },
+                                "partialCount": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0
+                                },
+                                "incorrectCount": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0
+                                },
+                                "ungradedCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "optionCounts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "optionId": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "optionId",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "maxItems": 100,
+                                  "minItems": 0
+                                },
+                                "openedQuestionCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "closedQuestionCount": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "cohortBasis": {
+                                  "type": "string",
+                                  "enum": [
+                                    "OBSERVED",
+                                    "RECOVERY_LAST_KNOWN"
+                                  ],
+                                  "description": "Present for per-question counts; never claims historical census."
+                                },
+                                "cohortObservedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "expectedCount",
+                                "answeredCount",
+                                "pendingCount",
+                                "correctCount",
+                                "partialCount",
+                                "incorrectCount",
+                                "ungradedCount",
+                                "optionCounts",
+                                "openedQuestionCount",
+                                "closedQuestionCount"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "quizId",
+                        "questions",
+                        "stats",
+                        "gradedOpportunityCount",
+                        "exactCorrectOpportunityCount",
+                        "percentage"
+                      ],
+                      "additionalProperties": false,
+                      "description": "Compact per-question counts. Overall percentage = exact correct / graded (subject, opened question) opportunities, half-up. With query questionId, detail includes optionCounts."
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "401 invalid grant; 403 permission; 404 foreign resource; 409 state/version/receipt; 413 size; 422 validation; 429 rate; 503 dependency unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "MeetGrant": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Meet opaque 256-bit grant; service verify on every request"
+      }
+    },
+    "schemas": {
+      "ImportDefinition": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "multiple": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "maxItems": 100,
+                  "minItems": 2
+                },
+                "correct": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 99
+                  },
+                  "maxItems": 100,
+                  "minItems": 0,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "text",
+                "multiple",
+                "options"
+              ],
+              "additionalProperties": true
+            },
+            "maxItems": 1000,
+            "minItems": 1
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "total",
+                  "question"
+                ]
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              },
+              "allowChange": {
+                "type": "boolean"
+              },
+              "reveal": {
+                "type": "string",
+                "enum": [
+                  "question",
+                  "final",
+                  "never"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "title",
+          "questions"
+        ],
+        "additionalProperties": true,
+        "description": "Portable import/export. Unknown fields produce warnings and are discarded. Semantic validator also enforces trimmed nonempty text, correct indices < options.length, SINGLE at most one key; empty key = UNGRADED. File UTF-8 limit 1048576 bytes. manual seconds ignored and normalized to 60 on export."
+      },
+      "AuthoringDefinition": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "choiceType": {
+                  "type": "string",
+                  "enum": [
+                    "SINGLE",
+                    "MULTIPLE"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 1000
+                      },
+                      "correct": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100,
+                  "minItems": 0
+                }
+              },
+              "required": [
+                "options"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 1000,
+            "minItems": 0
+          },
+          "rules": {
+            "type": "object",
+            "properties": {
+              "timerMode": {
+                "type": "string",
+                "enum": [
+                  "MANUAL",
+                  "GLOBAL",
+                  "QUESTION"
+                ]
+              },
+              "seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 86400
+              },
+              "allowChange": {
+                "type": "boolean"
+              },
+              "revealPolicy": {
+                "type": "string",
+                "enum": [
+                  "AFTER_QUESTION",
+                  "AFTER_QUIZ",
+                  "NEVER"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri-reference"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "path",
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 1000,
+            "minItems": 0
+          },
+          "currentControlVersion": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "requestId",
+          "retryable"
+        ],
+        "additionalProperties": false
+      },
+      "MutationAck": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quizId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "controlVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "stateVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "READY",
+              "RUNNING",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "requestId",
+          "quizId",
+          "controlVersion",
+          "stateVersion"
+        ],
+        "additionalProperties": false
+      },
+      "ParticipantSnapshot": {
+        "type": "object",
+        "properties": {
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "quizId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controlVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "START",
+                "CLOSE_QUESTION",
+                "NEXT_QUESTION",
+                "FINISH",
+                "ANSWER",
+                "EDIT",
+                "READY",
+                "CREATE",
+                "LIBRARY"
+              ]
+            },
+            "maxItems": 9,
+            "minItems": 0
+          },
+          "quiz": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "READY",
+                      "RUNNING",
+                      "COMPLETED",
+                      "CANCELLED"
+                    ]
+                  },
+                  "totalQuestions": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "timerMode": {
+                    "type": "string",
+                    "enum": [
+                      "MANUAL",
+                      "GLOBAL",
+                      "QUESTION"
+                    ]
+                  },
+                  "revealPolicy": {
+                    "type": "string",
+                    "enum": [
+                      "AFTER_QUESTION",
+                      "AFTER_QUIZ",
+                      "NEVER"
+                    ]
+                  },
+                  "allowChange": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "title",
+                  "state",
+                  "totalQuestions",
+                  "timerMode",
+                  "revealPolicy",
+                  "allowChange"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentQuestion": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "ordinal": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "choiceType": {
+                    "type": "string",
+                    "enum": [
+                      "SINGLE",
+                      "MULTIPLE"
+                    ]
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100,
+                    "minItems": 2
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "OPEN",
+                      "CLOSED"
+                    ]
+                  },
+                  "openedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deadline": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "closeReason": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "MODERATOR",
+                          "DEADLINE",
+                          "QUIZ_FINISHED",
+                          "CALL_ENDED",
+                          "ACTIVATION_STOPPED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "ordinal",
+                  "text",
+                  "choiceType",
+                  "options",
+                  "state",
+                  "openedAt",
+                  "deadline",
+                  "closeReason"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quizDeadline": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownAnswer": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "questionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "optionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "acceptedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "questionId",
+                  "optionIds",
+                  "revision",
+                  "acceptedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedback": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "CORRECT",
+                      "PARTIAL",
+                      "INCORRECT",
+                      "UNANSWERED",
+                      "UNGRADED"
+                    ]
+                  },
+                  "correctOptionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personalResult": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "correctCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "partialCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "incorrectCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unansweredCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "ungradedCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "percentage": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "hidden"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedbackHistory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "questionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "choiceType": {
+                  "type": "string",
+                  "enum": [
+                    "SINGLE",
+                    "MULTIPLE"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100,
+                  "minItems": 2
+                },
+                "closeReason": {
+                  "type": "string",
+                  "enum": [
+                    "MODERATOR",
+                    "DEADLINE",
+                    "QUIZ_FINISHED",
+                    "CALL_ENDED",
+                    "ACTIVATION_STOPPED"
+                  ]
+                },
+                "ownAnswer": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "questionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "optionIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 100,
+                          "minItems": 1,
+                          "uniqueItems": true
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "acceptedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "questionId",
+                        "optionIds",
+                        "revision",
+                        "acceptedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "feedback": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "CORRECT",
+                            "PARTIAL",
+                            "INCORRECT",
+                            "UNANSWERED",
+                            "UNGRADED"
+                          ]
+                        },
+                        "correctOptionIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 100,
+                          "minItems": 0
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "questionId",
+                "ordinal",
+                "text",
+                "choiceType",
+                "options",
+                "closeReason",
+                "ownAnswer",
+                "feedback"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 5,
+            "minItems": 0
+          },
+          "historyPage": {
+            "type": "object",
+            "properties": {
+              "hasMore": {
+                "type": "boolean"
+              },
+              "nextBeforeOrdinal": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            },
+            "required": [
+              "hasMore",
+              "nextBeforeOrdinal"
+            ],
+            "additionalProperties": false
+          },
+          "terminalReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "const": "speaker"
+          },
+          "viewVersion": {
+            "type": "object",
+            "properties": {
+              "controlVersion": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "answerRevision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "controlVersion",
+              "answerRevision"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "activationId",
+          "callId",
+          "quizId",
+          "serverTime",
+          "controlVersion",
+          "allowedActions",
+          "quiz",
+          "currentQuestion",
+          "quizDeadline",
+          "ownAnswer",
+          "feedback",
+          "personalResult",
+          "feedbackHistory",
+          "historyPage",
+          "terminalReason",
+          "role",
+          "viewVersion"
+        ],
+        "additionalProperties": false
+      },
+      "ModeratorSnapshot": {
+        "type": "object",
+        "properties": {
+          "activationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "quizId": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controlVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "START",
+                "CLOSE_QUESTION",
+                "NEXT_QUESTION",
+                "FINISH",
+                "ANSWER",
+                "EDIT",
+                "READY",
+                "CREATE",
+                "LIBRARY"
+              ]
+            },
+            "maxItems": 9,
+            "minItems": 0
+          },
+          "quiz": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "READY",
+                      "RUNNING",
+                      "COMPLETED",
+                      "CANCELLED"
+                    ]
+                  },
+                  "totalQuestions": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "timerMode": {
+                    "type": "string",
+                    "enum": [
+                      "MANUAL",
+                      "GLOBAL",
+                      "QUESTION"
+                    ]
+                  },
+                  "revealPolicy": {
+                    "type": "string",
+                    "enum": [
+                      "AFTER_QUESTION",
+                      "AFTER_QUIZ",
+                      "NEVER"
+                    ]
+                  },
+                  "allowChange": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "title",
+                  "state",
+                  "totalQuestions",
+                  "timerMode",
+                  "revealPolicy",
+                  "allowChange"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentQuestion": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "ordinal": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  },
+                  "choiceType": {
+                    "type": "string",
+                    "enum": [
+                      "SINGLE",
+                      "MULTIPLE"
+                    ]
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100,
+                    "minItems": 2
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "OPEN",
+                      "CLOSED"
+                    ]
+                  },
+                  "openedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "deadline": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "closeReason": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "MODERATOR",
+                          "DEADLINE",
+                          "QUIZ_FINISHED",
+                          "CALL_ENDED",
+                          "ACTIVATION_STOPPED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "ordinal",
+                  "text",
+                  "choiceType",
+                  "options",
+                  "state",
+                  "openedAt",
+                  "deadline",
+                  "closeReason"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quizDeadline": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownAnswer": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "questionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "optionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "acceptedAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "questionId",
+                  "optionIds",
+                  "revision",
+                  "acceptedAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedback": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "CORRECT",
+                      "PARTIAL",
+                      "INCORRECT",
+                      "UNANSWERED",
+                      "UNGRADED"
+                    ]
+                  },
+                  "correctOptionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 100,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personalResult": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "correctCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "partialCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "incorrectCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "unansweredCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "ungradedCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "denominator": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "percentage": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "hidden"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedbackHistory": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "questionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4000
+                },
+                "choiceType": {
+                  "type": "string",
+                  "enum": [
+                    "SINGLE",
+                    "MULTIPLE"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100,
+                  "minItems": 2
+                },
+                "closeReason": {
+                  "type": "string",
+                  "enum": [
+                    "MODERATOR",
+                    "DEADLINE",
+                    "QUIZ_FINISHED",
+                    "CALL_ENDED",
+                    "ACTIVATION_STOPPED"
+                  ]
+                },
+                "ownAnswer": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "questionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "optionIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 100,
+                          "minItems": 1,
+                          "uniqueItems": true
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "acceptedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "questionId",
+                        "optionIds",
+                        "revision",
+                        "acceptedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "feedback": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "CORRECT",
+                            "PARTIAL",
+                            "INCORRECT",
+                            "UNANSWERED",
+                            "UNGRADED"
+                          ]
+                        },
+                        "correctOptionIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "maxItems": 100,
+                          "minItems": 0
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "questionId",
+                "ordinal",
+                "text",
+                "choiceType",
+                "options",
+                "closeReason",
+                "ownAnswer",
+                "feedback"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 5,
+            "minItems": 0
+          },
+          "historyPage": {
+            "type": "object",
+            "properties": {
+              "hasMore": {
+                "type": "boolean"
+              },
+              "nextBeforeOrdinal": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            },
+            "required": [
+              "hasMore",
+              "nextBeforeOrdinal"
+            ],
+            "additionalProperties": false
+          },
+          "terminalReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "const": "moderator"
+          },
+          "stateVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "moderatorStats": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "expectedCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "answeredCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pendingCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "correctCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "partialCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "incorrectCount": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "ungradedCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "optionCounts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "optionId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "optionId",
+                        "count"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100,
+                    "minItems": 0
+                  },
+                  "openedQuestionCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "closedQuestionCount": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "cohortBasis": {
+                    "type": "string",
+                    "enum": [
+                      "OBSERVED",
+                      "RECOVERY_LAST_KNOWN"
+                    ],
+                    "description": "Present for per-question counts; never claims historical census."
+                  },
+                  "cohortObservedAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "expectedCount",
+                  "answeredCount",
+                  "pendingCount",
+                  "correctCount",
+                  "partialCount",
+                  "incorrectCount",
+                  "ungradedCount",
+                  "optionCounts",
+                  "openedQuestionCount",
+                  "closedQuestionCount"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roster": {
+            "type": "object",
+            "properties": {
+              "observedAt": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "stale": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "observedAt",
+              "stale"
+            ],
+            "additionalProperties": false
+          },
+          "platformStatus": {
+            "type": "object",
+            "properties": {
+              "sdkStatus": {
+                "type": "string",
+                "enum": [
+                  "CONNECTING",
+                  "CONNECTED",
+                  "DEGRADED",
+                  "STOPPED"
+                ]
+              },
+              "reconcilePending": {
+                "type": "boolean"
+              },
+              "diagnosticCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            },
+            "required": [
+              "sdkStatus",
+              "reconcilePending"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "activationId",
+          "callId",
+          "quizId",
+          "serverTime",
+          "controlVersion",
+          "allowedActions",
+          "quiz",
+          "currentQuestion",
+          "quizDeadline",
+          "ownAnswer",
+          "feedback",
+          "personalResult",
+          "feedbackHistory",
+          "historyPage",
+          "terminalReason",
+          "role",
+          "stateVersion",
+          "moderatorStats",
+          "roster",
+          "platformStatus"
+        ],
+        "additionalProperties": false
+      },
+      "Snapshot": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ParticipantSnapshot"
+          },
+          {
+            "$ref": "#/components/schemas/ModeratorSnapshot"
+          }
+        ]
+      },
+      "Results": {
+        "type": "object",
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          },
+          "correctCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "partialCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "incorrectCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unansweredCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ungradedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "denominator": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "percentage": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "hidden"
+        ],
+        "additionalProperties": false
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "expectedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "answeredCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pendingCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "correctCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "partialCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "incorrectCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "ungradedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "optionCounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "optionId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "optionId",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "openedQuestionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "closedQuestionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cohortBasis": {
+            "type": "string",
+            "enum": [
+              "OBSERVED",
+              "RECOVERY_LAST_KNOWN"
+            ],
+            "description": "Present for per-question counts; never claims historical census."
+          },
+          "cohortObservedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "expectedCount",
+          "answeredCount",
+          "pendingCount",
+          "correctCount",
+          "partialCount",
+          "incorrectCount",
+          "ungradedCount",
+          "optionCounts",
+          "openedQuestionCount",
+          "closedQuestionCount"
+        ],
+        "additionalProperties": false
+      },
+      "CreateQuiz": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "import-v1",
+              "authoring-v1"
+            ]
+          },
+          "definition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportDefinition"
+              },
+              {
+                "$ref": "#/components/schemas/AuthoringDefinition"
+              }
+            ]
+          },
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedTemplateVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "saveAs": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "READY"
+            ]
+          }
+        },
+        "required": [
+          "requestId",
+          "saveAs"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "definition"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "templateId"
+                  ]
+                },
+                {
+                  "required": [
+                    "expectedTemplateVersion"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "templateId",
+              "expectedTemplateVersion"
+            ],
+            "not": {
+              "required": [
+                "definition"
+              ]
+            }
+          }
+        ]
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "READY"
+            ]
+          },
+          "definition": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "choiceType": {
+                      "type": "string",
+                      "enum": [
+                        "SINGLE",
+                        "MULTIPLE"
+                      ]
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 1000
+                          },
+                          "correct": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 100,
+                      "minItems": 0
+                    }
+                  },
+                  "required": [
+                    "options"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1000,
+                "minItems": 0
+              },
+              "rules": {
+                "type": "object",
+                "properties": {
+                  "timerMode": {
+                    "type": "string",
+                    "enum": [
+                      "MANUAL",
+                      "GLOBAL",
+                      "QUESTION"
+                    ]
+                  },
+                  "seconds": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 86400
+                  },
+                  "allowChange": {
+                    "type": "boolean"
+                  },
+                  "revealPolicy": {
+                    "type": "string",
+                    "enum": [
+                      "AFTER_QUESTION",
+                      "AFTER_QUIZ",
+                      "NEVER"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "questions"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "templateId",
+          "version",
+          "state",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "TemplateReceipt": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "READY"
+            ]
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "templateId",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "ValidateResult": {
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "path",
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 1000,
+            "minItems": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              },
+              "required": [
+                "path",
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 1000,
+            "minItems": 0
+          },
+          "normalizedDefinition": {
+            "type": "object",
+            "properties": {
+              "schemaVersion": {
+                "const": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "multiple": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "maxItems": 100,
+                      "minItems": 2
+                    },
+                    "correct": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 99
+                      },
+                      "maxItems": 100,
+                      "minItems": 0,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "multiple",
+                    "options"
+                  ],
+                  "additionalProperties": true
+                },
+                "maxItems": 1000,
+                "minItems": 1
+              },
+              "rules": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "total",
+                      "question"
+                    ]
+                  },
+                  "seconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400
+                  },
+                  "allowChange": {
+                    "type": "boolean"
+                  },
+                  "reveal": {
+                    "type": "string",
+                    "enum": [
+                      "question",
+                      "final",
+                      "never"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "title",
+              "questions"
+            ],
+            "additionalProperties": true,
+            "description": "Portable import/export. Unknown fields produce warnings and are discarded. Semantic validator also enforces trimmed nonempty text, correct indices < options.length, SINGLE at most one key; empty key = UNGRADED. File UTF-8 limit 1048576 bytes. manual seconds ignored and normalized to 60 on export."
+          }
+        },
+        "required": [
+          "valid",
+          "errors",
+          "warnings"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}
