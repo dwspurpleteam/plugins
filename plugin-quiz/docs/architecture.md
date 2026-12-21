@@ -22,7 +22,7 @@ flowchart LR
 | Manager / Registry | Выбор опубликованной версии, frontend URL, создание и остановка активаций, control contract |
 | StreamAPI / Java SDK | Подписка на разрешённые события звонка; события запускают reconciliation, но не заменяют проверку доступа |
 | Quiz | Все бизнес-разрешения, eligibility, библиотека, проведение, ответы, подсчёт, таймеры, recovery и retention |
-| Deployer | TLS, секреты, приватные сети, routing и provisioning PostgreSQL |
+| Deployer | TLS, секреты, закрытые сети и маршруты. Базу PostgreSQL создает администратор |
 
 Универсальная интеграция описана в [Meet](https://github.com/dwspurpleteam/openvidu-meet/blob/HEAD/docs/plugin-integration.md), публичный API браузерного SDK — в [frontend-sdk](https://github.com/dwspurpleteam/frontend-sdk/blob/HEAD/README.md). Здесь описаны только правила Quiz. Исходники Manager, Registry, StreamAPI, Java SDK, OpenVidu/LiveKit core и Attendance не изменены.
 
@@ -121,7 +121,7 @@ API возвращает безопасные ошибки `application/problem+
 
 Lifecycle проверяется независимо от закрытой SDK subscription, включая собственные STOPPED активации. Только подтверждённый Meet `ENDED` задаёт retention anchor: известный `endedAt` либо первое подтверждение по часам БД. Через 24 часа удаляются runtime, ответы, receipts и credentials; room templates остаются. Неизвестный конец или outage задерживает очистку, а не разрешает удаление по возрасту.
 
-Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: обязательны Manager-exclusive private TLS listener и TCP ACL. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
+Activation secrets хранятся AES-256-GCM с keyId, случайным nonce и AAD активации/звонка. Ключи вне PostgreSQL. Первый activationSecret сам по себе не доказывает отправителя: команды принимаются по HTTPS в закрытой сети, в которую подключены только Manager и Quiz. Процедуры запуска, backup/restore и ротации: [operations.md](operations.md); инфраструктура: [deployer](https://github.com/dwspurpleteam/deployer/blob/HEAD/docs/quiz-deployment.md).
 
 ## Эксплуатационные ограничения
 

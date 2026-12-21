@@ -5,7 +5,7 @@
   "source": "MessageChannel v2. Earlier acceptance results in run 49325970528 predate this change. CI supplies the Quiz image for the current commit. No production deployment.",
   "repositories": {
     "openvidu-meet": {
-      "commit": "bd8ec280bca5ba5057fad1d8ec77a347a783e7f2"
+      "commit": "2f67481614b807551508cb596e8146332f9115ea"
     },
     "frontend-sdk": {
       "commit": "bc56d30759459cf86d1ba6854939bb951ad22c4c"
@@ -26,7 +26,7 @@
       "commit": "8c6a86c7decece64778d5187e125b12b69b4e1b8"
     },
     "deployer": {
-      "commit": "329eae0a284fe53e593b52590453495d023989c1"
+      "commit": "6b7c8adfc498fb8c76eed75a5b7c5039132777f9"
     }
   },
   "sdkArtifacts": {
@@ -50,7 +50,7 @@
     }
   },
   "deploymentImages": {
-    "meet": "ghcr.io/dwspurpleteam/meet:a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
+    "meet": "ghcr.io/dwspurpleteam/meet:2f67481614b807551508cb596e8146332f9115ea",
     "manager": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
     "registry": "ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10",
     "streamapi": "ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa",
@@ -60,8 +60,8 @@
   },
   "implementations": {
     "meetSecureHost": {
-      "commit": "a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
-      "runtimeCommit": "a9b72cdbf8a41130c2923fd0e421f280bf7cd513",
+      "commit": "2f67481614b807551508cb596e8146332f9115ea",
+      "runtimeCommit": "2f67481614b807551508cb596e8146332f9115ea",
       "deployed": false,
       "sourceAclRequired": true
     },
@@ -74,7 +74,7 @@
       "consumer": "Meet, Quiz and Attendance use the same local SDK archive"
     },
     "deployerQuiz": {
-      "commit": "74d5a288771709a7654bbd3929a6e409fcd8926c",
+      "commit": "6b7c8adfc498fb8c76eed75a5b7c5039132777f9",
       "enabled": false
     }
   },
@@ -87,7 +87,7 @@
   "testedManagerImage": "ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9",
   "quizImageDigest": "sha256:49257656d84eda0f2fe806c22281a11cba5934b73efe6b53f3de84e2d62cd669",
   "testedManagerImageDigest": "sha256:6a93acae15375753e17ddc639ffd180161d486a8823dae2186e4ab878025b655",
-  "meetImageDigest": "sha256:e327632f8f7bb64a090ac0a0f435332b5e0c80c0e2c3b1e12b4178be6cbf21f2",
+  "meetImageDigest": "sha256:25434e41ca5cf978aa99fd090645238d08638a5793b92633b2772598535e0731",
   "acceptance": {
     "run": 49325970528,
     "job": 151785142741,

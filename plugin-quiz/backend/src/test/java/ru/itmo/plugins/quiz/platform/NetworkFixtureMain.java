@@ -1,5 +1,6 @@
 package ru.itmo.plugins.quiz.platform;
 
+import java.net.InetAddress;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -112,7 +113,9 @@ public final class NetworkFixtureMain {
           try {
             var settings = json.readTree(Files.readString(context));
             String key = exchange.getRequestHeaders().getFirst("Authorization");
-            if (!"172.30.43.2".equals(exchange.getRemoteAddress().getAddress().getHostAddress())) {
+            var proxy = InetAddress.getByName("quiz-meet-service.vareonix.cc");
+
+            if (!proxy.equals(exchange.getRemoteAddress().getAddress())) {
               status = 403;
             } else if (!("Bearer " + settings.path("serviceKey").asString()).equals(key)) {
               status = 401;

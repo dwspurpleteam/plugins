@@ -7,6 +7,8 @@ the existing frontend test directory. --keep is for local diagnosis only.
 """
 import argparse, base64, json, os, pathlib, secrets, shutil, ssl, subprocess, tempfile, time, urllib.error, urllib.request, uuid
 
+from smoke_postgres import prepare_postgres
+
 pins=json.loads((pathlib.Path(__file__).resolve().parents[1]/'contracts/v1/integration-pins.json').read_text(encoding='utf-8'))
 p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default=pins['deploymentImages']['meet']);p.add_argument('--quiz-image',default=pins['deploymentImages']['quiz']);p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];scratch=pathlib.Path(tempfile.mkdtemp(prefix='quiz-platform-'));prefix='quiz-platform-'+uuid.uuid4().hex[:8];owned=[];networks=[];sensitive=[];stage='initialization'
@@ -40,8 +42,10 @@ def phase(value):
     stage=value;print('Stage: '+value,flush=True)
 try:
     phase('dedicated networks and temporary CA/secrets')
-    for net,subnet in [(shared,None),(control,'172.30.42.0/29'),(host,'172.30.43.0/29')]:
-        docker('network','create',*(['--internal','--subnet',subnet] if subnet else []),net);networks.append(net)
+    for network in (shared, control, host):
+        docker('network', 'create', *([] if network == shared else ['--internal']), network)
+        networks.append(network)
+
     tls=scratch/'tls';tls.mkdir();seed=scratch/'seed';seed.mkdir();keys=scratch/'secrets';keys.mkdir()
     openssl=shutil.which('openssl') or str(pathlib.Path(shutil.which('git')).parent.parent/'usr/bin/openssl.exe')
     (scratch/'ca.cnf').write_text('[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3_ca\n[dn]\nCN=Quiz isolated platform CA\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n')
@@ -62,11 +66,15 @@ try:
     # The image's temporary init server accepts Unix sockets before its final restart.
     # TCP is enabled only on the final server, so readiness cannot race that restart.
     wait(lambda:docker('exec',pg,'pg_isready','-h','127.0.0.1','-U','postgres',check=False).returncode==0)
+
     def sql(query,db='postgres'):
         return docker('exec','--env','PGPASSWORD',pg,'psql','-U','postgres','-d',db,'-At','-v','ON_ERROR_STOP=1','-c',query,env=dict(os.environ,PGPASSWORD=admin)).strip()
     docker('exec','--user','0',pg,'sh','-c','cp /seed/server.key /var/lib/postgresql/data/server.key && cp /seed/server.crt /var/lib/postgresql/data/server.crt && chown postgres:postgres /var/lib/postgresql/data/server.* && chmod 600 /var/lib/postgresql/data/server.key')
     sql("ALTER SYSTEM SET ssl='on'");sql('SELECT pg_reload_conf()')
-    docker('exec','-i','--env','PGPASSWORD','--env','QUIZ_APP_DB_PASSWORD','--env','QUIZ_MIGRATION_DB_PASSWORD',pg,'psql','-U','postgres','-v','ON_ERROR_STOP=1',input=(args.deployer/'apps/calls/quiz/provisioning/create-database.sql').read_text(),env=dict(os.environ,PGPASSWORD=admin,QUIZ_APP_DB_PASSWORD=password,QUIZ_MIGRATION_DB_PASSWORD=migration))
+
+    prepare_postgres(docker, pg, admin, password, migration)
+
+
     sql('CREATE DATABASE plugin_manager');sql('CREATE DATABASE plugin_registry')
     start('redis','redis:7-alpine');start('mongo','mongo:8')
     minio=start('minio','openvidu/minio:RELEASE.2026-09-22T19-25-18Z-r0',env=envfile('minio',{'MINIO_ROOT_USER':'stageadmin','MINIO_ROOT_PASSWORD':admin,'MINIO_DEFAULT_BUCKETS':'openvidu-appdata','MINIO_BROWSER':'off','MINIO_UPDATE':'off'}))
@@ -76,21 +84,50 @@ try:
     phase('actual Registry and Manager')
     registry=start('registry','ghcr.io/dwspurpleteam/pluginregistry:e70178151379e010d970d21a882c207998bdad10',env=envfile('registry',{'DB_URL':'jdbc:postgresql://postgres:5432/plugin_registry','DB_USERNAME':'postgres','DB_PASSWORD':admin}))
     manager=start('pluginmanager','ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9','-v',str(keys)+':/run/secrets:ro',env=envfile('manager',{'DB_HOST':'postgres','DB_NAME':'plugin_manager','DB_USERNAME':'postgres','DB_PASSWORD':admin,'DB_MIGRATION_USERNAME':'postgres','DB_MIGRATION_PASSWORD':admin,'REDIS_URL':'redis://redis:6379','QUARKUS_REDIS_HOSTS':'redis://redis:6379','PLUGIN_MANAGER_ACTIVATION_SECRET_KEY':managerKey,'PLUGIN_MANAGER_REGISTRIES_LOCAL_URL':'http://registry:8080','PLUGIN_MANAGER_WORKER_POLL_INTERVAL':'PT5S','JAVA_TOOL_OPTIONS':'-Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect','--ip','172.30.42.2',control,manager)
+    docker('network','connect',control,manager)
     phase('actual LiveKit, StreamAPI, Meet and Quiz')
     (scratch/'livekit.yaml').write_text('port: 7880\nkeys:\n  stage: '+livekitSecret+'\nrtc:\n  node_ip: 127.0.0.1\n  use_external_ip: false\n  tcp_port: 7881\n  udp_port: 7882\nwebhook:\n  api_key: stage\n  urls:\n    - http://meet:6080/livekit/webhook\n    - http://streamapi:19080/webhooks/livekit\n')
     livekit=prefix+'-openvidu';docker('create','--name',livekit,'--network',shared,'--network-alias','openvidu','-p','127.0.0.1:7881:7881','-p','127.0.0.1:7882:7882/udp','-v',str(scratch/'livekit.yaml')+':/config.yaml:ro','ghcr.io/dwspurpleteam/openvidu:f08b8d3a05826af75d5ce2182127d41b62a0baaa','--config','/config.yaml');owned.append(livekit);docker('start',livekit)
     raw=(args.streamapi/'configs/local.yaml').read_text().replace('127.0.0.1:9000','pluginmanager:9000').replace('127.0.0.1:19090','0.0.0.0:19090').replace('127.0.0.1:19080','0.0.0.0:19080').replace('ws://127.0.0.1:17880','ws://openvidu:7880').replace('api_key: streamapi-dev','api_key: stage').replace('streamapi-development-secret-00000000',livekitSecret).replace('nats://127.0.0.1:14222','nats://nats:4222').replace('password: streamapi-dev','password: '+password)
     (scratch/'streamapi.yaml').write_text(raw)
     stream=prefix+'-streamapi';docker('create','--name',stream,'--network',shared,'--network-alias','streamapi','-v',str(scratch/'streamapi.yaml')+':/config.yaml:ro','ghcr.io/dwspurpleteam/streamapi:06fae98daa073fc72dc5202d8d37ba08036f7aaa','-config','/config.yaml');owned.append(stream);docker('start',stream)
-    integrations={'schemaVersion':1,'plugins':[{'pluginId':id,'serviceKeyFile':'/run/secrets/'+key,'allowedSources':['172.30.43.2'],'scopes':scopes} for id,key,scopes in [('quiz','meet-service-key',['grant.verify','call.roster.read','call.lifecycle.read']),('probe','probe-service-key',['grant.verify'])]]}
+
+    integrations = {
+        'schemaVersion': 1,
+        'plugins': [
+            {
+                'pluginId': plugin,
+                'serviceKeyFile': '/run/secrets/' + key,
+                'allowedSources': ['docker:quiz-meet-tls'],
+                'scopes': scopes,
+            }
+            for plugin, key, scopes in [
+                ('quiz', 'meet-service-key', ['grant.verify', 'call.roster.read', 'call.lifecycle.read']),
+                ('probe', 'probe-service-key', ['grant.verify']),
+            ]
+        ],
+    }
     (scratch/'integration.json').write_text(json.dumps(integrations))
+
     meet=start('meet',args.meet_image,'-v',str(keys)+':/run/secrets:ro','-v',str(scratch/'integration.json')+':/run/plugin-integration.json:ro',env=envfile('meet',{'SERVER_PORT':6080,'MEET_BASE_PATH':'/meet','MEET_BASE_URL':origin,'MEET_INITIAL_ADMIN_USER':'stageadmin','MEET_INITIAL_ADMIN_PASSWORD':admin,'MEET_INITIAL_API_KEY':apiKey,'MEET_MONGO_URI':'mongodb://mongo:27017','MEET_MONGO_DB_NAME':'quiz-platform','MEET_REDIS_HOST':'redis','MEET_REDIS_PASSWORD':'','MEET_PLUGIN_MANAGER_URL':'http://pluginmanager:8080','MEET_PLUGIN_INTEGRATION_CONFIG_FILE':'/run/plugin-integration.json','MEET_PLUGIN_ACTIVATION_MOCK':'false','LIVEKIT_URL':origin.replace('https:','wss:')+'/livekit','LIVEKIT_URL_PRIVATE':'ws://openvidu:7880','LIVEKIT_API_KEY':'stage','LIVEKIT_API_SECRET':livekitSecret,'MEET_S3_SERVICE_ENDPOINT':'http://minio:9000','MEET_S3_ACCESS_KEY':'stageadmin','MEET_S3_SECRET_KEY':admin,'MEET_S3_BUCKET':'openvidu-appdata','MEET_AWS_REGION':'us-east-1','MEET_S3_WITH_PATH_STYLE_ACCESS':'true','MEET_INITIAL_WEBHOOK_ENABLED':'false','MEET_CAPTIONS_ENABLED':'false'}))
-    docker('network','connect','--ip','172.30.43.4',host,meet)
+    docker('network','connect','--alias','meet',host,meet)
+
     quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'127.0.0.1','QUIZ_CONTROL_ALLOWED_SOURCES':'127.0.0.1','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
-    docker('network','connect','--ip','172.30.42.3','--alias','quiz-control.vareonix.cc',control,quiz);docker('network','connect','--ip','172.30.43.3',host,quiz)
-    for alias,config,network,extra in [('control-tls','control-tls.conf.tmpl','container:'+quiz,[]),('host-tls','meet-service-tls.conf.tmpl',host,['--ip','172.30.43.2','--network-alias','quiz-meet-service.vareonix.cc'])]:
-        conf=scratch/(alias+'.conf');conf.write_text((args.deployer/'apps/calls/quiz/configs'/config).read_text());start(alias,'nginx:1.28.2-alpine',*extra,'-v',str(conf)+':/etc/nginx/nginx.conf:ro','-v',str(tls)+':/run/tls:ro',network=network)
+    docker('network','connect','--alias','quiz-control.vareonix.cc',control,quiz)
+    docker('network','connect',host,quiz)
+
+    for alias, config, network, extra in [
+        ('control-tls', 'control-tls.conf.tmpl', 'container:' + quiz, []),
+        ('host-tls', 'meet-service-tls.conf.tmpl', host,
+         ['--network-alias', 'quiz-meet-tls', '--network-alias', 'quiz-meet-service.vareonix.cc']),
+    ]:
+        conf = args.deployer / 'apps/calls/quiz/configs' / config
+        start(
+            alias, 'nginx:1.28.2-alpine', '--user', '101:101', *extra,
+            '-v', str(conf) + ':/etc/nginx/nginx.conf:ro',
+            '-v', str(tls) + ':/run/tls:ro', network=network,
+        )
+
     phase('public TLS proxy, frontend and real dependency readiness')
     # Test-only endpoints expose neither service credentials nor control traffic on host ingress.
     client=args.meet/'node_modules/livekit-client/dist/livekit-client.umd.js'
