@@ -44,7 +44,7 @@ public final class MeetContextClient implements AutoCloseable {
         verificationSlots,
         slots -> VERIFICATION_CONCURRENCY - slots.availablePermits());
     try {
-      serviceKey = SecretFiles.readText(host.serviceKeyFile());
+      serviceKey = SecretFiles.meetKey(host);
       if (!serviceKey.matches("[A-Za-z0-9_-]{43}")) throw new IllegalArgumentException();
     } catch (Exception exception) {
       throw new IllegalStateException("Cannot load Meet service credential");

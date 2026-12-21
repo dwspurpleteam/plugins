@@ -30,7 +30,6 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
           || baseUrl.getUserInfo() != null
           || baseUrl.getQuery() != null
           || baseUrl.getFragment() != null
-          || serviceKeyFile == null
           || apiBaseUrl == null
           || !"https".equals(apiBaseUrl.getScheme())
           || apiBaseUrl.getHost() == null
@@ -39,7 +38,7 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
           || apiBaseUrl.getFragment() != null
           || !apiBaseUrl.normalize().equals(apiBaseUrl)
           || apiBaseUrl.toString().endsWith("/")) {
-        throw new IllegalArgumentException("Invalid Meet address, public API URL or service key file");
+        throw new IllegalArgumentException("Invalid Meet address or public API URL");
       }
       checkTimeout(connectTimeout);
       checkTimeout(requestTimeout);
@@ -68,9 +67,13 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
       keyFiles = keyFiles == null ? Map.of() : Map.copyOf(keyFiles);
       if (activeKeyId == null
           || !activeKeyId.matches("[a-zA-Z0-9_-]{1,64}")
-          || !keyFiles.containsKey(activeKeyId)) {
-        throw new IllegalArgumentException("An active encryption key file is required");
+          || (keyFiles.isEmpty() ? !"primary".equals(activeKeyId) : !keyFiles.containsKey(activeKeyId))) {
+        throw new IllegalArgumentException("An active encryption key is required");
       }
+    }
+
+    public Set<String> keyIds() {
+      return keyFiles.isEmpty() ? Set.of("primary") : keyFiles.keySet();
     }
   }
 

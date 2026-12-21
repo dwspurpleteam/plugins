@@ -3,7 +3,6 @@ package ru.itmo.plugins.quiz.platform;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -57,13 +56,8 @@ public final class ActivationCredentialStore implements AutoCloseable {
   public ActivationCredentialStore(QuizProperties.Encryption settings) {
     activeKey = settings.activeKeyId();
     try {
-      for (var entry : settings.keyFiles().entrySet()) {
-        byte[] key = Base64.getDecoder().decode(SecretFiles.readText(entry.getValue()));
-        if (key.length != 32) {
-          Arrays.fill(key, (byte) 0);
-          throw new IllegalArgumentException();
-        }
-        keys.put(entry.getKey(), key);
+      for (String id : settings.keyIds()) {
+        keys.put(id, SecretFiles.encryptionKey(settings, id));
       }
     } catch (Exception exception) {
       close();

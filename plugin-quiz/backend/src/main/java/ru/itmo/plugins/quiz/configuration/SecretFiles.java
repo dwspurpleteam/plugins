@@ -13,15 +13,12 @@ import org.springframework.stereotype.Component;
 @Component
 public final class SecretFiles {
   public SecretFiles(QuizProperties properties) {
-    byte[] serviceKey = read(properties.host().serviceKeyFile());
-    try {
-      if (new String(serviceKey, StandardCharsets.UTF_8).strip().length() < 32) {
-        throw new IllegalStateException("Meet service key must contain at least 32 characters");
-      }
-    } finally {
-      Arrays.fill(serviceKey, (byte) 0);
+    if (meetKey(properties.host()).length() < 32) {
+      throw new IllegalStateException("Meet service key must contain at least 32 characters");
     }
-    for (Path path : properties.encryption().keyFiles().values()) validateEncryptionKey(path);
+    for (String id : properties.encryption().keyIds()) {
+      Arrays.fill(encryptionKey(properties.encryption(), id), (byte) 0);
+    }
     Path ca = properties.streamApi().tlsCaFile();
     if (ca != null) {
       try (var input = Files.newInputStream(ca)) {
@@ -34,48 +31,41 @@ public final class SecretFiles {
     }
   }
 
-  private static void validateEncryptionKey(Path path) {
-    byte[] encoded = read(path);
-    byte[] key = null;
+  public static String meetKey(QuizProperties.Host host) {
+    return read(host.serviceKeyFile(), "QUIZ_MEET_SERVICE_KEY");
+  }
+
+  public static byte[] encryptionKey(QuizProperties.Encryption settings, String id) {
+    String value = read(settings.keyFiles().get(id), "QUIZ_ENCRYPTION_KEY");
     try {
-      key = Base64.getDecoder().decode(new String(encoded, StandardCharsets.US_ASCII).strip());
-      if (key.length != 32) throw new IllegalArgumentException();
+      byte[] key = Base64.getDecoder().decode(value);
+      if (key.length == 32) return key;
+      Arrays.fill(key, (byte) 0);
+      throw new IllegalArgumentException();
     } catch (IllegalArgumentException exception) {
       throw new IllegalStateException("Encryption key must be a base64 encoded AES-256 key");
-    } finally {
-      Arrays.fill(encoded, (byte) 0);
-      if (key != null) Arrays.fill(key, (byte) 0);
     }
   }
 
-  public static String readText(Path path) {
-    byte[] bytes = read(path);
-    try {
-      return new String(bytes, StandardCharsets.UTF_8).strip();
-    } finally {
-      Arrays.fill(bytes, (byte) 0);
-    }
-  }
-
-  private static byte[] read(Path path) {
-    String variable = switch (path.toString()) {
-      case "env:QUIZ_MEET_SERVICE_KEY" -> "QUIZ_MEET_SERVICE_KEY";
-      case "env:QUIZ_ENCRYPTION_KEY" -> "QUIZ_ENCRYPTION_KEY";
-      default -> null;
-    };
-    if (variable != null) {
+  private static String read(Path path, String variable) {
+    String file = System.getenv(variable + "_FILE");
+    if (path == null && file != null) path = Path.of(file);
+    if (path == null) {
       String value = System.getenv(variable);
       if (value == null || value.isBlank() || value.length() > 4096) {
         throw new IllegalStateException("Missing or invalid " + variable);
       }
-      return value.getBytes(StandardCharsets.UTF_8);
+      return value.strip();
     }
-
 
     try (var input = Files.newInputStream(path)) {
       byte[] bytes = input.readNBytes(4097);
       if (bytes.length > 4096) throw new IOException();
-      return bytes;
+      try {
+        return new String(bytes, StandardCharsets.UTF_8).strip();
+      } finally {
+        Arrays.fill(bytes, (byte) 0);
+      }
     } catch (IOException exception) {
       throw new IllegalStateException("Cannot read integration secret file");
     }
