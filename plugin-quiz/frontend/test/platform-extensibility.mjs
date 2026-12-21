@@ -26,14 +26,14 @@ if(!text.includes('location = /test-probe.html')) {
   assert.ok(text.includes('location /v1/plugins{'));writeFileSync(conf,text.replace('location /v1/plugins{',routes+'location /v1/plugins{'));docker('exec',prefix+'-quiz-stage.test','nginx','-s','reload');
 }
 function service(key,activation,path,grant) {
-  const request=['url = "https://quiz-meet-service.vareonix.cc/meet/internal-api/v1/plugin-services/activations/'+activation+path+'"','cacert = "/client/ca.crt"','silent','show-error','max-time = 6','header = "Authorization: Bearer '+readFileSync(join(scratch,'secrets',key),'utf8').trim()+'"','write-out = "\\n%{http_code}"'];
+  const request=['url = "http://meet:6080/meet/internal-api/v1/plugin-services/activations/'+activation+path+'"','silent','show-error','max-time = 6','header = "Authorization: Bearer '+readFileSync(join(scratch,'secrets',key),'utf8').trim()+'"','write-out = "\\n%{http_code}"'];
   if(grant)request.push('header = "Content-Type: application/json"','data = '+JSON.stringify(JSON.stringify({accessToken:grant})));
   const requestFile=join(scratch,'probe-request.conf');
   writeFileSync(requestFile,request.join('\n'),{mode:0o600});
   // Match the owner of the private file on POSIX; the production image's UID differs.
-  // Only the request and public CA are mounted, never the scratch secrets directory.
+  // Only the request is mounted, never the scratch secrets directory.
   const user=typeof process.getuid==='function'?`${process.getuid()}:${process.getgid()}`:'0:0';
-  const response=docker('run','--rm','--user',user,'--network','container:'+prefix+'-quiz','-v',requestFile+':/client/probe-request.conf:ro','-v',join(scratch,'ca.crt')+':/client/ca.crt:ro','--entrypoint','curl','ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9','--config','/client/probe-request.conf');
+  const response=docker('run','--rm','--user',user,'--network','container:'+prefix+'-quiz','-v',requestFile+':/client/probe-request.conf:ro','--entrypoint','curl','ghcr.io/dwspurpleteam/pluginmanager:612e028c43dcb23dad85f1f470306d19565dd0b9','--config','/client/probe-request.conf');
   return {status:Number(response.trim().split('\n').at(-1)),body:JSON.parse(response.slice(0,response.lastIndexOf('\n'))||'null')};
 }
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--no-proxy-server','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--ignore-certificate-errors']});

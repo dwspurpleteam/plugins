@@ -37,7 +37,7 @@
 
 ### Состав стенда
 
-`scripts/platform-smoke.py` поднимает Meet, Plugin Manager, Plugin Registry, Redis 7, MongoDB 8, LiveKit, StreamAPI, Quiz, PostgreSQL 17.7, MinIO, NATS 2.15.1 и TLS NGINX 1.28.2. Один production Meet moderator browser и минимальные participant clients обращаются через HTTPS loopback proxy (`18443`); LiveKit использует тестовые TCP/UDP порты `7881/7882`. Помимо общей сети применяются изолированные control `/29` и host-service `/29` сети с TCP source ACL. Нагрузка не обходит private authorization paths.
+`scripts/platform-smoke.py` поднимает Meet, Plugin Manager, Plugin Registry, Redis 7, MongoDB 8, LiveKit, StreamAPI, Quiz, PostgreSQL 17.7, MinIO, NATS 2.15.1 и TLS NGINX 1.28.2. Один production Meet moderator browser и минимальные participant clients обращаются через HTTPS loopback proxy (`18443`); LiveKit использует тестовые TCP/UDP порты `7881/7882`. Команды Manager идут через общий ingress. Quiz обращается к Meet напрямую по сети Docker. Meet проверяет адрес Quiz, ключ и права плагина.
 
 ## Воспроизведение
 
@@ -91,6 +91,8 @@ Aggregate latency измеряется до изменения **настоящ�
 Погрешность — разность верхней и нижней границ. При 300 участниках задержка observer резко увеличивается, поэтому широкая верхняя граница не является точным значением задержки приложения. Приводятся только валидные causal bounds. Ранние local offset-calibrated/wall-clock показатели в итоговую приёмку не включены. В JSON есть дополнительные raw и snapshot-request diagnostics; они не заменяют эту метрику. В частности, snapshot request bound включает дополнительную авторизацию и не сравнивается напрямую с секундным AC-020.
 
 ## Базовые метрики JDBC
+
+После перехода на прямое подключение отчет больше не содержит замеры из логов прокси Meet. Время проверки доступа и число запросов доступны в метриках Quiz `quiz.host.verify.duration` и `quiz.host.verify.requests`
 
 Все значения задержек — миллисекунды; квантили скопированы из JSON отчётов с округлением до 0,1 мс. `verify` — время реального HTTP verify на приватном proxy, включая authority; число verify включает фоновые polls/SSE и receipt replays. Amplification — verify requests / уникальные ответы за измеряемый интервал, а не число RPC строго на один submit. Percentiles границ вычисляются отдельно, их нельзя попарно вычитать как индивидуальные samples.
 

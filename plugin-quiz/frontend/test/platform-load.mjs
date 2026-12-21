@@ -1,7 +1,7 @@
 // Real platform chain on the isolated platform-smoke topology; no fabricated principals.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {execFileSync,spawn} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright-core';
@@ -202,9 +202,7 @@ try {
     console.log('Wave '+wave+' verified: '+(callCount*30)+' ACK + exact replays + production moderator DOM aggregates');await pause(5000);
   }
   const streamErrors=await Promise.all(calls.map(call=>call.peers.evaluate(()=>window.streamErrors)));
-  const logs=execFileSync('docker',['logs','--since',new Date(started).toISOString(),settings.prefix+'-host-tls'],{encoding:'utf8',maxBuffer:32*1024*1024,stdio:['ignore','pipe','pipe']}).split('\n').filter(x=>x.includes('/grants/verify'));
-  const verifyMillis=logs.map(x=>Number(x.trim().split(' ').at(-1))*1000);assert.ok(verifyMillis.every(Number.isFinite));
-  const report={profile:callCount+' calls x30 real identified LiveKit participants; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',verifyMillis:summary(verifyMillis),verifyRequests:logs.length,requestsPerAnswer:logs.length/ackTimes.length,httpRetries,streamErrors,errors};
+  const report={profile:callCount+' calls x30 real identified LiveKit participants; 3 bursts + concurrent receipt replays',durationMillis:Date.now()-started,submitToAckMillis:summary(ackTimes),acceptedAtToModeratorDOMMillis:summary(lags),acceptedAtToModeratorDOMLowerBoundMillis:summary(lagLowerBounds),lagMeasurementUncertaintyMillis:summary(uncertainties),snapshotRequestBoundMillis:summary(requestBounds),rawUncalibratedMillis:summary(rawLags),clockWindows,lagBound:'Read-only PostgreSQL clock probes bracket acceptedAt by server event order; browser performance.now sampled before query-send and after query-response. Upper=DOM minus earlier probe start; lower=DOM minus later probe end. No cross-clock offset/rate assumption. Matching-snapshot request bound retained.',httpRetries,streamErrors,errors};
   writeFileSync(file+'.load-result',JSON.stringify(report,null,2));reportWritten=true;console.log(JSON.stringify(report));assert.equal(errors.length,0);assert.ok(streamErrors.every(x=>x.length===0),'Healthy participant SSE must stay open');if(callCount===1)assert.ok(Math.max(...lags)<=1000,'AC020 single-call aggregate bound exceeds1s');
 } catch(error) {
   const metrics={result:'FAIL',acceptedAckCount:ackTimes.length,lagSamples:lags.length,httpRetries,submitToAckMillis:ackTimes.length?summary(ackTimes):null,acceptedAtToModeratorDOMMillis:lags.length?summary(lags):null};

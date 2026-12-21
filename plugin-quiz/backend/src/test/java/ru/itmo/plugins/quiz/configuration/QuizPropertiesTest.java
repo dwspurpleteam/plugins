@@ -30,6 +30,23 @@ class QuizPropertiesTest {
   }
 
   @Test
+  void onlyTheInternalMeetEndpointMayUseHttp() {
+    var timeout = Duration.ofSeconds(1);
+    var api = URI.create("https://calls.vareonix.cc/apps/plugin-quiz/api/v1");
+    var meet = URI.create("http://meet:6080/meet");
+
+    assertThat(new QuizProperties.Host(meet, temp, timeout, timeout, api).baseUrl()).isEqualTo(meet);
+    for (String url : java.util.List.of(
+        "http://meet:6081/meet", "http://meet:6080/other", "http://meet.example:6080/meet")) {
+      assertThatThrownBy(() -> new QuizProperties.Host(URI.create(url), temp, timeout, timeout, api))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    assertThatThrownBy(() -> new QuizProperties.Host(meet, temp, timeout, timeout, meet))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void invalidHostAndMetadataCannotWeakenTrust() {
     assertThatThrownBy(
             () ->

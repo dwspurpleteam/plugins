@@ -13,7 +13,7 @@ pins=json.loads((pathlib.Path(__file__).resolve().parents[1]/'contracts/v1/integ
 p=argparse.ArgumentParser();p.add_argument('--deployer',required=True,type=pathlib.Path);p.add_argument('--meet',required=True,type=pathlib.Path);p.add_argument('--streamapi',required=True,type=pathlib.Path);p.add_argument('--meet-image',default=pins['deploymentImages']['meet']);p.add_argument('--quiz-image',default=pins['deploymentImages']['quiz']);p.add_argument('--port',default=18443,type=int);p.add_argument('--keep',action='store_true');p.add_argument('--load',action='store_true');args=p.parse_args()
 root=pathlib.Path(__file__).resolve().parents[1];scratch=pathlib.Path(tempfile.mkdtemp(prefix='quiz-platform-'));prefix='quiz-platform-'+uuid.uuid4().hex[:8];owned=[];networks=[];sensitive=[];stage='initialization'
 args.meet=args.meet.resolve();args.deployer=args.deployer.resolve();args.streamapi=args.streamapi.resolve()
-origin='https://127.0.0.1:'+str(args.port);shared=prefix+'-shared';control=prefix+'-control';host=prefix+'-host'
+origin='https://127.0.0.1:'+str(args.port);shared=prefix+'-shared';control=prefix+'-control'
 jre='eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a'
 def redact(s):
     for value in sensitive:s=s.replace(value,'[redacted]')
@@ -42,7 +42,7 @@ def phase(value):
     stage=value;print('Stage: '+value,flush=True)
 try:
     phase('dedicated networks and temporary CA/secrets')
-    for network in (shared, control, host):
+    for network in (shared, control):
         docker('network', 'create', *([] if network == shared else ['--internal']), network)
         networks.append(network)
 
@@ -51,11 +51,11 @@ try:
     (scratch/'ca.cnf').write_text('[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3_ca\n[dn]\nCN=Quiz isolated platform CA\n[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n')
     run(openssl,'req','-x509','-newkey','rsa:2048','-nodes','-keyout',scratch/'ca.key','-out',scratch/'ca.crt','-days','1','-config',scratch/'ca.cnf')
     run(openssl,'req','-new','-newkey','rsa:2048','-nodes','-keyout',seed/'server.key','-out',scratch/'server.csr','-subj','/CN=quiz-stage.test')
-    (scratch/'san.cnf').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:quiz-stage.test,DNS:calls.vareonix.cc,DNS:quiz-meet-service.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
+    (scratch/'san.cnf').write_text('basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\nsubjectAltName=DNS:quiz-stage.test,DNS:calls.vareonix.cc,DNS:postgres,IP:127.0.0.1\n')
     run(openssl,'x509','-req','-in',scratch/'server.csr','-CA',scratch/'ca.crt','-CAkey',scratch/'ca.key','-CAcreateserial','-out',seed/'server.crt','-days','1','-extfile',scratch/'san.cnf')
     run(openssl,'verify','-x509_strict','-purpose','sslserver','-verify_ip','127.0.0.1','-CAfile',scratch/'ca.crt',seed/'server.crt')
-    for dest in ['meet-service','public']:
-        shutil.copyfile(seed/'server.key',tls/(dest+'.key'));shutil.copyfile(seed/'server.crt',tls/(dest+'.crt'))
+    shutil.copyfile(seed / 'server.key', tls / 'public.key')
+    shutil.copyfile(seed / 'server.crt', tls / 'public.crt')
     admin=secrets.token_urlsafe(32);password=secrets.token_urlsafe(32);migration=secrets.token_urlsafe(32);service=secrets.token_urlsafe(32);probe=secrets.token_urlsafe(32);apiKey=secrets.token_urlsafe(32);managerKey=secrets.token_urlsafe(32);livekitSecret=secrets.token_urlsafe(32);sensitive.extend([admin,password,migration,service,probe,apiKey,managerKey,livekitSecret])
     for name,value in [('admin-password',admin),('server.crt',(seed/'server.crt').read_text()),('server.key',(seed/'server.key').read_text())]: (seed/name).write_text(value)
     for name,value in [('meet-service-key',service),('probe-service-key',probe),('spring.datasource.password',password),('spring.flyway.password',migration),('encryption-primary',base64.b64encode(secrets.token_bytes(32)).decode())]: (keys/name).write_text(value)
@@ -98,7 +98,7 @@ try:
             {
                 'pluginId': plugin,
                 'serviceKeyFile': '/run/secrets/' + key,
-                'allowedSources': ['docker:quiz-meet-tls'],
+                'allowedSources': ['docker:quiz'],
                 'scopes': scopes,
             }
             for plugin, key, scopes in [
@@ -110,19 +110,9 @@ try:
     (scratch/'integration.json').write_text(json.dumps(integrations))
 
     meet=start('meet',args.meet_image,'-v',str(keys)+':/run/secrets:ro','-v',str(scratch/'integration.json')+':/run/plugin-integration.json:ro',env=envfile('meet',{'SERVER_PORT':6080,'MEET_BASE_PATH':'/meet','MEET_BASE_URL':origin,'MEET_INITIAL_ADMIN_USER':'stageadmin','MEET_INITIAL_ADMIN_PASSWORD':admin,'MEET_INITIAL_API_KEY':apiKey,'MEET_MONGO_URI':'mongodb://mongo:27017','MEET_MONGO_DB_NAME':'quiz-platform','MEET_REDIS_HOST':'redis','MEET_REDIS_PASSWORD':'','MEET_PLUGIN_MANAGER_URL':'http://pluginmanager:8080','MEET_PLUGIN_INTEGRATION_CONFIG_FILE':'/run/plugin-integration.json','MEET_PLUGIN_ACTIVATION_MOCK':'false','LIVEKIT_URL':origin.replace('https:','wss:')+'/livekit','LIVEKIT_URL_PRIVATE':'ws://openvidu:7880','LIVEKIT_API_KEY':'stage','LIVEKIT_API_SECRET':livekitSecret,'MEET_S3_SERVICE_ENDPOINT':'http://minio:9000','MEET_S3_ACCESS_KEY':'stageadmin','MEET_S3_SECRET_KEY':admin,'MEET_S3_BUCKET':'openvidu-appdata','MEET_AWS_REGION':'us-east-1','MEET_S3_WITH_PATH_STYLE_ACCESS':'true','MEET_INITIAL_WEBHOOK_ENABLED':'false','MEET_CAPTIONS_ENABLED':'false'}))
-    docker('network','connect','--alias','meet',host,meet)
 
-    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'https://quiz-meet-service.vareonix.cc/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'quizcontrol','QUIZ_CONTROL_INGRESS':'quizgateway','QUIZ_CONTROL_MANAGER':'quizmanager','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
+    quiz=start('quiz',args.quiz_image,'--memory','1g','-v',str(keys)+':/run/secrets:ro',env=envfile('quiz',{'SPRING_CONFIG_IMPORT':'configtree:/run/secrets/','QUIZ_DB_URL':'jdbc:postgresql://postgres:5432/plugin_quiz?sslmode=verify-full&sslrootcert=/run/secrets/postgres-ca.pem','QUIZ_DB_USER':'quiz_app','QUIZ_MIGRATION_USER':'quiz_migrator','QUIZ_PUBLIC_API_BASE_URL':origin+'/apps/plugin-quiz/api/v1','QUIZ_MEET_BASE_URL':'http://meet:6080/meet','QUIZ_MEET_SERVICE_KEY_FILE':'/run/secrets/meet-service-key','QUIZ_STREAM_API_TARGET':'quiz-stage.test:443','QUIZ_ENCRYPTION_KEY_FILE':'/run/secrets/encryption-primary','QUIZ_CONTROL_ENABLED':'true','QUIZ_CONTROL_BIND_ADDRESS':'quizcontrol','QUIZ_CONTROL_INGRESS':'quizgateway','QUIZ_CONTROL_MANAGER':'quizmanager','JAVA_TOOL_OPTIONS':'-XX:MaxRAMPercentage=70 -Djavax.net.ssl.trustStore=/run/secrets/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit'}))
     docker('network','connect','--alias','quizcontrol',control,quiz)
-    docker('network','connect',host,quiz)
-
-    conf = args.deployer / 'apps/calls/quiz/configs/meet-service-tls.conf.tmpl'
-    start(
-        'host-tls', 'nginx:1.28.2-alpine', '--user', '101:101',
-        '--network-alias', 'quiz-meet-tls', '--network-alias', 'quiz-meet-service.vareonix.cc',
-        '-v', str(conf) + ':/etc/nginx/nginx.conf:ro', '-v', str(tls) + ':/run/tls:ro',
-        network=host,
-    )
 
     phase('public TLS proxy, frontend and real dependency readiness')
     client=args.meet/'node_modules/livekit-client/dist/livekit-client.umd.js'

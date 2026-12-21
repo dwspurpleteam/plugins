@@ -9,7 +9,7 @@
 | `QUIZ_DB_URL` | JDBC PostgreSQL; production `sslmode=verify-full` и доверенный CA |
 | `QUIZ_DB_USER` / `QUIZ_DB_PASSWORD` | Runtime role, только DML |
 | `QUIZ_MIGRATION_USER` / `QUIZ_MIGRATION_PASSWORD` | Отдельная migration role |
-| `QUIZ_MEET_BASE_URL` | HTTPS authority, включая base path Meet |
+| `QUIZ_MEET_BASE_URL` | В сети GitSail используйте `http://meet:6080/meet`. Для остальных адресов нужен HTTPS |
 | `QUIZ_PUBLIC_API_BASE_URL` | Доверенный canonical public API base Quiz, должен совпадать с audience host context |
 | `QUIZ_MEET_SERVICE_KEY_FILE` | Отдельный scoped service credential; не admin key Meet |
 | `QUIZ_STREAM_API_TARGET` | `host:port` с TLS и JVM truststore |
@@ -19,7 +19,7 @@
 | `QUIZ_CONTROL_INGRESS` / `QUIZ_CONTROL_MANAGER` | Имена ingress и Manager в сети управления. Quiz проверяет оба адреса |
 
 
-Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA Meet и StreamAPI; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
+Исходник defaults: [application.yml](../backend/src/main/resources/application.yml). В deployer DB passwords читаются как `spring.datasource.password` и `spring.flyway.password` из configtree. JVM truststore должен доверять CA StreamAPI и внешнего Meet при подключении по HTTPS; hostname verification не отключается. `quiz.stream-api.tls-ca-file` валидирует X.509, CA также требуется JVM. Metadata ограничена `x-plugin-version`/`x-client-name`. Не включать HTTP/gRPC body/debug/config logging, actuator env или trust-all clients.
 
 1. Подготовить PostgreSQL, runtime/migration roles, service key, encryption key files, TLS и сети.
 2. Запустить backend: Flyway и advisory fence предшествуют workers. Повторный backend не проходит startup. SDK получает `CONNECTING`, persisted активации подключаются с bounded retries/generation guards и roster reconciliation.

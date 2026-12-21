@@ -24,7 +24,8 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
       URI apiBaseUrl) {
     public Host {
       if (baseUrl == null
-          || !"https".equals(baseUrl.getScheme())
+          || !("https".equals(baseUrl.getScheme())
+              || "http://meet:6080/meet".equals(baseUrl.toString()))
           || baseUrl.getHost() == null
           || baseUrl.getUserInfo() != null
           || baseUrl.getQuery() != null
@@ -38,7 +39,7 @@ public record QuizProperties(Host host, StreamApi streamApi, Encryption encrypti
           || apiBaseUrl.getFragment() != null
           || !apiBaseUrl.normalize().equals(apiBaseUrl)
           || apiBaseUrl.toString().endsWith("/")) {
-        throw new IllegalArgumentException("Meet requires an HTTPS base URL and service key file");
+        throw new IllegalArgumentException("Invalid Meet address, public API URL or service key file");
       }
       checkTimeout(connectTimeout);
       checkTimeout(requestTimeout);

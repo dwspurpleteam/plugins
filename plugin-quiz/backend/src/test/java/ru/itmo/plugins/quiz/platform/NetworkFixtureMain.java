@@ -113,9 +113,9 @@ public final class NetworkFixtureMain {
           try {
             var settings = json.readTree(Files.readString(context));
             String key = exchange.getRequestHeaders().getFirst("Authorization");
-            var proxy = InetAddress.getByName("quiz-meet-service.vareonix.cc");
+            var quiz = InetAddress.getByName("quiz");
 
-            if (!proxy.equals(exchange.getRemoteAddress().getAddress())) {
+            if (!quiz.equals(exchange.getRemoteAddress().getAddress())) {
               status = 403;
             } else if (!("Bearer " + settings.path("serviceKey").asString()).equals(key)) {
               status = 401;

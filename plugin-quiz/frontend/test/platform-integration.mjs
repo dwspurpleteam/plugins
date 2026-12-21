@@ -156,7 +156,6 @@ try {
     let args=['create','--name',quiz,'--network',prefix+'-shared','--network-alias','quiz','--ip',image.NetworkSettings.Networks[prefix+'-shared'].IPAddress,'--memory','1g','--env-file',privateEnv];
     for(const bind of image.HostConfig.Binds)args.push('-v',bind);docker(...args,image.Config.Image);
     docker('network','connect','--alias','quizcontrol',prefix+'-control',quiz);
-    docker('network','connect',prefix+'-host',quiz);
     docker('start',quiz);
     docker('exec',prefix+'-quiz-stage.test','nginx','-s','reload');
     for(;;){try{const r=await contexts[0].request.get(origin+base+'/state',{headers:{Authorization:'Bearer '+launches[0].accessToken}});if(r.status()===200&&(await r.json()).platformStatus.sdkStatus==='CONNECTED')break;}catch{}assert.ok(Date.now()-began<60000,'Full-chain restore recovery deadline');await new Promise(r=>setTimeout(r,500));}
