@@ -71,7 +71,7 @@ jobs:
       artifact: quiz-runtime
       artifact-path: plugin-quiz/backend/build/libs
 
-      service: ''
+      service: quiz
     secrets: inherit
 
   platform-acceptance:
