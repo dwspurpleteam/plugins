@@ -42,6 +42,7 @@ jobs:
           name: quiz-runtime
           path: plugin-quiz/backend/build/libs/plugin-quiz.jar
           if-no-files-found: error
+          retention-days: 7
       - name: Test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -50,6 +51,7 @@ jobs:
           path: |
             plugin-quiz/backend/build/test-results/
             plugin-quiz/backend/build/reports/quiz/
+          retention-days: 7
 
   image:
     if: github.event_name == 'push'
