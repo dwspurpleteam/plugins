@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="542" viewBox="0 0 960 542" role="img" aria-labelledby="title desc">
+  <title id="title">Схема испытательного стенда Quiz</title>
+  <desc id="desc">Клиенты через NGINX обращаются к Quiz, Meet и LiveKit. Quiz проверяет права через Meet и сохраняет ответы в PostgreSQL. Отдельный наблюдатель читает часы той же базы данных.</desc>
+  <rect width="960" height="542" rx="14" fill="#ffffff"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#193452">
+    <defs>
+      <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0 0L8 4L0 8Z" fill="#46627d"/>
+      </marker>
+    </defs>
+    <rect x="7" y="6" width="946" height="529" rx="14" fill="#f3f7fa" stroke="#bacedb"/>
+    <text x="26" y="35" font-weight="bold" font-size="20">Узел Linux</text>
+    <text x="930" y="35" text-anchor="end">4 vCPU</text>
+    <rect x="16" y="164" width="928" height="359" rx="10" fill="#e1edf6"/>
+    <text x="80" y="201" fill="#285679" font-weight="bold">Сеть Docker</text>
+    <g transform="translate(30 53)">
+      <rect width="182" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="91" y="29" font-weight="bold" text-anchor="middle">Наблюдатель</text>
+      <text x="91" y="54" text-anchor="middle" font-size="16">psql · время БД</text>
+    </g>
+    <g transform="translate(248 53)">
+      <rect width="308" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="154" y="29" font-weight="bold" text-anchor="middle">Координатор</text>
+      <text x="154" y="54" text-anchor="middle" font-size="16">Node.js · Playwright · HTTP API</text>
+    </g>
+    <g transform="translate(594 53)">
+      <rect width="336" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="168" y="29" font-weight="bold" text-anchor="middle">Chrome</text>
+      <text x="168" y="54" text-anchor="middle" font-size="16">Meet и Quiz · 29 клиентов LiveKit</text>
+    </g>
+    <g transform="translate(248 180)">
+      <rect width="682" height="72" rx="8" fill="#f6fbff" stroke="#6a94b4" stroke-width="1.5"/>
+      <text x="341" y="29" font-weight="bold" text-anchor="middle">NGINX · HTTPS / WSS</text>
+      <text x="341" y="54" text-anchor="middle" font-size="16">Вход с узла через порт 18443 · API, SSE, управление и сигнализация</text>
+    </g>
+    <g transform="translate(30 300)">
+      <rect width="182" height="72" rx="8" fill="#dcf2ed" stroke="#36837a" stroke-width="1.5"/>
+      <text x="91" y="29" font-weight="bold" text-anchor="middle">PostgreSQL</text>
+      <text x="91" y="54" text-anchor="middle" font-size="16">База Quiz</text>
+    </g>
+    <g transform="translate(248 300)">
+      <rect width="190" height="72" rx="8" fill="#dcf2ed" stroke="#36837a" stroke-width="1.5"/>
+      <text x="95" y="29" font-weight="bold" text-anchor="middle">Quiz</text>
+      <text x="95" y="54" text-anchor="middle" font-size="16">1 реплика · 1 ГиБ</text>
+    </g>
+    <g transform="translate(548 300)">
+      <rect width="168" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="84" y="29" font-weight="bold" text-anchor="middle">Meet</text>
+      <text x="84" y="54" text-anchor="middle" font-size="16">Права и состав</text>
+    </g>
+    <g transform="translate(761 300)">
+      <rect width="169" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="84.5" y="29" font-weight="bold" text-anchor="middle">LiveKit</text>
+      <text x="84.5" y="54" text-anchor="middle" font-size="16">Звонок</text>
+    </g>
+    <g transform="translate(30 434)">
+      <rect width="182" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="91" y="29" font-weight="bold" text-anchor="middle">Plugin Registry</text>
+      <text x="91" y="54" text-anchor="middle" font-size="16">Реестр версий</text>
+    </g>
+    <g transform="translate(248 434)">
+      <rect width="190" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="95" y="29" font-weight="bold" text-anchor="middle">Plugin Manager</text>
+      <text x="95" y="54" text-anchor="middle" font-size="16">Активация</text>
+    </g>
+    <g transform="translate(478 434)">
+      <rect width="238" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="119" y="29" font-weight="bold" text-anchor="middle">Сервисы Meet</text>
+      <text x="119" y="54" text-anchor="middle" font-size="16">Redis · MongoDB · MinIO</text>
+    </g>
+    <g transform="translate(761 434)">
+      <rect width="169" height="72" rx="8" fill="#ffffff" stroke="#aec4d5" stroke-width="1.5"/>
+      <text x="84.5" y="29" font-weight="bold" text-anchor="middle">StreamAPI</text>
+      <text x="84.5" y="54" text-anchor="middle" font-size="16">NATS JetStream</text>
+    </g>
+    <g stroke="#46627d" stroke-width="2" fill="none" marker-end="url(#arrow)">
+      <path d="M54 126V298" stroke-dasharray="6 5"/>
+      <path d="M400 126V178"/>
+      <path d="M760 126V178"/>
+      <path d="M343 253V298"/>
+      <path d="M632 253V298"/>
+      <path d="M846 253V298"/>
+      <path d="M247 336H214"/>
+      <path d="M439 336H546"/>
+      <path d="M717 336H759"/>
+      <path d="M622 373V432"/>
+      <path d="M846 373V432"/>
+      <path d="M566 373V402H343V432"/>
+      <path d="M247 470H214"/>
+      <path d="M456 413V285" stroke="#e1edf6" stroke-width="8" marker-end="none"/>
+      <path d="M393 433V416H456V280H421V254"/>
+    </g>
+    <g font-size="15" text-anchor="middle" fill="#284664">
+      <text x="81" y="272">SQL</text>
+      <text x="298" y="282">API · SSE</text>
+      <text x="668" y="282">HTTP</text>
+      <text x="875" y="282">WS</text>
+      <text x="500" y="325">Проверка</text>
+      <text x="500" y="358">прав</text>
+      <text x="513" y="395">Активация</text>
+      <text x="888" y="408">События</text>
+      <text x="508" y="282">Управление</text>
+    </g>
+  </g>
+</svg>
