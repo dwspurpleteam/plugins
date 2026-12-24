@@ -1,6 +1,7 @@
 name: Quiz backend and manual MVP
 on:
   push:
+    branches: [main]
     paths: ['plugin-quiz/**', '.github/workflows/plugin-quiz.yml']
   pull_request:
     paths: ['plugin-quiz/**', '.github/workflows/plugin-quiz.yml']
