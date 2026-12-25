@@ -1,0 +1,13 @@
+**
+!backend/
+!backend/build/
+!backend/build/libs/
+!backend/build/libs/plugin-attendance.jar
+!backend/src/
+!backend/src/test/
+!backend/src/test/proto/
+!backend/src/test/proto/**
+!load-testing/
+!load-testing/*.py
+!load-testing/requirements.txt
+!load-testing/Probe.java
