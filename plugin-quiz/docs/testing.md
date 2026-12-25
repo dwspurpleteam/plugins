@@ -3,7 +3,7 @@
 Для MessageChannel v2 используйте согласованные сборки Meet, Attendance и Quiz с SDK 0.2.0. Отчёты прежних прогонов с исходным Attendance ниже относятся к версии до миграции. Сценарий platform-attendance.mjs проверяет базовый запрос с портом без выдачи токена и загрузки srcdoc.
 
 
-Документ описывает существующие проверки, их границы и подтверждённые результаты. Исходные формулировки REQ/AC находятся в [requirements.md](requirements.md), численные нагрузочные результаты и методика — в [load-testing.md](load-testing.md). Проценты покрытия строк и ветвлений инструментально не измерялись; перечисление сценариев не заменяет такое измерение.
+Документ описывает существующие проверки, их границы и подтверждённые результаты. Исходные формулировки REQ/AC находятся в [requirements.md](requirements.md), численные нагрузочные результаты и методика — в [отчёте о нагрузочном тестировании](load-testing/report.md). Проценты покрытия строк и ветвлений инструментально не измерялись; перечисление сценариев не заменяет такое измерение.
 
 Проверка полного перехода persistence layer на JPA/Hibernate (14 декабря 2026): локальный `gradlew.bat check bootJar` и Linux `./gradlew clean check bootJar` — PASS; 31 backend unit test, 14 PostgreSQL integration tests, 28 frontend/contract checks, без пропусков. Assertions существующих сценариев сохранены; fixtures используют production Spring Data repository proxies и `JpaTransactionManager`. JDBC в тестах применяется для независимых проверок состояния и управления конкурирующими соединениями. Реальная схема V1–V5 проходит Hibernate validation; RuntimePostgresTest проверяет запуск с runtime role без DDL и singleton fence.
 
@@ -65,7 +65,7 @@ npm run build
 | Java/PG/frontend/contracts/package + image + full platform | 31 unit + 14 PostgreSQL + 28 frontend/contract checks, воспроизводимый JAR и полный стенд — PASS |
 | Реальная функциональность/security | Production moderator/participant UI; все 9 сочетаний timer/reveal, локальный Continue, replacement/receipt replay, refresh/reconnect, role downgrade/revocation/deactivation, navigation/sibling spoof и JSON privacy — PASS в том же platform job |
 | Минимальный второй клиент | Другой pluginId, тот же origin и другой API prefix, context/refresh, cross-grant/activation denial, scopes и собственный STOPPED lifecycle — PASS; control backend клиента — минимальный echo handler, не второй production-плагин |
-| 1×30 / AC-020 | 90 ответов + 90 точных повторов, 30 устойчивых SSE; консервативная верхняя граница acceptedAt → moderator DOM: p95 430,2 мс, max 606,5 мс — PASS; сравнение с baseline, методика и погрешность в нагрузочном отчёте |
+| 1×30 / AC-020 | В каждом из двух прогонов 21 декабря 2026 года приняты 90 ответов и проверены 90 повторов. Критерий задержки выполнен в одном прогоне из двух. [Измерения и точность](load-testing/report.md) |
 | SIGKILL | На том же полном стенде подтверждённый ответ и receipt восстановлены; стендовое наблюдение 12,851 с, без гарантии production RTO |
 | PostgreSQL backup/restore | Реальный полный стенд на JDBC baseline: 10 точных fingerprints таблиц, encrypted activation credentials, answers/selections/receipts/library, SDK reconnect и новый timed run — PASS; наблюдение около 28 с. Для текущего JPA image отдельно не повторялся; это не автоматический тест каждого CI run |
 | Attendance regression | Неизменённый образ Attendance 1.0.2 и совместимый frontend SDK: реальный Manager activate/deactivate, StreamAPI join/leave, legacy launch/identity и CSV bytes — PASS. CSV запускался DOM button click; проверки координатного клика не заявляются |
@@ -105,4 +105,4 @@ npm run build
 
 ## Ограничения доказательств
 
-Стенд запускает реальные сервисы, но не имитирует весь production интернет, remote devices или media throughput; участники нагрузки используют минимальные клиенты и один настоящий moderator UI на звонок. Restore не доказывает установленный production RPO/RTO. Attendance smoke целевой, а не полная приёмка Attendance. Multi-replica/HA не реализованы и не испытывались. На GitHub runner задержка 1×30 подтверждена только для описанного окружения. Full GitSail rollout, production host firewall и production deployment не выполнялись.
+Стенд запускает реальные сервисы, но не имитирует весь production интернет, remote devices или media throughput; участники нагрузки используют минимальные клиенты и один настоящий moderator UI на звонок. Restore не доказывает установленный production RPO/RTO. Attendance smoke целевой, а не полная приёмка Attendance. Multi-replica/HA не реализованы и не испытывались. Full GitSail rollout, production host firewall и production deployment не выполнялись.
